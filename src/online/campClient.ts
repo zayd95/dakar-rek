@@ -82,7 +82,7 @@ export function campRefusalText(reason: string): string {
     invalid: 'Le serveur a refusé cette demande.', exists: 'Ce match existe déjà.', unknown: 'Ce match n’existe plus.', full: 'Le match est complet.',
     private: 'Match privé : il faut l’invitation de l’organisateur.', removed: 'L’organisateur t’a retiré de ce match.', closed: 'Ce match est terminé ou annulé.',
     started: 'Le match a déjà commencé.', 'not-member': 'Tu ne fais pas partie de ce match.', 'team-full': 'Cette équipe est complète.',
-    ready: 'Tu es prêt : passe « Pas prêt » d’abord.', 'no-team': 'Choisis une équipe d’abord.', 'not-org': 'Seul l’organisateur peut le faire.',
+    ready: 'Tu es prêt : passe « Pas prêt » d’abord.', 'no-team': 'Choisis une équipe d’abord.', 'not-org': 'Seul l’organisateur peut le faire.', 'not-ready': 'Passe « Prêt » d’abord : le match part quand chacun est prêt.',
     busy: 'Ton droit d’entrée est déjà pris pour un autre match.', insufficient: 'Solde insuffisant : Teranga Money ne couvre pas le droit d’entrée.',
     'limit-fund': 'Limite de recharge du jour atteinte.', 'limit-op': 'Droit d’entrée trop élevé pour une seule opération.', amount: 'Montant invalide.',
     'org-busy': 'Tu organises déjà un Grand Camp ouvert : annule-le d’abord.', offline: 'Hors ligne : ce sera confirmé ou annulé tout seul, jamais compté deux fois.', 'rate-limited': 'Trop rapide : attends un instant.',

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  F, campFormDefault, campInviteText, campSummary, clockText, feeQuote, formFee, formTerms, listingView, lobbyActions, momentOf, moneyLine, parseCampInvite,
-  parseFee, quoteLine, resultView, rulesLines, termsLine, type CampAct, type LobbyCtx,
+  F, LEVEL_LABEL, campFormDefault, campInviteText, campPlace, campSummary, clockText, feeQuote, formFee, formTerms, listingView, lobbyActions, momentOf, moneyLine,
+  parseCampInvite, parseFee, quoteLine, resultView, rulesLines, termsLine, type CampAct, type LobbyCtx,
 } from '../src/ui/phone/apps/campText';
-import { CAMP_FEE_MAX, type CampLobbyView, type CampPlayer, type CampResult } from '../src/multiplayer/campProtocol';
+import { CAMP_FEE_MAX, parseTerms, type CampLobbyView, type CampPlayer, type CampResult } from '../src/multiplayer/campProtocol';
 import type { CampMoneyView } from '../src/online/campClient';
 
 /**
@@ -23,11 +23,11 @@ const ids = (l: CampAct[]) => l.map(a => a.id);
 const act = (l: CampAct[], id: string) => l.find(a => a.id === id);
 
 describe('Grand Camp form → terms and the live summary', () => {
-  it('1 000 F by default, 10 players, equal split, public; the owner’s summary « 10 000 F », « 2 000 F », « Sans commission »', () => {
+  it('1 000 F by default, 10 players, equal split, public, the AI at the normal level; the owner’s summary « 10 000 F », « 2 000 F », « Sans commission »', () => {
     const f = campFormDefault();
-    expect(f).toMatchObject({ fee: 1000, typed: '', size: 10, dist: 'team', open: true });
+    expect(f).toMatchObject({ fee: 1000, typed: '', size: 10, dist: 'team', open: true, level: 1 });
     const t = formTerms(f);
-    expect(t).toEqual({ ok: true, terms: { fee: 1000, size: 10, dist: 'team', open: true, hub: 'corniche' } });
+    expect(t).toEqual({ ok: true, terms: { fee: 1000, size: 10, dist: 'team', open: true, hub: 'corniche', level: 1 } });
     expect(campSummary({ fee: 1000, size: 10, dist: 'team' }).map(N)).toEqual(['Cagnotte totale si tous les joueurs participent : 10 000 F', 'Gain par gagnant : 2 000 F', 'Sans commission']);
   });
   it('the chips, a typed amount (spaces, dots, « F »), a free match; too much or not a number is refused with the sentence', () => {
@@ -41,7 +41,18 @@ describe('Grand Camp form → terms and the live summary', () => {
     expect(big.ok).toBe(false); expect(!big.ok && N(big.why)).toBe('Au plus 250 000 F par joueur.');
     expect(junk.ok).toBe(false); expect(!junk.ok && junk.why).toMatch(/francs/);
     expect(formTerms({ ...campFormDefault(), typed: 'x' }).ok).toBe(false);
-    expect(formTerms({ fee: 0, typed: '', size: 6, dist: 'single', open: false })).toEqual({ ok: true, terms: { fee: 0, size: 6, dist: 'single', open: false, hub: 'corniche' } });
+    expect(formTerms({ fee: 0, typed: '', size: 6, dist: 'single', open: false, level: 1 })).toEqual({ ok: true, terms: { fee: 0, size: 6, dist: 'single', open: false, hub: 'corniche', level: 1 } });
+  });
+  it('Grand Camp 2: the match is organized on the pitch of the district the organizer is in, with the AI’s level; the server accepts those terms', () => {
+    for (const hub of ['pikine', 'plateau', 'corniche', 'mermoz', 'almadies'] as const) for (const level of [0, 1, 2] as const) {
+      const t = formTerms({ ...campFormDefault(), level }, hub);
+      expect(t).toMatchObject({ ok: true, terms: { hub, level } });
+      expect(t.ok && parseTerms(t.terms)).toEqual(t.ok && t.terms);                 // what the form makes is what the wire's validator lets through
+      expect(campPlace(hub)).toMatch(/^Terrain de foot · \S/);
+    }
+    expect(campPlace('corniche')).toBe('Terrain de foot · Corniche');
+    expect(new Set(['pikine', 'plateau', 'corniche', 'mermoz', 'almadies'].map(h => campPlace(h as 'pikine'))).size).toBe(5);
+    expect(LEVEL_LABEL.length).toBe(3); expect(new Set(LEVEL_LABEL).size).toBe(3);
   });
   it('the summary for every size and distribution: the pool is fee × players; a winner gets twice the fee, or the whole pool alone; a free match says so', () => {
     for (const size of [6, 10, 14] as const) for (const fee of [500, 2500, 5000]) {
@@ -86,8 +97,12 @@ describe('Grand Camp lobby: the buttons from the lobby’s state', () => {
     expect(N(act(at, 'ready')!.sub!)).toBe('Ta mise de 1 000 F sera prise');
     const away = lobbyActions(ctx({ atPitch: false }));
     expect(ids(away)).toEqual(['go', 'ready', 'team', 'leave']);
-    expect(act(away, 'go')).toMatchObject({ label: 'Aller au terrain', kind: 'primary' });
-    expect(act(away, 'ready')!.why).toBe('Va d’abord au terrain de la Corniche.');
+    expect(act(away, 'go')).toMatchObject({ label: 'Aller au terrain', kind: 'primary', sub: campPlace('corniche') });
+    expect(act(away, 'ready')!.why).toBe('Va d’abord au terrain (Corniche).');
+    // Grand Camp 2: the pitch of the match's own district is the one named
+    const mermoz = lobbyActions(ctx({ atPitch: false, lobby: lobby({ terms: { fee: 1000, size: 10, dist: 'team', open: false, hub: 'mermoz' } }) }));
+    expect(act(mermoz, 'go')!.sub).toBe(campPlace('mermoz'));
+    expect(act(mermoz, 'ready')!.why).toBe('Va d’abord au terrain (Mermoz).');
   });
   it('the fee pending → « Mise en attente… » greyed, no team change; held → « Pas prêt » (the fee given back) and « Changer d’équipe » says why', () => {
     const pend = lobbyActions(ctx({ lobby: lobby({ players: [p(ORG, 0), p(ME, 1, { hold: 'pending' })] }) }));
@@ -105,12 +120,33 @@ describe('Grand Camp lobby: the buttons from the lobby’s state', () => {
     const l = lobby({ terms: { fee: 1000, size: 6, dist: 'team', open: true, hub: 'corniche' }, players: [p(ORG, 0), p('1'.repeat(16), 0), p('2'.repeat(16), 0), p(ME, 1)] });
     expect(act(lobbyActions(ctx({ lobby: l })), 'team')!.why).toBe('Les Rouge sont au complet.');
   });
-  it('the organizer also has « Inviter », « Retirer un joueur », « Annuler le match » (the fees given back when some were taken)', () => {
+  it('the organizer also has « Lancer le match », « Inviter », « Retirer un joueur », « Annuler le match » (the fees given back when some were taken)', () => {
     const org = lobbyActions(ctx({ me: ORG, lobby: lobby({ pool: 2000 }) }));
-    expect(ids(org)).toEqual(['ready', 'team', 'invite', 'remove', 'cancel', 'leave']);
+    expect(ids(org)).toEqual(['ready', 'team', 'start', 'invite', 'remove', 'cancel', 'leave']);
     expect(act(org, 'cancel')).toMatchObject({ kind: 'danger', sub: 'Chaque mise est rendue' });
     const alone = lobbyActions(ctx({ me: ORG, lobby: lobby({ players: [p(ORG, 0)] }) }));
     expect(act(alone, 'remove')!.why).toBe('Personne à retirer.');
+    expect(ids(lobbyActions(ctx()))).not.toContain('start');                                  // a member who is not the organizer: never
+  });
+  it('Grand Camp 2, « Lancer le match »: the organizer’s, while places are free (the AI takes them) — greyed until he is ready, then until everyone present is', () => {
+    const held = { ready: true, hold: 'held' as const };
+    const notReady = act(lobbyActions(ctx({ me: ORG })), 'start')!;
+    expect(notReady).toMatchObject({ label: 'Lancer le match', kind: 'secondary', why: 'Passe « Prêt » d’abord.' });
+    expect(notReady.sub).toBe('L’IA complète les équipes (8 places)');
+    const waiting = act(lobbyActions(ctx({ me: ORG, lobby: lobby({ players: [p(ORG, 0, held), p(ME, 1)] }) })), 'start')!;
+    expect(waiting).toMatchObject({ kind: 'primary', why: 'Tous les joueurs présents doivent être prêts.' });
+    const go = act(lobbyActions(ctx({ me: ORG, lobby: lobby({ players: [p(ORG, 0, held), p(ME, 1, held)] }) })), 'start')!;
+    expect(go).toMatchObject({ kind: 'primary' }); expect(go.why).toBeUndefined();
+    // alone against the AI: a match of one person can be launched (a free match is ready without a hold)
+    const solo = act(lobbyActions(ctx({ me: ORG, lobby: lobby({ terms: { fee: 0, size: 6, dist: 'team', open: true, hub: 'corniche' }, players: [p(ORG, 0, { ready: true })] }) })), 'start')!;
+    expect(solo.why).toBeUndefined(); expect(solo.sub).toBe('L’IA complète les équipes (5 places)');
+    const one = lobby({ terms: { fee: 0, size: 6, dist: 'team', open: true, hub: 'corniche' }, players: [p(ORG, 0, { ready: true }), p(ME, 1, { ready: true }), ...['1', '2', '3'].map((k, i) => p(k.repeat(16), (i % 2) as 0 | 1, { ready: true }))] });
+    expect(act(lobbyActions(ctx({ me: ORG, lobby: one })), 'start')!.sub).toBe('L’IA complète les équipes (1 place)');
+    // every place taken: nothing to launch (the match starts by itself at the last « Prêt »)
+    const full = lobby({ terms: { fee: 0, size: 6, dist: 'team', open: true, hub: 'corniche' }, players: [p(ORG, 0), p(ME, 1), ...['1', '2', '3', '4'].map((k, i) => p(k.repeat(16), (i % 2) as 0 | 1))] });
+    expect(ids(lobbyActions(ctx({ me: ORG, lobby: full })))).not.toContain('start');
+    // offline: greyed like every button that talks to the server
+    expect(act(lobbyActions(ctx({ me: ORG, status: 'reconnecting', lobby: lobby({ players: [p(ORG, 0, held), p(ME, 1, held)] }) })), 'start')!.why).toBe('Reconnexion…');
   });
   it('reconnecting or a request on its way: every button that talks to the server is greyed with why; « Aller au terrain » still works', () => {
     const r = lobbyActions(ctx({ status: 'reconnecting', atPitch: false }));
@@ -180,6 +216,17 @@ describe('Grand Camp result and moments', () => {
     expect(resultView(r({ end: 'stopped', winner: null, payouts: [{ tag: ME, amount: 1000 }] }), { me: ME, team: 1, teams: ['Rouge', 'Jaune'] }).title).toBe('Match arrêté par le serveur');
     expect(N(resultView(r({ fee: 0, total: 0, money: 'none' }), { me: ME, team: 0, teams: ['Rouge', 'Jaune'] }).lines[0])).toBe('Match gratuit : pas de gain.');
   });
+  it('Grand Camp 2, a friendly against the AI: won, lost or drawn it says so with the score, and the fee always comes back (never « va aux gagnants »)', () => {
+    const o = { me: ME, team: 0 as const, teams: ['Rouge', 'Jaune'] as const };
+    const won = resultView(r({ end: 'friendly', winner: 0, payouts: [{ tag: ME, amount: 1000 }] }), o);
+    expect(won).toMatchObject({ title: 'Victoire contre l’IA !', tone: 'win', score: 'Rouge 3 – 1 Jaune' }); expect(N(won.lines[0])).toBe('Ta mise t’est rendue : 1 000 F');
+    const lost = resultView(r({ end: 'friendly', winner: 1, score: [1, 3], payouts: [{ tag: ME, amount: 1000 }] }), o);
+    expect(lost).toMatchObject({ title: 'Défaite contre l’IA', tone: 'lose', score: 'Rouge 1 – 3 Jaune' }); expect(N(lost.lines[0])).toBe('Ta mise t’est rendue : 1 000 F');
+    expect(lost.lines.join(' ')).not.toMatch(/gagnants/);
+    const draw = resultView(r({ end: 'friendly', winner: null, score: [2, 2], payouts: [{ tag: ME, amount: 1000 }] }), o);
+    expect(draw).toMatchObject({ title: 'Match nul contre l’IA', tone: 'even', score: 'Rouge 2 – 2 Jaune' });
+    expect(N(resultView(r({ end: 'friendly', fee: 0, total: 0, money: 'none' }), o).lines[0])).toBe('Match gratuit : rien à rendre.');
+  });
   it('the band’s clock and the moments: a goal (mine or theirs, an own goal), half time, full time; drops and returns said in a line', () => {
     expect(clockText(0)).toBe('0:00'); expect(clockText(65.9)).toBe('1:05'); expect(clockText(240)).toBe('4:00');
     const name = (sid: number) => ({ 1: 'Awa', 2: 'Moi', 3: 'Ibou' } as Record<number, string>)[sid] ?? null, T = ['Rouge', 'Jaune'] as const;
@@ -188,7 +235,14 @@ describe('Grand Camp result and moments', () => {
     expect(momentOf({ n: 7, k: 'goal', c: 500, team: 1, who: 1, own: true, sc: [1, 2] }, T, name, 2)!.line).toBe('Awa (contre son camp) · Rouge 1 – 2 Jaune');
     expect(momentOf({ n: 8, k: 'half', c: 1200, sc: [1, 2] }, T, name, 2)).toMatchObject({ title: 'Mi-temps', big: true });
     expect(momentOf({ n: 9, k: 'full', c: 2400, sc: [1, 2] }, T, name, 2)).toMatchObject({ title: 'Fin du match', big: true });
-    expect(momentOf({ n: 10, k: 'drop', c: 2400, who: 3, team: 1 }, T, name, 2)!.title).toBe('Ibou a perdu la connexion');
+    expect(momentOf({ n: 10, k: 'drop', c: 2400, who: 3, team: 1 }, T, name, 2)).toMatchObject({ title: 'Ibou a perdu la connexion', line: 'L’IA joue à sa place en attendant', big: false });
+    expect(momentOf({ n: 10, k: 'back', c: 2400, who: 3, team: 1 }, T, name, 2)).toMatchObject({ title: 'Ibou est de retour' });
+    expect(momentOf({ n: 10, k: 'gone', c: 2400, who: 3, team: 1 }, T, name, 2)).toMatchObject({ title: 'Ibou a quitté le match', line: 'L’IA prend sa place' });
+    expect(momentOf({ n: 10, k: 'gone', c: 2400, who: 100, team: 1 }, T, name, 2)).toBeNull();        // a pitch number with no name (never said of the AI)
+    // Grand Camp 2: the football's own events (tackles, saves, skill moves…) are drawn on the pitch, not said in the band
+    for (const k of ['tackle', 'slide', 'save', 'skill', 'block', 'steal', 'catch', 'whiff', 'shot', 'out', 'post'] as const) expect(momentOf({ n: 13, k, c: 100, who: 3, team: 1 }, T, name, 2), k).toBeNull();
+    expect(momentOf({ n: 1, k: 'kickoff', c: 0, team: 0 }, T, name, 2)).toMatchObject({ title: 'Coup d’envoi' });
+    expect(momentOf({ n: 20, k: 'kickoff', c: 300, team: 1 }, T, name, 2)).toBeNull();                 // only the first one
     expect(momentOf({ n: 11, k: 'drop', c: 2400, who: 2, team: 1 }, T, name, 2)).toBeNull();          // my own drop: the band says « Reconnexion… »
     expect(momentOf({ n: 12, k: 'pass', c: 2400, who: 3, team: 1 }, T, name, 2)).toBeNull();
   });

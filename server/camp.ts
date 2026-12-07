@@ -421,7 +421,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
     const mine = s ? s.payouts.filter(p => !p.stray) : [], total = mine.reduce((a, p) => a + p.amount, 0);   // the match's own pool (a stray's refund is theirs)
     const money = !!s && total > 0;
     const result: CampResult = {
-      end: s && s.kind === 'refund' && end === 'win' ? 'stopped' : end, score: g ? g.score : l.data.score ?? [0, 0],
+      end: o.kind === 'refund' && o.why === 'friendly' && end === 'win' ? 'friendly' : s && s.kind === 'refund' && end === 'win' ? 'stopped' : end, score: g ? g.score : l.data.score ?? [0, 0],
       winner: end === 'win' ? (g ? g.winner : l.data.winner ?? null) : null, dist: t.dist, fee: t.fee,
       total, payouts: mine.map(p => ({ tag: p.tag, amount: p.amount })),
       ...(s && s.kind === 'single' && s.payouts[0] ? { single: s.payouts[0].tag } : !s && o.kind === 'single' ? { single: o.winner } : {}),

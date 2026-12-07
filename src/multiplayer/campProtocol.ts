@@ -67,10 +67,8 @@ export function campRate(w: CampRateWindow, now: number, limit: number, abuse: n
 export const CAMP_LOBBY_MS = 10 * 60_000;
 export const CAMP_RETURN_MS = 60_000;
 /**
- * The match's length: the single-device match's rule (src/districts/matchRules.ts SHORT: first to 3 goals, 240 s of play; repeated here so the server
- * does not load the game's modules, a test keeps them in step), with a half time at the middle of the clock (a short pause, then the other team kicks
- * off; the ends do not change). Pauses in seconds: after a goal, at half time, after the last goal before full time; how long a set piece waits for
- * its taker before another player of that team may take it.
+ * The match's length: first to `goals`, `seconds` of play in two halves (the other team kicks off the second; the ends do not change). The pauses after
+ * a goal and at half time are the engine's own (src/multiplayer/campEngine.ts).
  */
 export const CAMP_MATCH = { goals: 5, seconds: 240, goalPause: 4, halfPause: 5, endPause: 2.6, takerWait: 6 } as const;
 /** A body on the pitch: the run of the city (src/game/stride.ts GAIT.run, kept in step by a test) for everyone alike, its acceleration and braking (m/s²), its turn rate (rad/s). */

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampClient, campRefusalText } from '../src/online/campClient';
 import { moneyLine } from '../src/ui/phone/apps/campText';
-import { CAMP_INPUT_HZ, encodeSnap, stepBody, type CampLobbyView, type CampSnapshot } from '../src/multiplayer/campProtocol';
+import { CAMP_BODY, CAMP_INPUT_HZ, encodeSnap, stepBody, type CampBody, type CampLobbyView, type CampSnapPlayer, type CampSnapshot } from '../src/multiplayer/campProtocol';
+import { BODY, ENGINE_DT, ST } from '../src/multiplayer/campEngine';
 
 /**
  * 1.0.1 Grand Camp: the client module D2 builds on (src/online/campClient.ts), against a scripted socket: requests answered once, every money step
@@ -44,8 +45,12 @@ async function connected(c: CampClient, l: CampLobbyView | null = lobby()) {
 const lastReq = (ws: FakeWS, type: string) => ws.msgs().filter(m => m.type === type).pop() as { id: string } & Record<string, unknown>;
 const snap = (k: number, x: number, seq = 0, extra: Partial<CampSnapshot> = {}): CampSnapshot => ({
   k, clock: k / 20, half: 1, phase: 'play', score: [0, 0], ball: { x, z: 0, h: 0.11, vx: 0, vz: 0, vh: 0 },
-  players: [{ sid: 2, x, z: 1, vx: 0, vz: 0, f: 0, seq }], own: -1, ownTeam: -1, taker: -1, ...extra,
+  players: [body({ sid: 2, x, z: 1, seq })], own: -1, ownTeam: -1, taker: -1, ...extra,
 });
+/** A body in a snapshot: free unless said otherwise. */
+function body(o: Partial<CampSnapPlayer> & { sid: number }): CampSnapPlayer { return { x: 0, z: 0, vx: 0, vz: 0, f: 0, seq: 0, st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, lx: 0, lz: 1, ...o }; }
+/** One stick frame as the server steps it: a tick of 1/20 s is three engine steps of 1/60 s. */
+function stick(b: CampBody, mx: number, mz: number, f: number, top: number = CAMP_BODY.run) { for (let k = 0; k < 3; k++) stepBody(b, mx, mz, f, ENGINE_DT, top); }
 
 beforeEach(() => { FakeWS.all = []; vi.useFakeTimers(); clock = 1_000_000; });
 afterEach(() => { vi.useRealTimers(); });
@@ -226,16 +231,90 @@ describe('Grand Camp client: the match', () => {
     expect(v.k).toBeCloseTo(12, 6); expect(v.ball.x).toBeCloseTo(12, 2); expect(v.players[0]).toMatchObject({ sid: 2, team: 1 });
     clock += 25;
     expect(c.view()!.ball.x).toBeCloseTo(12.5, 2);
-    // two sticks the server has not applied yet: the prediction steps them as the server will
+    // two sticks the server has not applied yet: the prediction steps them as the server will (each tick in the engine's 1/60 s steps)
     clock += 25; c.input(1, 0, Math.PI / 2); clock += 50; c.input(1, 0, Math.PI / 2);
     const sent = ws.msgs().filter(m => m.type === 'in');
     expect(sent.map(m => m.s)).toEqual([1, 2]);
-    const want = { x: 14, z: 1, vx: 0, vz: 0, f: 0 }; stepBody(want, 1, 0, Math.PI / 2, 0.05); stepBody(want, 1, 0, Math.PI / 2, 0.05);
+    const want = { x: 14, z: 1, vx: 0, vz: 0, f: 0 }; stick(want, 1, 0, Math.PI / 2); stick(want, 1, 0, Math.PI / 2);
     expect(c.predict()).toEqual(want);
+    expect(c.view()!.me).toEqual(want);                                               // the view carries my predicted body
     ws.recv(encodeSnap(snap(15, 14.2, 1)));                                          // the server applied the first one
-    const want2 = { x: 14.2, z: 1, vx: 0, vz: 0, f: 0 }; stepBody(want2, 1, 0, Math.PI / 2, 0.05);
+    const want2 = { x: 14.2, z: 1, vx: 0, vz: 0, f: 0 }; stick(want2, 1, 0, Math.PI / 2);
     const p = c.predict()!;
     expect(p.x).toBeCloseTo(want2.x, 9); expect(p.vx).toBeCloseTo(want2.vx, 9);
+    ws.recv(encodeSnap(snap(16, 14.5, 2)));                                          // and the second: nothing left to replay
+    expect(c.predict()).toMatchObject({ x: 14.5, z: 1, vx: 0, vz: 0 });
+  });
+  it('Grand Camp 2: with the ball at my foot the prediction runs at the dribbling pace; a kick’s wind-up and a skill move are still mine to steer', async () => {
+    const c = client(), ws = await connected(c, lobby({ state: 'play' }));
+    ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }], kick: 0, seconds: 240, goals: 5, tick: 0 });
+    clock += 50; ws.recv(encodeSnap(snap(10, 3, 0, { own: 2, ownTeam: 1 })));
+    for (let i = 0; i < 8; i++) { clock += 50; c.input(0, 1, 0); }                    // 0.4 s of full stick: long enough to reach either top speed
+    const withBall = c.predict()!, want: CampBody = { x: 3, z: 1, vx: 0, vz: 0, f: 0 };
+    for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun);
+    expect(withBall).toEqual(want);
+    expect(Math.hypot(withBall.vx, withBall.vz)).toBeCloseTo(BODY.ballRun, 6);
+    clock += 50; ws.recv(encodeSnap(snap(11, 3, 0)));                                  // the same sticks without the ball: the full run
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run, 6);
+    for (const st of [ST.windup, ST.follow, ST.skill]) {
+      clock += 50; ws.recv(encodeSnap({ ...snap(12 + st, 3), players: [body({ sid: 2, x: 3, z: 1, st, t: 0.05, d: 0.2 })] }));
+      expect(c.predict()!.z, `state ${st}`).toBeGreaterThan(1.5);
+    }
+  });
+  it('Grand Camp 2: a body in a move of its own (a tackle’s lunge, a slide, on the ground, off balance, celebrating) is the server’s, untouched by my sticks', async () => {
+    const c = client(), ws = await connected(c, lobby({ state: 'play' }));
+    ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }], kick: 0, seconds: 240, goals: 5, tick: 0 });
+    clock += 50; ws.recv(encodeSnap(snap(10, 3)));
+    for (let i = 0; i < 4; i++) { clock += 50; c.input(1, 0, Math.PI / 2); }           // four sticks the server has not answered
+    expect(c.predict()!.x).toBeGreaterThan(3.2);
+    let k = 11;
+    for (const st of [ST.tackle, ST.slide, ST.down, ST.stun, ST.cheer]) {
+      const mine = body({ sid: 2, x: 5.25, z: -2.5, vx: 9.4, vz: -1.2, f: 1.2, st, t: 0.1, d: 0.42, lx: 1, lz: 0 });
+      clock += 50; ws.recv(encodeSnap({ ...snap(k++, 0), players: [mine] }));
+      const p = c.predict()!;
+      expect(p, `state ${st}`).toEqual({ x: 5.25, z: -2.5, vx: 9.4, vz: -1.2, f: 1.2 });
+      expect(c.view()!.me).toEqual(p);
+    }
+    clock += 50; ws.recv(encodeSnap({ ...snap(k++, 0), players: [body({ sid: 2, x: 5.25, z: -2.5 })] }));     // on his feet again: the sticks count again
+    expect(c.predict()!.x).toBeGreaterThan(5.4);
+  });
+  it('Grand Camp 2: the view’s players carry what their body is doing (the state of the newer snapshot, its clock interpolated); the AI’s bodies have their team from the roster', async () => {
+    const c = client(), ws = await connected(c, lobby({ state: 'play' }));
+    ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }, { sid: 100, tag: '', team: 0, ai: true }, { sid: 201, tag: '', team: 1, ai: true, keeper: true }], kick: 0, seconds: 240, goals: 5, tick: 0 });
+    expect(c.state.sid).toBe(2); expect(c.state.roster!.length).toBe(3);
+    expect(c.onPitch(B)).toBe(false);
+    const at = (k: number, t: number, st: number = ST.slide) => encodeSnap({ ...snap(k, 0), players: [body({ sid: 2 }), body({ sid: 100, x: k, st, t, d: 0.62, k: 3, side: -1, hit: k >= 14, lx: 0, lz: -1 }), body({ sid: 201, st: ST.hold, t: 1, d: 1.2 })] });
+    clock = 1_000_000 + 8 * 50; ws.recv(at(8, 0, ST.free));
+    for (let k = 9; k <= 14; k++) { clock = 1_000_000 + k * 50; ws.recv(at(k, (k - 9) * 0.05 + 0.02)); }
+    clock = 1_000_000 + 14 * 50 + 25;                                                 // two ticks behind, half-way between ticks 12 and 13
+    const v = c.view()!, ai = v.players.find(p => p.sid === 100)!, keeper = v.players.find(p => p.sid === 201)!;
+    expect(ai).toMatchObject({ team: 0, st: ST.slide, d: 0.62, k: 3, side: -1, hit: false });
+    expect(ai.t).toBeCloseTo(0.195, 6); expect(ai.x).toBeCloseTo(12.5, 6);
+    expect(ai.lx).toBeCloseTo(0, 2); expect(ai.lz).toBeCloseTo(-1, 2);                 // (the way of the state travels in centiradians)
+    expect(keeper).toMatchObject({ team: 1, st: ST.hold });
+    // a state that began between the two snapshots: its own clock, not a blend with the state before
+    clock = 1_000_000 + 10 * 50 + 25;                                                 // between tick 8 (free) and tick 9 (0.02 s into the slide)
+    const began = c.view()!.players.find(p => p.sid === 100)!;
+    expect(began).toMatchObject({ st: ST.slide }); expect(began.t).toBeCloseTo(0.02, 6); expect(began.x).toBeCloseTo(8.5, 6);
+  });
+  it('Grand Camp 2: « Lancer le match » is a request like the others (`go`), answered by the server — refused with its sentence', async () => {
+    const c = client(), ws = await connected(c);
+    const p = c.go();
+    const req = lastReq(ws, 'go');
+    expect(Object.keys(req).sort()).toEqual(['id', 'type']);
+    ws.recv({ type: 'ack', id: req.id, ok: false, reason: 'not-ready' });
+    const r = await p;
+    expect(r).toMatchObject({ ok: false, reason: 'not-ready' });
+    expect(!r.ok && r.text.length).toBeGreaterThan(5);
+    const q = c.go(); ws.recv({ type: 'ack', id: lastReq(ws, 'go').id, ok: true });
+    expect(await q).toEqual({ ok: true });
+  });
+  // SUSPECTED BUG (src/online/campClient.ts:80 campRefusalText): the refusal Grand Camp 2 added for « Lancer le match » (src/multiplayer/campRules.ts
+  // `go` → 'not-ready', CampRefusal in campProtocol.ts) has no sentence of its own: the organizer reads the catch-all « Ce n’est pas possible
+  // maintenant. » and not why (« Passe « Prêt » d’abord. »). The phone greys the button with that reason first (campText.ts lobbyActions), so it only
+  // shows when the server's lobby is ahead of the screen's. Un-skip once the table has the entry.
+  it('every refusal the server can answer has its own French sentence (« not-ready » too)', () => {
+    expect(campRefusalText('not-ready')).not.toBe(campRefusalText('a-reason-nobody-knows'));
   });
   it('the stick goes at CAMP_INPUT_HZ at most; an action goes at once, never dropped; nothing before kick-off', async () => {
     const c = client(), ws = await connected(c, lobby({ state: 'lobby' }));

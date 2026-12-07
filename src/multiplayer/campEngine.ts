@@ -62,8 +62,8 @@ export interface EPlayer {
   touchAt: number; touchF: number; rest: number;
   /** Until when: a burst of pace after a skill, wrong-footed by one (and which way he went), calling for the ball, cannot play the ball (beaten by a petit pont). */
   boost: number; fooled: number; fooledDir: number; call: number; ghost: number; skillAt: number;
-  /** Seconds on the ball in a row. */
-  held: number;
+  /** Seconds on the ball in a row; touches made (every other running touch is a longer one). */
+  held: number; tc: number;
   /** The AI's own memory (src/multiplayer/campAi.ts). */
   ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number };
 }
@@ -138,7 +138,7 @@ export class CampEngine {
       pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35),
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
-      touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0,
+      touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
     };
     p.aim = p.f;
@@ -309,6 +309,7 @@ export class CampEngine {
   private touched(p: EPlayer, control: boolean) {
     const prev = this.pass;
     if (prev && p.id !== prev.from) { if (p.team === prev.team) this.stats.completed++; else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); } this.pass = null; }
+    else if (prev && this.t - prev.t > 0.3) this.pass = null;                 // his own pass, played again: no longer one
     if (this.lastTeam !== p.team) p.held = 0;
     this.last = p.id; this.lastTeam = p.team; this.stats.touches++;
     this.owner = control ? p.id : -1;
@@ -447,7 +448,7 @@ export class CampEngine {
     if (mine && o && hyp(o.x - b.x, o.z - b.z) < 2) { this.fall(o, slide ? 0.7 : 0.34, slide && hyp(o.x - cx, o.z - cz) < 0.8); o.rest = this.t + 0.5; }
     this.touched(p, !slide);
     this.loose = this.t + 0.3; p.rest = this.t + (slide ? 0.9 : 0.12);
-    if (!slide) { p.st = ST.free; p.t = 0; p.boost = this.t + 0.5; }
+    if (!slide) { p.st = ST.free; p.t = 0; p.boost = this.t + 0.5; const v = hyp(p.vx, p.vz); if (v > p.pace) { p.vx *= p.pace / v; p.vz *= p.pace / v; } }
     this.emit(slide ? 'slide' : 'tackle', { who: p.id, team: p.team, ...(mine && o ? { to: o.id } : {}), d: 'won' });
   }
   /** Off balance (`down`: on the ground) for `s` seconds. */
@@ -716,6 +717,8 @@ export class CampEngine {
     for (const p of this.players) {
       if (p.keeper || p.st !== ST.free || this.t < p.rest || p.ghost > this.t) continue;
       if (this.setPiece() && p.id !== this.taker) continue;
+      // a pass or a shot is not run down and trapped by the one who struck it (his stick still points where he sent it)
+      if (fast && ((pass && pass.from === p.id && this.t - pass.t < 1.2) || (this.shotBy === p.id && this.t - this.shotAt < 1.2))) continue;
       const c = this.foot(p, V3), raw = hyp(b.x - c.x, b.z - c.z);
       // the dribbler's ball is his while it is close — unless he runs it onto a standing defender's foot (nearer that foot than his own)
       if (kept && o && p.team !== o.team && !(raw < 0.5 && raw < ownD - 0.12 && p.fooled <= this.t && this.t - o.skillAt > 0.5)) continue;
@@ -726,7 +729,7 @@ export class CampEngine {
     }
     if (!best) return;
     const p = best;
-    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)));
+    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)), (p.tc++ & 1) === 1 && p.id === this.owner);
     if (!plan) return;
     const first = this.owner !== p.id;
     let speed = plan.speed;
@@ -737,6 +740,7 @@ export class CampEngine {
     if (this.setPiece() && this.taker === p.id) this.play();
   }
   private ownership(dt: number) {
+    if (this.pass && this.t - this.pass.t > 4) this.pass = null;               // a pass nobody met
     const o = this.byId.get(this.owner), b = this.ball;
     if (!o) return;
     if (o.keeper && o.st === ST.hold) return;
@@ -836,10 +840,11 @@ export class CampEngine {
       const p = this.byId.get(this.taker), b = this.ball;
       if (p && !p.human) { /* the AI takes it itself (campAi.ts) */ }
       const d = this.dir(this.kickTeam);
-      const mate = p ? this.receiver(p, d > 0 ? -Math.PI / 2 : Math.PI / 2) ?? this.receiver(p, p.f) : null;
+      let mate: EPlayer | null = null, md = Infinity;
+      if (p) for (const q of this.players) { if (q === p || q.team !== p.team || q.keeper) continue; const dd = hyp(q.x - b.x, q.z - b.z); if (dd > 2.5 && dd < md) { md = dd; mate = q; } }
       const dirY = mate ? Math.atan2(mate.x - b.x, mate.z - b.z) : d > 0 ? -Math.PI / 2 : Math.PI / 2, D = mate ? hyp(mate.x - b.x, mate.z - b.z) : 6;
       b.vx = Math.sin(dirY) * passSpeed(D, 3); b.vz = Math.cos(dirY) * passSpeed(D, 3);
-      if (p) { this.touched(p, false); if (mate) this.pass = { from: p.id, to: mate.id, team: p.team, t: this.t }; }
+      if (p) { this.touched(p, false); p.rest = this.t + 0.6; if (mate) this.pass = { from: p.id, to: mate.id, team: p.team, t: this.t }; }
       this.play();
     }
     if (this.ending) return;
@@ -879,7 +884,7 @@ const V2 = { x: 0, z: 0 }, V3 = { x: 0, z: 0, h: 0 };
  */
 export const CTL = { reach: 1.05, trapReach: 1.35, moving: 0.6, lead: 0.42, rest: 0.55, trap: 0.22, drift: 0.5, turned: 0.4, gapMin: 0.15, gapMax: 0.4 } as const;
 const PLAN = { kind: 'touch' as 'touch' | 'trap', dx: 0, dz: 0, speed: 0 };
-export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: number }, b: Ball, since: number, turned: number) {
+export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: number }, b: Ball, since: number, turned: number, long = false) {
   if (b.net || b.h > FOOT.low) return null;
   const fx = Math.sin(p.f), fz = Math.cos(p.f), P = PLAN;
   const foot = hyp(b.x - (p.x + fx * FOOT.fwd), b.z - (p.z + fz * FOOT.fwd));
@@ -897,7 +902,8 @@ export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: n
   const rx = b.x - p.x, rz = b.z - p.z, ahead = rx * fx + rz * fz, lat = rx * fz - rz * fx;
   if (since < gap && !(since >= 0.05 && (foot >= CTL.drift || turned > CTL.turned || ahead <= 0.1))) return null;
   let tx: number, tz: number;
-  if (ahead > 0.1) { tx = p.x + fx * (sp * gap + CTL.lead); tz = p.z + fz * (sp * gap + CTL.lead); }
+  const lead = CTL.lead + (long ? 0.6 * Math.min(1, sp / BODY.run) : 0);
+  if (ahead > 0.1) { tx = p.x + fx * (sp * gap + lead); tz = p.z + fz * (sp * gap + lead); }
   else {
     const side = lat >= 0 ? 1 : -1, fwd = sp * gap * 0.5 + CTL.lead + 0.55, out = side * Math.max(Math.abs(lat), 0.45);
     tx = p.x + fz * out + fx * fwd; tz = p.z - fx * out + fz * fwd;
@@ -909,9 +915,13 @@ export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: n
   if (ahead <= 0.1) P.speed = clamp(Math.max(P.speed, sp + 1.5), 1, 10);
   return P;
 }
+/** Keeps a body `r` m from a spot: moved out along the line from it, a short step a tick (walked back, never thrown). */
 function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number) {
   const dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz);
   if (d >= r) return;
-  const ux = d > 1e-3 ? dx / d : away, uz = d > 1e-3 ? dz / d : 0;
-  p.x = cx + ux * r; p.z = cz + uz * r;
+  const ux = d > 1e-3 ? dx / d : away, uz = d > 1e-3 ? dz / d : 0, step = Math.min(r - d, 0.14);
+  p.x += ux * step; p.z += uz * step;
+  // against the curb: along it instead
+  if (Math.abs(p.z) > PITCH.ez - 0.3) { p.z = Math.sign(p.z) * (PITCH.ez - 0.3); p.x += (dx >= 0 ? 1 : -1) * step; }
+  if (Math.abs(p.x) > PITCH.ex - 0.3) { p.x = Math.sign(p.x) * (PITCH.ex - 0.3); p.z += (dz >= 0 ? 1 : -1) * step; }
 }

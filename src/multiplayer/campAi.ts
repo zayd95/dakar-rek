@@ -209,7 +209,11 @@ function mark(e: CampEngine, p: EPlayer, r: TeamRead, o: EPlayer | null) {
   const n = hyp(g - m.x, m.z) || 1, bn = hyp(b.x - m.x, b.z - m.z) || 1;
   const sh = [0, 0.25, 0.5][e.levelFor(p.team) === 1 && e.players.some(q => q.team === p.team && q.human) ? 1 : e.level];
   const x = m.x + ((g - m.x) / n) * 1.8 + ((b.x - m.x) / bn) * sh, z = m.z + (-m.z / n) * 1.8 + ((b.z - m.z) / bn) * sh;
-  go(p, x * 0.75 + s.x * 0.25, z * 0.75 + s.z * 0.25, 0.95, 0.5);
+  // a marker stays between the ball and his own goal: a man left behind the ball is not followed upfield
+  const d = e.dir(p.team), mx = x * 0.75 + s.x * 0.25, lim = b.x * d - 1;
+  let gx = mx * d > lim ? lim * d : mx; const gz = z * 0.75 + s.z * 0.25;
+  if (hyp(gx - b.x, gz - b.z) < 5) gx = b.x - d * 5;                          // and off the ball: the presser and the cover have it
+  go(p, gx, gz, 0.95, 0.5);
   face(p, b.x, b.z);
 }
 
