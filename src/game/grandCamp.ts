@@ -691,6 +691,8 @@ class GrandCamp implements GameModule {
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */
         solo: (o?: Parameters<GrandCamp['startSolo']>[0]) => this.startSolo(o),
         endSolo: () => this.endSolo(),
+        /** The solo match's engine itself (the checks stage a shot, a duel). */
+        engine: () => this.local?.match.sim ?? null,
         /** The solo match's own numbers (the engine's statistics, its events so far). */
         soloStats: () => this.local ? { stats: { ...this.local.match.sim.stats }, score: this.local.match.score, clock: this.local.match.clock, phase: this.local.match.phase, events: this.local.match.events.length } : null,
         /** An action as the pad would ask it (the checks' scripted player). */

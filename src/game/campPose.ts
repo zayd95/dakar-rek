@@ -27,9 +27,8 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** The clip a state holds the body in (null: its own run). */
-export function poseClip(p: CampViewPlayer): 'Celebrate' | 'SitFloor' | 'Lie' | null {
+export function poseClip(p: CampViewPlayer): 'Celebrate' | 'Lie' | null {
   if (p.st === ST.cheer) return Math.hypot(p.vx, p.vz) < 1.4 ? 'Celebrate' : null;
-  if (p.st === ST.slide) return 'SitFloor';
   if (p.st === ST.down) return p.t < p.d - 0.28 ? 'Lie' : null;
   return null;
 }
@@ -39,7 +38,7 @@ export function poseClip(p: CampViewPlayer): 'Celebrate' | 'SitFloor' | 'Lie' | 
  */
 export function poseLean(h: Humanoid, mem: PoseMem, p: CampViewPlayer, dt: number, groundY: number) {
   let tx = 0, tz = 0, lift = 0;
-  if (p.st === ST.slide) tx = -0.5;
+  if (p.st === ST.slide) { tx = -1.05; lift = 0.1; }
   else if (p.st === ST.dive) {
     const u = smooth(0, 0.22, p.t) * (1 - smooth(p.d - 0.25, p.d, p.t));
     tz = -p.side * 1.3 * u; lift = (0.25 + Math.min(1.2, Math.max(0, p.lz * 0 + 0)) ) * u * 0.6;
@@ -100,7 +99,8 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
     case ST.slide: {
       // on the hip, the leading leg stretched out along the ground
       const w = smooth(0, 0.12, p.t);
-      const toe = bodyPoint(h, 0.95, 0.12, -side * 0.12, T);
+      crouch(h, 0.2 * w);                                                       // the trailing leg folded under
+      const toe = bodyPoint(h, 1.0, 0.1, -side * 0.12, T);
       legTo(h, side > 0 ? 'R' : 'L', toe, P.copy(UP).addScaledVector(N, 0.2), w);
       pointFoot(h, side > 0 ? 'R' : 'L', P.copy(N).addScaledVector(UP, 0.25).normalize(), w);
       return null;
