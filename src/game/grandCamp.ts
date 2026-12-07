@@ -51,6 +51,8 @@ const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 const BALL_SCALE = 1.7;
 const KEEPER_COLORS: readonly [number, number] = [0x1a9d54, 0x2a2c33];
 const PREF = 'dakarrek.camp.solo';
+/** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
+const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
 interface Body { sid: number; h: Humanoid; key: string; mem: PoseMem; seen: number; p: CampViewPlayer | null; fn: (h: Humanoid) => void }
 
 const BW = new THREE.Vector3(), AXIS = new THREE.Vector3(), QB = new THREE.Quaternion(), CF = new THREE.Vector3(), CL = new THREE.Vector3();
@@ -154,6 +156,8 @@ class GrandCamp implements GameModule {
       affordances: () => [{ id: 'play', verb: 'use' as const, label: 'Jouer un match', icon: '⚽', detail: 'Grand Camp · foot de quartier', run: () => this.offer() }] });
     t.x = x; t.z = z; out.push(t);
   }
+  /** The preview build: the match offered as soon as the player stands at the pitch. */
+  previewOffer() { if (!this.live && this.pitch && this.ctx.mode() === 'play') this.offer(); }
   private offer() {
     const ctx = this.ctx, P = this.prefs, save = () => { try { localStorage.setItem(PREF, JSON.stringify(P)); } catch { /* this session only */ } };
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
@@ -171,7 +175,7 @@ class GrandCamp implements GameModule {
     const ctx = this.ctx;
     if (!this.pitch || !this.hub || this.live || this.local || (campSession.mine && campSession.playing())) return false;
     const prof = campSession.profile();
-    this.local = new LocalCamp({ hub: this.hub, perSide: o.side ?? this.prefs.side, level: o.level ?? this.prefs.level, team: 0, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
+    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: o.side ?? this.prefs.side, level: o.level ?? this.prefs.level, team: 0, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
       ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.seconds !== undefined ? { seconds: o.seconds } : {}), ...(o.goals !== undefined ? { goals: o.goals } : {}) });
     this.localOverT = 0; this.log.solo++;
     if (ctx.player.seated()) ctx.player.standUp(true);

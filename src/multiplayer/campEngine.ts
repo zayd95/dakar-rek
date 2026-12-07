@@ -228,7 +228,7 @@ export class CampEngine {
       if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
     }
     p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to;
-    p.d = kind === 'shot' || kind === 'clear' ? 0.14 + 0.1 * power : kind === 'lob' ? 0.15 : 0.1;
+    p.d = kind === 'shot' || kind === 'clear' ? 0.1 + 0.09 * power : kind === 'lob' ? 0.13 : 0.08;
     // the foot nearer the ball's side
     const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
     p.side = lat >= 0 ? 1 : -1;
@@ -267,7 +267,7 @@ export class CampEngine {
     p.hit = true;
     if (!this.canKick(p, volley, 0.5) && kind !== 'throw') { this.stats.whiffs++; this.emit('whiff', { who: p.id, team: p.team, d: this.ball.net ? 'net' : this.ball.h > 0.8 ? 'high' : this.byId.get(this.owner) && this.byId.get(this.owner)!.team !== p.team ? 'theirs' : this.setPiece() ? 'set' : 'far' }); return; }
     const pow = p.kPow, err = (s: number) => (this.rand() + this.rand() - 1) * s;
-    const run = hyp(p.vx, p.vz) / BODY.run, sloppy = 1.3 - p.skill, air = b.h > 0.3 ? 1 : 0;
+    const run = hyp(p.vx, p.vz) / BODY.run, sloppy = 1.6 - 1.2 * p.skill, air = b.h > 0.3 ? 1 : 0;
     let dir = p.kDir, speed: number, lift = 0, to = -1;
     if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
       const q = this.byId.get(p.kTo);
@@ -278,7 +278,7 @@ export class CampEngine {
         const tx = clamp(q.x + q.vx * T * lead, -PITCH.hx + 0.8, PITCH.hx - 0.8), tz = clamp(q.z + q.vz * T * lead, -PITCH.hz + 0.8, PITCH.hz - 0.8);
         dir = Math.atan2(tx - b.x, tz - b.z); D = hyp(tx - b.x, tz - b.z); to = q.id;
       }
-      dir += err(0.035 * sloppy + 0.03 * air);
+      dir += err(0.05 * sloppy + 0.03 * air);
       if (kind === 'lob') { const T = 0.55 + D * 0.04; speed = (D / T) * 1.07; lift = 4.9 * T; }
       else { speed = clamp(passSpeed(D, 6.5 + 0.25 * D), 9.5, 21) * (kind === 'throw' ? 0.9 : 1); lift = kind === 'throw' ? 1.2 : 0; }
       this.stats.passes++;
@@ -348,7 +348,7 @@ export class CampEngine {
       const sp = Math.max(2.2, hyp(p.vx, p.vz) * 0.55);
       b.vx = fx * sp; b.vz = fz * sp; b.vh = 0;
       this.touched(p, true);
-      this.fool(p, exit, 3.6, 0.78);
+      this.fool(p, exit, 3.6, 0.9);
     } else if (kind === 'dragback') {
       p.d = 0.36;
       b.vx = -fx * 2.6; b.vz = -fz * 2.6; b.vh = 0;
@@ -358,11 +358,13 @@ export class CampEngine {
       // petit pont: through his legs, round him on the side he is not going
       p.d = 0.3;
       const o = opp!, lat = (o.vx * fz - o.vz * fx), committed = hyp(o.vx, o.vz) > 1.2 || o.st === ST.tackle;
-      const fail = o.human ? (committed ? 0.1 : 0.45) : 0.16 + 0.3 * o.skill * (0.6 + 0.3 * this.level) - (committed ? 0.12 : 0);
+      const fail = o.human ? (committed ? 0.12 : 0.45) : 0.12 + 0.5 * o.skill - (committed ? 0.1 : 0);
       const side = lat > 0.3 ? -1 : lat < -0.3 ? 1 : this.rand() < 0.5 ? 1 : -1;
       p.side = side as 1 | -1; p.lx = fx; p.lz = fz;
       b.vx = fx * 7.4; b.vz = fz * 7.4; b.vh = 0;
       this.touched(p, true);
+      const od2 = hyp(o.x - b.x, o.z - b.z) || 1, ux = (o.x - b.x) / od2, uz = (o.z - b.z) / od2;
+      b.vx = ux * 7.4; b.vz = uz * 7.4;                                       // at him: between his feet, or onto his shins
       if (this.rand() >= fail) { o.ghost = this.t + 0.75; o.fooled = this.t + 0.5; o.fooledDir = 0; }
       // a step to the side to go round him
       p.vx += fz * side * 3.2; p.vz += -fx * side * 3.2;
@@ -376,7 +378,8 @@ export class CampEngine {
       if (o.team === p.team || o.human || o.keeper || o.fooled > this.t) continue;
       const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
       if (d > within || dx * fx + dz * fz < 0) continue;
-      if (this.rand() < odds - 0.3 * o.skill * (0.5 + 0.35 * this.level)) { o.fooled = this.t + 0.5; o.fooledDir = -side; }
+      if (this.rand() < odds - 0.65 * o.skill) { o.fooled = this.t + 0.5; o.fooledDir = -side; }
+      else o.ai.think = Math.max(o.ai.think, 0.24);                          // not taken in, but it holds his foot back a beat
     }
   }
 
@@ -600,7 +603,8 @@ export class CampEngine {
       const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz), R = 0.3 + BALL_R;
       if (d >= R || d < 1e-4) continue;
       const nx = dx / d, nz = dz / d, vn = (b.vx - p.vx) * nx + (b.vz - p.vz) * nz;
-      if (vn > -4 || (p.team === this.lastTeam && b.h < 0.7 && p.st === ST.free)) continue;                                                // a ball at dribbling pace is played with the feet, not blocked
+      // a ball at dribbling pace is played with the feet, not blocked — however fast the body runs onto it
+      if (vn > -4 || b.vx * nx + b.vz * nz > -3.6 || p.fooled > this.t || (p.team === this.lastTeam && b.h < 0.7 && p.st === ST.free)) continue;                                                // a ball at dribbling pace is played with the feet, not blocked
       b.x = p.x + nx * R; b.z = p.z + nz * R;
       b.vx -= 1.42 * vn * nx; b.vz -= 1.42 * vn * nz; b.vx *= 0.8; b.vz *= 0.8;
       if (b.h > 0.5) b.vh = Math.max(b.vh, 1.5);
@@ -706,14 +710,15 @@ export class CampEngine {
     const b = this.ball;
     if (b.net || b.h > FOOT.low) return;
     const o = this.byId.get(this.owner), free = this.t < this.loose || !o || o.keeper;
-    const of = o ? this.foot(o, V2) : null, kept = !!of && hyp(b.x - of.x, b.z - of.z) < KEEP && !free;
+    const of = o ? this.foot(o, V2) : null, ownD = of ? hyp(b.x - of.x, b.z - of.z) : 99, kept = ownD < KEEP && !free;
     let best: EPlayer | null = null, bd = Infinity;
     const pass = this.pass, fast = hyp(b.vx, b.vz) > 5;
     for (const p of this.players) {
       if (p.keeper || p.st !== ST.free || this.t < p.rest || p.ghost > this.t) continue;
       if (this.setPiece() && p.id !== this.taker) continue;
-      if (kept && o && p.team !== o.team) continue;
       const c = this.foot(p, V3), raw = hyp(b.x - c.x, b.z - c.z);
+      // the dribbler's ball is his while it is close — unless he runs it onto a standing defender's foot (nearer that foot than his own)
+      if (kept && o && p.team !== o.team && !(raw < 0.5 && raw < ownD - 0.12 && p.fooled <= this.t && this.t - o.skillAt > 0.5)) continue;
       // a pass at pace is cut out only by a foot right on its line; the man it is for has the first claim on it
       if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? 0.85 : 0.6)))) continue;
       const d = raw - (p.id === this.owner ? 0.25 : pass && pass.to === p.id ? 0.45 : 0);

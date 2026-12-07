@@ -157,8 +157,11 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer) {
   const g = -e.dir(p.team) * PITCH.hx, n = hyp(g - b.x, b.z) || 1;
   const d = hyp(b.x - p.x, b.z - p.z);
   // from far: straight at a point goal-side of the ball; close: hold a step off and go with him
-  const gap = d > 3.5 ? 1.1 : 0.85 + 0.25 * (2 - lv);
-  const ahead = d < 3 ? 0.22 : 0;
+  // from far: straight at a point goal-side of the ball. Close: a man running AT him is met (he holds his ground: the ball comes onto his foot);
+  // one going across is followed, a step off. The easy level stands off further and is slower to step in.
+  const os = hyp(o.vx, o.vz), coming = o.st !== ST.skill && e.t - o.skillAt > 0.45 && os > 2 && ((p.x - o.x) * o.vx + (p.z - o.z) * o.vz) / ((hyp(p.x - o.x, p.z - o.z) || 1) * os) > 0.55;
+  const gap = d > 3.5 ? 1.1 : coming ? [1.5, 0.9, 0.3][lv] : [1.6, 1.1, 0.8][lv];
+  const ahead = d < 3 && !coming ? 0.22 : 0;
   go(p, b.x + o.vx * ahead + ((g - b.x) / n) * gap, b.z + o.vz * ahead + (-b.z / n) * gap, 1, 0.2);
   face(p, b.x, b.z);
   if (a.think > 0 || p.fooled > e.t || p.st !== ST.free) return;
@@ -166,7 +169,7 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer) {
   if (d > 2.1 || b.h > 0.6) return;
   const f = e.foot(o, T1), off = hyp(b.x - f.x, b.z - f.z);
   const exposed = off > 0.8 || o.st === ST.windup || o.st === ST.stun;
-  const odds = [0.04, 0.08, 0.14][lv] * (exposed ? 2.6 : 1) * (0.7 + 0.6 * p.skill) * (off > KEEP ? 3 : 1);
+  const odds = [0.04, 0.08, 0.14][lv] * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (off > KEEP ? 3 : 1);
   if (e.rand() < odds) {
     // a slide only as a last resort: beaten, the man going away toward goal
     const beaten = (o.x - p.x) * -e.dir(p.team) > 0.8 && hyp(o.vx, o.vz) > 5 && lv > 0;
@@ -301,7 +304,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   const lv = e.players.some(q => q.team === p.team && q.human) ? 1 : e.level;
   // keep going the way last decided between two decisions
   if (a.think > 0) { p.mx = Math.sin(a.pd); p.mz = Math.cos(a.pd); p.aim = a.pd; return; }
-  a.think = [0.3, 0.22, 0.16][lv] + e.rand() * 0.12;
+  a.think = [0.45, 0.26, 0.16][lv] + e.rand() * 0.12;
   let press = 9, front: EPlayer | null = null;
   for (const o of e.players) {
     if (o.team === p.team || o.keeper || o.st === ST.down) continue;
