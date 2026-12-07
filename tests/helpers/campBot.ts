@@ -12,6 +12,7 @@ import type { CampAction, CampSnapshot } from '../../src/multiplayer/campProtoco
  *   range (the stick at a point inside a post), now and then passes (the stick at a teammate ahead) or asks « dribble » (a skill move).
  * - Without it: the nearest outfield player of its team goes for the ball (the taker at a set piece, who passes it); close to an opponent on the ball
  *   it asks « dribble » now and then (a tackle). The others hold a shape that follows the ball.
+ * - Grand Camp 3: its body is the one the snapshot says it steers now (`ctl`: a pass's receiver, a teammate on the ball, a loose ball nearer another).
  * - The team's AI bodies count as teammates (`teamOf` knows them from the roster; none known: only the people), the keepers never chase.
  */
 export interface BotStyle {
@@ -36,7 +37,9 @@ export class CampBot {
 
   /** The stick for this snapshot; `teamOf`: every pitch number's team; `t`: the bot's own clock (s), for its decision cadence. */
   think(s: CampSnapshot, teamOf: (sid: number) => 0 | 1 | null, t: number): BotOut {
-    const me = s.players.find(p => p.sid === this.sid);
+    // Grand Camp 3: the body I steer now is the snapshot's word (`ctl`): my own pitch number until it says otherwise
+    const body = s.ctl?.find(c => c[0] === this.sid)?.[1] ?? this.sid;
+    const me = s.players.find(p => p.sid === body);
     if (!me || this.style.still) return { mx: 0, mz: 0, f: me?.f ?? 0 };
     const d = this.team === 0 ? 1 : -1, gx = d * PITCH.hx, b = s.ball, st = this.style;
     /** The stick toward a point: easing in on arrival. */
@@ -48,7 +51,7 @@ export class CampBot {
     /** The stick along a way (an action's aim is the stick's). */
     const along = (dx: number, dz: number, speed: number): BotOut => { const l = hyp(dx, dz) || 1; return { mx: (dx / l) * speed, mz: (dz / l) * speed, f: Math.atan2(dx, dz) }; };
     const mine = s.players.filter(p => teamOf(p.sid) === this.team && p.sid < CAMP_KEEPER_SID);
-    const slot = mine.map(p => p.sid).sort((a, c) => a - c).indexOf(this.sid), n = Math.max(1, mine.length);
+    const slot = mine.map(p => p.sid).sort((a, c) => a - c).indexOf(body), n = Math.max(1, mine.length);
     const home = () => {
       const lane = n === 1 ? 0 : (slot / (n - 1) - 0.5) * 2 * (PITCH.hz - 4);
       const depth = slot % 2 === 0 ? -6 : 2;
@@ -56,8 +59,8 @@ export class CampBot {
     };
     if (s.phase === 'goal' || s.phase === 'half' || s.phase === 'over') return home();
     const set = s.phase === 'kickoff' || s.phase === 'restart';
-    if (set && s.taker !== this.sid) return home();
-    const mates = mine.filter(p => p.sid !== this.sid);
+    if (set && s.taker !== body) return home();
+    const mates = mine.filter(p => p.sid !== body);
     const db = hyp(b.x - me.x, b.z - me.z);
     if (set) {
       // my set piece: to the ball, then a pass to the nearest teammate (none: a touch forward starts play)
@@ -68,7 +71,7 @@ export class CampBot {
       this.asked.pass++;
       return { ...(mate ? along(mate.x - b.x, mate.z - b.z, 0.5) : along(d, 0, 0.5)), a: 'pass', p: 0.5 };
     }
-    if (s.own === this.sid) {
+    if (s.own === body) {
       // on the ball: toward the goal, a little inside the posts
       const tz = clamp(b.z, -1, 1) * (PITCH.post - 0.8), gxz = { x: gx - b.x, z: tz - b.z }, dg = hyp(gx - b.x, b.z);
       if (t >= this.next) {
@@ -85,9 +88,9 @@ export class CampBot {
     }
     // off the ball: the nearest of the team goes (a teammate on it, or nearer: the shape)
     if (s.own >= 0 && teamOf(s.own) === this.team) return home();
-    let chaser = this.sid, cd = db;
+    let chaser = body, cd = db;
     for (const p of mates) { const e = hyp(p.x - b.x, p.z - b.z); if (e < cd || (e === cd && p.sid < chaser)) { cd = e; chaser = p.sid; } }
-    if (chaser !== this.sid) return home();
+    if (chaser !== body) return home();
     // where the ball will be when I get there (it slows down: half its way)
     const lead = Math.min(0.8, db / 9), bx = clamp(b.x + b.vx * lead * 0.5, -PITCH.hx, PITCH.hx), bz = clamp(b.z + b.vz * lead * 0.5, -PITCH.hz, PITCH.hz);
     const out = toward(bx, bz, st.speed);

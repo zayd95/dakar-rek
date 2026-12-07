@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH } from '../src/game/footballSim';
 import { attachAi } from '../src/multiplayer/campAi';
-import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, KEEP, KICK_KINDS, SKILL_KINDS, ST, TACKLE_SET, ctlTouch, kickoffSpot, wrap, type EEvent } from '../src/multiplayer/campEngine';
+import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, KEEP, KICK_KINDS, RUN_EASY, SKILL_KINDS, ST, TACKLE_SET, ctlTouch, kickoffSpot, wrap, type EEvent } from '../src/multiplayer/campEngine';
 import { CampMatch } from '../src/multiplayer/campMatch';
 import { encodeSnap } from '../src/multiplayer/campProtocol';
 import { rng } from '../src/core/rng';
@@ -268,7 +268,7 @@ describe('Grand Camp engine: tackles and slides', () => {
   /** A dribbler running at a defender who waits a little to one side and asks for the tackle when the ball is `reach` m from him. */
   function standing(seed: number, reach: number) {
     const e = scene([A(), D({ x: 1, z: 0.3, f: -Math.PI / 2 })], { seed });
-    giveBall(e, 1); e.input(1, 1, 0);
+    giveBall(e, 1); e.input(1, 1, 0, 1);                                               // (SPRINT held: the full dribbling pace, the ball played ahead)
     run(e, 0.4);
     let asked = false;
     const ev = run(e, 2.5, x => { const t = x.get(11)!; if (!asked && Math.hypot(x.ball.x - t.x, x.ball.z - t.z) < reach) { x.ask(11, 'skill'); asked = true; } });
@@ -349,10 +349,11 @@ describe('Grand Camp engine: tackles and slides', () => {
   it('a slide knocks the ball away and puts the slider on the ground; he gets up again', () => {
     const N = 20;
     const tries = seeds(N).map(seed => {
-      const e = scene([A(), D({ x: -1.5, z: 0.5, f: -Math.PI / 2 })], { seed });
-      giveBall(e, 1); e.input(1, 1, 0);
+      // Grand Camp 3: the tackle is picked for the person — a slide when the ball is out of a standing tackle's reach and the man comes at pace
+      const e = scene([A(), D({ x: 1, z: 0.5, f: -Math.PI / 2 })], { seed });
+      giveBall(e, 1); e.input(1, 1, 0, 1);
       run(e, 0.3);
-      e.ask(11, 'shot');                                                               // « tir » without the ball: a slide
+      e.ask(11, seed % 2 ? 'shot' : 'tackle');                                         // « tir » without the ball, or « tacle »: the same
       const states: number[] = []; let knocked = 0, top = 0;
       const ev = run(e, 2.4, x => { const p = x.get(11)!; if (states[states.length - 1] !== p.st) states.push(p.st); top = Math.max(top, Math.hypot(p.vx, p.vz)); if (x.last === 11) knocked = Math.max(knocked, ballSpeed(x)); });
       return { e, ev, states, knocked, top };
@@ -369,9 +370,27 @@ describe('Grand Camp engine: tackles and slides', () => {
       expect(r.knocked).toBeGreaterThan(6);                                            // knocked away, not kept
       expect(r.e.owner).not.toBe(1);
     }
+    // the same ask with the ball within a standing tackle's reach: the foot goes in, he stays on his feet
+    for (const k of ['shot', 'tackle'] as const) {
+      const n = scene([A(), D({ x: -1.5, z: 0.5, f: -Math.PI / 2 })], { seed: 3 });
+      giveBall(n, 1); n.input(1, 1, 0, 1); run(n, 0.3);
+      n.ask(11, k);
+      expect(n.get(11)!.st, k).toBe(ST.tackle); expect(n.stats).toMatchObject({ tackles: 1, slides: 0 });
+    }
+    // out of reach of a man who is not getting away (the easy run, coming at him): nothing yet — it waits for the ball, half a second at most
+    const w = scene([A(), D({ x: 1, z: 0.5, f: -Math.PI / 2 })], { seed: 3 });
+    giveBall(w, 1); w.input(1, 1, 0); run(w, 0.3);
+    w.ask(11, 'tackle');
+    expect(w.get(11)!.st).toBe(ST.free); expect(w.get(11)!.tkl).toBeGreaterThan(w.t);
+    let waited = 0;
+    run(w, 0.6, x => { if (x.get(11)!.st === ST.free) waited = x.t; return x.get(11)!.st !== ST.free; });
+    expect(w.get(11)!.st).toBe(ST.tackle); expect(w.stats.slides).toBe(0);
+    expect(Math.hypot(w.ball.x - w.get(11)!.x, w.ball.z - w.get(11)!.z)).toBeLessThan(4);   // (within reach a moment ahead: where the ball will be when the foot goes in)
+    expect(waited).toBeGreaterThan(0.3 + 0.05);                                        // (not at once: when the ball came within reach)
     // a body on the ground does not play the ball
     const g = scene([D()], { seed: 1 });
-    putBall(g, 3, 0.2); g.input(11, 1, 0); g.ask(11, 'shot');
+    putBall(g, 4, 0.2, { vx: 3.5 }); g.input(11, 1, 0); run(g, 1 / 60); g.ask(11, 'shot');                // (a loose ball running away from him, out of a standing tackle's reach: a slide)
+    expect(g.get(11)!.st).toBe(ST.slide);
     run(g, 2, x => x.get(11)!.st === ST.down);
     expect(g.get(11)!.st).toBe(ST.down);
     const touches = g.stats.touches;
@@ -439,8 +458,12 @@ describe('Grand Camp engine: skill moves (« dribble » with the ball, picked fr
     }
     const { e } = skill([1, 0], null);
     expect(e.ball.x - e.get(1)!.x).toBeGreaterThan(0.3);
-    let top = 0; e.input(1, 1, 0); run(e, 0.4, x => { top = Math.max(top, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
+    let top = 0; e.input(1, 1, 0, 1); run(e, 0.4, x => { top = Math.max(top, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
     expect(top).toBeGreaterThan(BODY.ballRun);                                         // quicker than a dribble: the burst, chasing the ball
+    // without SPRINT the burst is on the easy run: quicker than the easy dribble, not than the full one
+    const easy = skill([1, 0], null).e; let slow = 0;
+    easy.input(1, 1, 0); run(easy, 0.4, x => { slow = Math.max(slow, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
+    expect(slow).toBeGreaterThan(BODY.ballRun * RUN_EASY); expect(slow).toBeLessThan(top);
     // a defender too close to go through (on his toes) or a keeper: no petit pont, a knock
     expect(of(skill([0, 0], 0.75).first, 'skill')[0].d).toBe('knock');
   });
@@ -517,14 +540,15 @@ describe('Grand Camp engine: the keeper', () => {
     }
   });
   /** A striker alone in front of the keeper (the AI's), the keeper set; the shot struck toward `aimZ` on the goal line. */
-  function shot(seed: number, dist: number, aimZ: number, power: number) {
+  function shot(seed: number, dist: number, aimZ: number, power: number, stop = false) {
     const e = scene([keeper1({ skill: 0.8 }), A({ x: HX - dist - 0.5 })], { seed, ai: true });     // a good keeper (the hard level's is 0.72, a person's team's 0.6)
     giveBall(e, 1);
     run(e, 0.5);
     const b = e.ball;
     e.input(1, HX - b.x, aimZ - b.z); e.ask(1, 'shot', power);
     let dived = false, fastest = 0;
-    const ev = run(e, 2.5, x => { dived ||= x.get(K1)!.st === ST.dive; fastest = Math.max(fastest, ballSpeed(x)); return x.phase !== 'play'; });
+    // (`stop`: the striker stands where he shot from, instead of following his shot in onto the keeper)
+    const ev = run(e, 2.5, x => { if (stop && x.last === 1 && x.owner < 0) x.input(1, 0, 0); dived ||= x.get(K1)!.st === ST.dive; fastest = Math.max(fastest, ballSpeed(x)); return x.phase !== 'play'; });
     return { e, ev, dived, fastest, goal: of(ev, 'goal').length > 0, save: of(ev, 'save')[0] };
   }
   it('a hard shot straight at him is saved most of the time (caught, spilled or pushed away) — over many seeds', () => {
@@ -536,8 +560,9 @@ describe('Grand Camp engine: the keeper', () => {
     for (const r of all.filter(x => x.save)) { expect(r.save).toMatchObject({ who: K1, team: 1 }); expect(['catch', 'parry', 'spill']).toContain(r.save!.d); }
     // a ball held or pushed away is a save in the match's numbers (one that slips through his hands is not)
     expect(all.reduce((n, r) => n + r.e.stats.saves, 0)).toBe(all.reduce((n, r) => n + of(r.ev, 'save').filter(x => x.d !== 'spill').length, 0));
-    // caught: it is in his hands
-    const held = all.find(r => r.save?.d === 'catch' && !r.goal);
+    // caught: it is in his hands, his to give back (the striker left where he shot from: one who runs in on the keeper can take it as he lets it go)
+    const held = seeds(N).map(s => shot(s, 12, 0, 0.6, true)).find(r => r.save?.d === 'catch' && !r.goal);
+    expect(held).toBeDefined();
     if (held) expect(of(held.ev, 'pass').some(x => x.who === K1) || held.e.get(K1)!.st === ST.hold).toBe(true);
     // a save is not a goal; a goal is the striker's
     for (const r of all.filter(x => x.goal)) expect(of(r.ev, 'goal')[0]).toMatchObject({ team: 0, who: 1 });
@@ -695,7 +720,12 @@ describe('Grand Camp engine: the laws', () => {
     let top = 0, turn = 0, was = f.get(1)!.f;
     run(f, 2, x => { const p = x.get(1)!; top = Math.max(top, Math.hypot(p.vx, p.vz)); turn = Math.max(turn, Math.abs(wrap(p.f - was))); was = p.f; });
     expect(f.get(1)!.x).toBeCloseTo(PITCH.ex - 0.3, 6); expect(f.get(1)!.z).toBeCloseTo(PITCH.ez - 0.3, 6);
-    expect(top).toBeLessThanOrEqual(BODY.run + 1e-9); expect(top).toBeGreaterThan(BODY.run * 0.95);
+    // (a person without SPRINT: the easy run)
+    expect(top).toBeLessThanOrEqual(BODY.run * RUN_EASY + 1e-9); expect(top).toBeGreaterThan(BODY.run * RUN_EASY * 0.95);
+    const g = scene([A({ x: -15, z: 0 })], { seed: 1 }); let full = 0;
+    g.input(1, 1, 0, 1);
+    run(g, 2, x => { full = Math.max(full, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
+    expect(full).toBeLessThanOrEqual(BODY.run + 1e-9); expect(full).toBeGreaterThan(BODY.run * 0.95);          // SPRINT held: the full pace, never more
     expect(turn).toBeLessThanOrEqual(BODY.turn * ENGINE_DT + 1e-9);
     expect(f.get(1)!.f).toBeCloseTo(Math.PI / 4, 6);
     expect(FACE(0)).toBeCloseTo(Math.PI / 2, 9);

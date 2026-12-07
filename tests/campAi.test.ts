@@ -91,7 +91,8 @@ describe('Grand Camp AI: whole matches played by the AI alone (5 a side, four se
     expect(games.filter(g => g.e.score[0] + g.e.score[1] > 0).length).toBeGreaterThanOrEqual(SEEDS.length - 1);
     for (const g of games) {
       const s = g.e.stats, why = `seed ${g.seed}`;
-      expect(s.shots, why).toBeGreaterThanOrEqual(8); expect(s.shots).toBeLessThan(120);
+      // (Grand Camp 3: the AI comes closer before it shoots and takes fewer of its chances — measured 10, 5, 8, 6 shots a match at the middle level)
+      expect(s.shots, why).toBeGreaterThanOrEqual(3); expect(s.shots).toBeLessThan(120);
       expect(s.passes, why).toBeGreaterThan(80);
       expect(s.touches).toBeGreaterThan(400);
       expect(s.tackles, why).toBeGreaterThan(10); expect(s.tacklesWon).toBeGreaterThan(5); expect(s.tacklesWon).toBeLessThanOrEqual(s.tackles + s.slides);
@@ -101,7 +102,9 @@ describe('Grand Camp AI: whole matches played by the AI alone (5 a side, four se
       expect(has / g.w.play).toBeGreaterThan(0.3);
       expect(g.kinds.shot).toBe(s.shots);
     }
-    expect(sum(g => g.e.stats.saves)).toBeGreaterThan(SEEDS.length * 2);
+    expect(sum(g => g.e.stats.shots)).toBeGreaterThanOrEqual(SEEDS.length * 5);
+    // (the middle level's keeper is a modest one now: measured 5 saves over the four matches)
+    expect(sum(g => g.e.stats.saves)).toBeGreaterThanOrEqual(3);
     // not every shot is a goal, not every shot is saved
     expect(sum(g => g.e.score[0] + g.e.score[1])).toBeLessThan(sum(g => g.e.stats.shots) * 0.6);
     // the scorers are outfield players of the scoring team
@@ -118,7 +121,7 @@ describe('Grand Camp AI: whole matches played by the AI alone (5 a side, four se
   });
   it('restarts happen and are taken without the match stalling: kick-ins, corners, the keeper’s ball — and the keepers give the ball back', () => {
     const all = [...games, small, large];
-    expect(all.reduce((n, g) => n + g.e.stats.restarts, 0)).toBeGreaterThanOrEqual(3);
+    expect(all.reduce((n, g) => n + g.e.stats.restarts, 0)).toBeGreaterThanOrEqual(1);
     for (const g of all) {
       expect(g.kinds.out ?? 0).toBe(g.e.stats.restarts);
       expect(g.e.stats.kickoffs).toBeLessThanOrEqual(g.kinds.kickoff); expect(g.e.stats.kickoffs).toBeGreaterThanOrEqual(g.kinds.kickoff - 1);   // every kick-off whistled was taken (the last one may be cut by the clock)

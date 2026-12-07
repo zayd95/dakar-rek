@@ -114,7 +114,18 @@ describe('Grand Camp protocol: client frames', () => {
     expect((ok({ type: 'in', s: 1, mx: 0, mz: 0, f: 7 }) as { f: number }).f).toBeCloseTo(wrapAngle(7), 9);
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'shot', p: 0.8 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'shot', p: 0.8 });
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'dribble' })).toMatchObject({ a: 'dribble', p: 0.6 });
-    expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'tackle' })).toBeNull();
+    // Grand Camp 3: the pad's actions — PASSE, PROFONDEUR, TIR, the skill move, CHANGER, the tackle — and nothing else
+    for (const a of ['pass', 'through', 'shot', 'dribble', 'switch', 'tackle']) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), a).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a, p: 0.6 });
+    for (const a of ['slide', 'skill', 'sprint', 'lob', 'Pass', '', 'pass ', 0, 1, null, true, ['pass'], { a: 'pass' }]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), JSON.stringify(a)).toBeNull();
+    // the buttons held (`h`: 1 SPRINT, 2 « Sortie gardien »): a whole number 0…3, left out of the frame when nothing is held
+    expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 1 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 1 });
+    expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'through', p: 0.4, h: 3 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'through', p: 0.4, h: 3 });
+    expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 2 })).toMatchObject({ h: 2 });
+    expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 0 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0 });
+    for (const h of [4, -1, 1.5, NaN, '1', true, null, [1]]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h }), JSON.stringify(h)).toBeNull();
+    // every frame the parser accepts survives the wire as it is
+    for (const m of [{ type: 'in', s: 4, mx: 0.6, mz: -0.8, f: 1, a: 'switch', p: 0.6, h: 1 }, { type: 'in', s: 5, mx: 0, mz: 0, f: -2, h: 3 }, { type: 'in', s: 6, mx: 0, mz: 1, f: 0, a: 'tackle', p: 1 }])
+      expect(ok(JSON.parse(JSON.stringify(ok(m))))).toEqual(m);
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'pass', p: 1.2 })).toBeNull();
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, p: 0.5 })).toBeNull();      // a power without an action
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, x: 3 })).toBeNull();        // never a position: the server integrates the body
@@ -142,10 +153,10 @@ describe('Grand Camp protocol: the match on the wire', () => {
       body({ sid: 100, st: ST.skill, t: 0.1, d: 0.3, k: SKILL_KINDS.indexOf('dragback'), side: 1, lx: Math.sin(-1.1), lz: Math.cos(-1.1) }),
       body({ sid: 201, st: ST.windup, t: 0.05, d: 0.16, k: KICK_KINDS.indexOf('throw'), side: -1 }),
     ],
-    own: 1, ownTeam: 0, taker: -1,
+    own: 1, ownTeam: 0, taker: -1, ctl: [[1, 100], [7, 7]],
   };
   it('a snapshot round-trips to the centimetre — the bodies’ states with it — and the client accepts what the server sends', () => {
-    expect(CAMP_VERSION).toBe(2);
+    expect(CAMP_VERSION).toBe(3);
     const w = encodeSnap(snap), back = decodeSnap(w);
     expect(back.k).toBe(1234); expect(back.clock).toBeCloseTo(61.3, 5); expect(back.phase).toBe('play'); expect(back.score).toEqual([2, 1]);
     expect(Math.abs(back.ball.x - 3.456)).toBeLessThan(0.006); expect(Math.abs(back.players[0].f - 1.5708)).toBeLessThan(0.006);
@@ -170,6 +181,15 @@ describe('Grand Camp protocol: the match on the wire', () => {
     expect(parseCampServer({ ...w, p: [[1, 2, 3, 4, 5, 6, 7]] })).toBeNull();          // a version-1 row (7 numbers): not this protocol's
     expect(parseCampServer({ ...w, p: [[...w.p[0], 0]] })).toBeNull();
     expect(parseCampServer({ type: 'news' })).toBeNull();                         // a newer server's message: ignored
+    // Grand Camp 3: whose body is whose (`ctl`, on the wire `ct`) — pairs of whole numbers, as sent; none when nobody steers anything
+    expect(w.ct).toEqual([[1, 100], [7, 7]]); expect(back.ctl).toEqual([[1, 100], [7, 7]]);
+    expect(back.ctl).not.toBe(snap.ctl); expect(back.ctl[0]).not.toBe(snap.ctl[0]);   // (a copy: the wire does not share the match's arrays)
+    expect(decodeSnap(JSON.parse(JSON.stringify(w)) as typeof w).ctl).toEqual(snap.ctl);
+    expect(decodeSnap(encodeSnap({ ...snap, ctl: [] })).ctl).toEqual([]);
+    expect(parseCampServer({ ...w, ct: [] })).not.toBeNull();
+    const { ct: _ct, ...v2 } = w;
+    expect(parseCampServer(v2)).toBeNull();                                         // a version-2 snapshot (no `ct`): not this protocol's
+    for (const ct of [[[1]], [[1, 2, 3]], [[1, 0.5]], [[1, '2']], [1, 2], 'x', null, { 0: [1, 2] }]) expect(parseCampServer({ ...w, ct }), JSON.stringify(ct)).toBeNull();
   });
   it('a real match’s snapshots survive the wire: 5 a side with the AI and both keepers is 12 rows, 7 a side 16, each frame well inside the largest one', () => {
     for (const perSide of [3, 5, 7]) {

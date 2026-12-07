@@ -19,7 +19,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 2;
+export const CAMP_VERSION = 3;
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 
@@ -131,7 +131,8 @@ export interface CampListing {
 
 export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over'] as const;
 export type CampPhase = typeof CAMP_PHASES[number];
-export type CampAction = 'pass' | 'shot' | 'dribble';
+/** PASSE · PROFONDEUR (a through ball) · TIR (without the ball: a tackle) · the technique of a SPRINT tap (a skill move) · CHANGER (another teammate's body). */
+export type CampAction = 'pass' | 'through' | 'shot' | 'dribble' | 'switch' | 'tackle';
 export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone'
   /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
   | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff';
@@ -150,6 +151,8 @@ export interface CampSnapshot {
   players: CampSnapPlayer[];
   /** Who has the ball (a pitch number, −1: nobody: loose, a pass on its way), its team (−1), who takes the set piece now (−1). */
   own: number; ownTeam: -1 | 0 | 1; taker: number;
+  /** Grand Camp 3: whose body is whose now — [a person's pitch number, the body they steer] (people change body within their team). */
+  ctl: [number, number][];
 }
 /**
  * A body in a snapshot: everyone on the pitch, people and AI. Its state (src/multiplayer/campEngine.ts ST: a kick's wind-up, a tackle, a slide, a skill
@@ -162,7 +165,7 @@ export interface CampSnapWire {
   type: 's'; k: number; c: number; hf: 1 | 2; ph: number; sc: [number, number];
   b: [number, number, number, number, number, number];
   p: number[][];
-  o: number; ot: -1 | 0 | 1; tk: number;
+  o: number; ot: -1 | 0 | 1; tk: number; ct: [number, number][];
 }
 /** The roster at kick-off (and to a player back from a drop): pitch numbers to players. */
 export interface CampRosterEntry { sid: number; tag: Tag | ''; team: 0 | 1; ai?: true; keeper?: true }
@@ -193,7 +196,7 @@ export type CampClientMessage =
    * The stick, while playing: `s` a counter (the snapshots say the last one applied), the move vector in pitch space (`mx`, `mz`: length 0…1 of the
    * run), the facing `f` (rad, footballSim's yaw: atan2(x, z)); an action `a` with its power `p` (0…1), struck when the ball is at the foot.
    */
-  | { type: 'in'; s: number; mx: number; mz: number; f: number; a?: CampAction; p?: number };
+  | { type: 'in'; s: number; mx: number; mz: number; f: number; a?: CampAction; p?: number; h?: number };
 
 export type CampRefusal =
   | 'invalid' | 'exists' | 'unknown' | 'full' | 'private' | 'removed' | 'closed' | 'started' | 'not-member' | 'team-full' | 'ready' | 'no-team'
@@ -289,16 +292,17 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
   const k = m > 1 ? 1 / m : 1;
   const out: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s: v.s, mx: v.mx * k, mz: v.mz * k, f: wrapAngle(v.f) };
   if (v.a !== undefined) {
-    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble') return null;
+    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble' && v.a !== 'through' && v.a !== 'switch' && v.a !== 'tackle') return null;
     if (v.p !== undefined && (!fin(v.p) || v.p < 0 || v.p > 1)) return null;
     out.a = v.a; out.p = v.p === undefined ? 0.6 : v.p;
   } else if (v.p !== undefined) return null;
+  if (v.h !== undefined) { if (!whole(v.h) || v.h < 0 || v.h > 3) return null; if (v.h) out.h = v.h; }
   return out;
 }
 
 const FIELDS: Record<CampClientMessage['type'], readonly string[]> = {
   create: ['id', 'terms'], join: ['id', 'team'], leave: ['id'], team: ['id', 'team'], rename: ['id', 'team', 'name'], ready: ['id', 'fund'],
-  unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p'],
+  unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p', 'h'],
 };
 export type CampParsed = { ok: true; msg: CampClientMessage } | { ok: false; id?: string; reason: 'invalid' };
 /** A client's frame, strictly shaped, or why not (with its id when it had a readable one, so the match can answer `ack.ok = false`). */
@@ -342,7 +346,7 @@ export function parseCampServer(v: unknown): CampServerMessage | null {
     case 's':
       return whole(v.k) && whole(v.c) && (v.hf === 1 || v.hf === 2) && isPhaseIndex(v.ph) && Array.isArray(v.sc) && v.sc.length === 2 && v.sc.every(whole)
         && Array.isArray(v.b) && v.b.length === 6 && v.b.every(whole) && Array.isArray(v.p) && v.p.every(r => Array.isArray(r) && r.length === SNAP_ROW && r.every(whole))
-        && whole(v.o) && (v.ot === -1 || v.ot === 0 || v.ot === 1) && whole(v.tk) ? v as unknown as CampServerMessage : null;
+        && whole(v.o) && (v.ot === -1 || v.ot === 0 || v.ot === 1) && whole(v.tk) && Array.isArray(v.ct) && v.ct.every(r => Array.isArray(r) && r.length === 2 && r.every(whole)) ? v as unknown as CampServerMessage : null;
     case 'ev': return Array.isArray(v.e) && v.e.every(isEvent) ? v as unknown as CampServerMessage : null;
     case 'welcome': return v.feature === CAMP_FEATURE && whole(v.v) && isMatchId(v.match) && isTag(v.you) && fin(v.time) && (v.lobby === null || isLobby(v.lobby)) ? v as unknown as CampServerMessage : null;
     case 'lobby': return isLobby(v.lobby) ? v as unknown as CampServerMessage : null;
@@ -370,7 +374,7 @@ export function encodeSnap(s: CampSnapshot): CampSnapWire {
     type: 's', k: s.k, c: Math.round(s.clock * 10), hf: s.half, ph: CAMP_PHASES.indexOf(s.phase), sc: [s.score[0], s.score[1]],
     b: [cm(b.x), cm(b.z), cm(b.h), cm(b.vx), cm(b.vz), cm(b.vh)],
     p: s.players.map(p => [p.sid, cm(p.x), cm(p.z), cm(p.vx), cm(p.vz), cm(wrapAngle(p.f)), p.seq, p.st, cm(Math.min(p.t, 99)), cm(Math.min(p.d, 99)), (p.k & 7) | (p.side > 0 ? 8 : 0) | (p.hit ? 16 : 0), cm(Math.atan2(p.lx, p.lz))]),
-    o: s.own, ot: s.ownTeam, tk: s.taker,
+    o: s.own, ot: s.ownTeam, tk: s.taker, ct: s.ctl.map(c => [c[0], c[1]]),
   };
 }
 export function decodeSnap(w: CampSnapWire): CampSnapshot {
@@ -379,7 +383,7 @@ export function decodeSnap(w: CampSnapWire): CampSnapshot {
     k: w.k, clock: w.c / 10, half: w.hf, phase: CAMP_PHASES[w.ph] ?? 'play', score: [w.sc[0], w.sc[1]],
     ball: { x: u(w.b[0]), z: u(w.b[1]), h: u(w.b[2]), vx: u(w.b[3]), vz: u(w.b[4]), vh: u(w.b[5]) },
     players: w.p.map(r => ({ sid: r[0], x: u(r[1]), z: u(r[2]), vx: u(r[3]), vz: u(r[4]), f: u(r[5]), seq: r[6], st: r[7], t: u(r[8]), d: u(r[9]), k: r[10] & 7, side: r[10] & 8 ? 1 : -1, hit: !!(r[10] & 16), lx: Math.sin(u(r[11])), lz: Math.cos(u(r[11])) })),
-    own: w.o, ownTeam: w.ot, taker: w.tk,
+    own: w.o, ownTeam: w.ot, taker: w.tk, ctl: w.ct.map(c => [c[0], c[1]]),
   };
 }
 

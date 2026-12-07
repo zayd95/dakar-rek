@@ -28,6 +28,9 @@ export const LEVEL_LABEL: readonly [string, string, string] = ['Facile', 'Normal
 /** The pitch of a district, as the phone names it. */
 export const campPlace = (hub: HubId) => `Terrain de foot · ${HUB_SHORT[hub] ?? hub}`;
 const HUB_SHORT: Record<string, string> = { pikine: 'Pikine', plateau: 'Plateau', corniche: 'Corniche', mermoz: 'Mermoz', almadies: 'Almadies · Ngor' };
+/** « de la Corniche », « du Plateau »…: the district of a match's pitch inside a sentence (« au terrain de la Corniche », « Matchs du Plateau »). */
+const HUB_OF: Record<string, string> = { pikine: 'de Pikine', plateau: 'du Plateau', corniche: 'de la Corniche', mermoz: 'de Mermoz', almadies: 'des Almadies' };
+export const campOf = (hub: HubId | null | undefined) => HUB_OF[hub ?? CAMP_HUB] ?? HUB_OF[CAMP_HUB];
 export const FEE_CHIPS: readonly number[] = CAMP_FEE_CHIPS;
 export const feeLabel = (fee: number) => (fee === 0 ? 'Gratuit' : F(fee));
 export const sizeLabel = (n: CampSize) => `${n / 2} contre ${n / 2}`;
@@ -77,7 +80,7 @@ export function rulesLines(t: CampTerms): string[] {
       : 'Un seul gagnant : le meilleur buteur de l’équipe gagnante prend toute la cagnotte (à égalité, le premier à avoir marqué).');
     out.push('Match nul : chaque mise est rendue.');
   } else out.push('Match gratuit : rien n’est pris, rien n’est gagné.');
-  out.push(`Premier à ${CAMP_MATCH.goals} buts, ${Math.round(CAMP_MATCH.seconds / 60)} minutes au plus, au terrain de la Corniche.`);
+  out.push(`Premier à ${CAMP_MATCH.goals} buts, ${Math.round(CAMP_MATCH.seconds / 60)} minutes au plus, au terrain ${campOf(t.hub)}.`);
   out.push(t.open ? 'Public : ouvert à tous les joueurs du quartier.' : 'Privé : sur invitation de l’organisateur.');
   return out;
 }
@@ -247,8 +250,8 @@ const INVITE = /Grand Camp\b[\s\S]*?·\s*match\s+([0-9a-f]{16})\s*$/;
  * The text an invitation sends in the conversation (src/online/client.ts `say`): a 1.0 client reads it as it is; a 1.0.1 client finds the match id at
  * its end and turns it into « Voir le match ». The invitation itself is the server's list (the organizer's `invite`); the text only points to it.
  */
-export function campInviteText(t: Pick<CampTerms, 'fee' | 'size'>, match: string): string {
-  return `Je t’invite à mon Grand Camp au terrain de la Corniche : ${t.fee ? `mise ${F(t.fee)}` : 'match gratuit'}, ${sizeLabel(t.size)} · match ${match}`;
+export function campInviteText(t: Pick<CampTerms, 'fee' | 'size'> & { hub?: HubId }, match: string): string {
+  return `Je t’invite à mon Grand Camp au terrain ${campOf(t.hub)} : ${t.fee ? `mise ${F(t.fee)}` : 'match gratuit'}, ${sizeLabel(t.size)} · match ${match}`;
 }
 /** An invitation's text: its match, and the words to show (the id put aside). Null for any other text. */
 export function parseCampInvite(text: string): { match: string; text: string } | null {

@@ -59,26 +59,40 @@ describe('Grand Camp solo: a match on the device', () => {
     expect(JSON.stringify(f.view())).toBe(JSON.stringify(e.view()));
     expect(JSON.stringify(g.view())).not.toBe(JSON.stringify(e.view()));
   });
-  it('my stick moves my body, my actions are mine to ask; the view is drawn between two steps (no jump from frame to frame)', () => {
+  it('my stick moves the body I steer, my actions are mine to ask; the view is drawn between two steps (no jump from frame to frame, a change of body apart)', () => {
     const c = solo({ team: 1, perSide: 5 });                                              // (team 1: the AI kicks off)
     frames(c, 2.5);
     expect(c.view()!.phase).toBe('play');
-    const at = { ...c.view()!.me! };
-    let jump = 0, was = at, top = 0;
+    // Grand Camp 3: `me()` is the body I steer now — it changes (a teammate on the ball, a loose ball nearer another): each is followed while it is mine
+    let jump = 0, top = 0, ran = 0, sid = c.me(), was = { ...c.view()!.me! };
+    const mine = new Set([sid]);
     for (let i = 0; i < 150; i++) {
       c.input(0, 1, 0);
       c.step(1 / 144 + (i % 3) * 0.004);                                                  // uneven frames
-      const me = c.view()!.me!;
-      jump = Math.max(jump, Math.hypot(me.x - was.x, me.z - was.z)); top = Math.max(top, Math.hypot(me.vx, me.vz)); was = me;
+      const v = c.view()!, me = v.me!, now = c.me();
+      expect(c.match.bodyOf(LOCAL_SID)).toBe(now); expect(v.ctl).toEqual([[LOCAL_SID, now]]);
+      const row = v.players.find(p => p.sid === now)!;
+      expect(me).toEqual({ x: row.x, z: row.z, vx: row.vx, vz: row.vz, f: row.f });       // `me` is that body's row
+      expect(c.match.sim.get(now)).toMatchObject({ human: true, team: 1, keeper: false });
+      if (now === sid) { jump = Math.max(jump, Math.hypot(me.x - was.x, me.z - was.z)); ran += me.z - was.z; }
+      top = Math.max(top, Math.hypot(me.vx, me.vz)); was = { ...me }; sid = now; mine.add(now);
     }
-    const now = c.view()!.me!;
-    expect(now.z - at.z).toBeGreaterThan(4);
+    expect(ran).toBeGreaterThan(4);                                                       // up the pitch where the stick points, whichever body it was
     expect(jump).toBeLessThan(0.35);                                                      // a frame's worth of running at most (a lunge apart)
     expect(top).toBeGreaterThan(5);
+    const now = c.view()!.me!;
     expect(Math.abs(now.x)).toBeLessThanOrEqual(PITCH.ex); expect(Math.abs(now.z)).toBeLessThanOrEqual(PITCH.ez);
-    // « dribble » without the ball: my body goes into a tackle (the same engine, the same rules)
+    // only ever one body of mine at a time: the ones I left are the AI's again
     const sim = c.match.sim;
-    if (sim.ownerTeam() !== 1) { c.input(0, 1, 0, 'dribble'); expect(sim.get(LOCAL_SID)!.st).toBe(ST.tackle); }
+    expect(sim.players.filter(p => p.human).map(p => p.id)).toEqual([c.me()]);
+    for (const id of mine) expect(c.cast().find(p => p.sid === id)).toMatchObject({ team: 1, keeper: false });
+    // « tackle » without the ball: my body goes into a tackle when the ball is in reach, waits for it otherwise — never a kick (the same engine, the same rules)
+    if (sim.ownerTeam() === 0) {
+      const body = sim.get(c.me())!;
+      c.input(0, 1, 0, 'tackle');
+      expect(c.me()).toBe(body.id);
+      expect(body.st === ST.tackle || body.st === ST.slide || body.tkl > sim.t).toBe(true);
+    }
     // the stick is counted like a client's: every frame applied, in order
     expect(c.match.seats.get(LOCAL_SID)!.seq).toBeGreaterThanOrEqual(150); expect(c.match.stats.inputs).toBe(c.match.seats.get(LOCAL_SID)!.seq);
   });
@@ -96,7 +110,8 @@ describe('Grand Camp solo: a match on the device', () => {
     expect(c.match.events.slice(-heard.length)).toEqual(heard);
     off();
     const n = heard.length;
-    frames(c, 4);
+    let i = 0;
+    frames(c, 6, () => c.input(1, 0, Math.PI / 2, i++ % 40 === 0 ? 'pass' : undefined));  // (I play on: a body of mine standing still on the ball stops the game)
     expect(heard.length).toBe(n); expect(other.length).toBeGreaterThan(n);
     off2();
   });

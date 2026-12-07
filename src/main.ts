@@ -1921,7 +1921,7 @@ function frameStep(now: number, dt: number, draw = true) {
     if (previewT > 0) { previewT -= dt; if (previewT <= 0 && emoteT <= 0) hideProxy(); }
 
     player.group.position.copy(pos); player.group.rotation.y = facing; player.animate(dt, speed);
-    if (playerBody) { playerBody.group.visible = !ngembBody; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
+    if (playerBody) { playerBody.group.visible = !ngembBody && !grandCamp.playing; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
     if (ngembBody) { ngembBody.group.position.copy(pos); ngembBody.group.rotation.y = facing; ngembBody.animate(dt, speed); }
   } else { player.animate(0, 0); if (playerBody) playerBody.group.visible = false; if (ngembBody) ngembBody.group.visible = false; }
   let tSys = profOn ? performance.now() : 0;
@@ -1953,7 +1953,7 @@ function frameStep(now: number, dt: number, draw = true) {
   presence.publish(ring ? { type: 'move', x: ring[0], y: ring[1], z: ring[2], yaw: facing, speed: 0, space, clip: 'Stance', ...extras, ...(emoter.emo ? { emo: emoter.emo } : {}) }
     : { type: 'move', x: pos.x, y: pos.y, z: pos.z, yaw: facing, speed: mode === 'play' || approach || drive ? Math.min(speed, 6) : 0, space, clip, ...extras, ...(emoter.emo ? { emo: emoter.emo } : {}) }, now);   // walking to a seat or carrying: the legs move for others too
   remoteAvatars.update(dt, pos, space, quality === 'low' ? 6 : quality === 'medium' ? 10 : 14, camera, innerHeight);
-  selfMarker.update(pos, 1.9, (remoteAvatars.size > 0 || grandCamp.playing) && space !== 'scene' && !lambScene, camera, innerHeight);   // (a Grand Camp match draws its players itself)
+  selfMarker.update(pos, 1.9, remoteAvatars.size > 0 && !grandCamp.playing && space !== 'scene' && !lambScene, camera, innerHeight);   // (a Grand Camp match draws its players itself)
   chat.update(dt, camera, innerHeight);
   findNearest();
   const focus = mode === 'play' && !lambScene ? interactions.update(interactSpace(), pos.x, pos.z, facing, inside ? pos.y : undefined) : (interactions.focus = null);

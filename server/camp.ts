@@ -183,7 +183,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   private input(tag: Tag, m: Extract<CampClientMessage, { type: 'in' }>) {
     const g = this.game, seat = this.lobby?.seat(tag);
     if (!g || !seat || !seat.on || seat.gone) return;
-    g.input(seat.sid, m.s, m.mx, m.mz, m.f, m.a, m.p);
+    g.input(seat.sid, m.s, m.mx, m.mz, m.f, m.a, m.p, m.h ?? 0);
     this.meter.inputs++;
   }
 

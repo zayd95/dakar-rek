@@ -23,7 +23,8 @@ export interface CampFeed {
   view(): CampView | null;
   /** My body now (a solo match: where the engine has it; the server's: predicted from my unanswered sticks), fresh at every call. */
   body(): CampBody | null;
-  input(mx: number, mz: number, f: number, a?: CampAction, p?: number): void;
+  /** The stick, an action, the buttons held (1 SPRINT, 2 « Sortie gardien »). */
+  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number): void;
   onEvent(fn: (e: CampEvent) => void): () => void;
 }
 
@@ -73,13 +74,14 @@ export class LocalCamp implements CampFeed {
     for (const e of this.match.events) this.tell(e);
   }
   teams() { return this.names; }
-  me() { return LOCAL_SID; }
+  /** The body I steer now (it changes: a pass's receiver, CHANGER). */
+  me() { return this.match.bodyOf(LOCAL_SID); }
   cast() { return this.players; }
   onEvent(fn: (e: CampEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
   private tell(e: CampEvent) { for (const fn of [...this.listeners]) { try { fn(e); } catch { /* a listener's error is its own */ } } }
   get over() { return this.match.stage === 'over'; }
 
-  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6) { this.match.input(LOCAL_SID, ++this.seq, mx, mz, wrapAngle(f), a, p); }
+  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0) { this.match.input(LOCAL_SID, ++this.seq, mx, mz, wrapAngle(f), a, p, hold); }
   /** Advances the match by `dt` seconds of the frame (a hidden tab's long frame is not caught up: a quarter of a second at most). */
   step(dt: number) {
     this.acc += Math.min(dt, 0.25);
@@ -89,7 +91,7 @@ export class LocalCamp implements CampFeed {
       for (const e of this.match.stepOnce()) this.tell(e);
     }
   }
-  body(): CampBody | null { const p = this.match.sim.get(LOCAL_SID); return p ? { x: p.x, z: p.z, vx: p.vx, vz: p.vz, f: p.f } : null; }
+  body(): CampBody | null { const p = this.match.sim.get(this.me()); return p ? { x: p.x, z: p.z, vx: p.vx, vz: p.vz, f: p.f } : null; }
   private remember() {
     const s = this.match.sim;
     for (const p of s.players) { const q = this.prev.get(p.id); if (q) { q.x = p.x; q.z = p.z; q.f = p.f; } else this.prev.set(p.id, { x: p.x, z: p.z, f: p.f }); }
@@ -105,11 +107,11 @@ export class LocalCamp implements CampFeed {
       return { sid: p.id, team: p.team, x: j ? p.x : L(q.x, p.x), z: j ? p.z : L(q.z, p.z), vx: p.vx, vz: p.vz, f: j ? p.f : wrapAngle(q.f + wrapAngle(p.f - q.f) * u),
         st: p.st, t: p.t, d: p.d, k: p.k, side: p.side, hit: p.hit, lx: p.lx, lz: p.lz };
     });
-    const me = players.find(p => p.sid === LOCAL_SID) ?? null, bj = jump(B.x, B.z, b.x, b.z);
+    const mine = this.me(), me = players.find(p => p.sid === mine) ?? null, bj = jump(B.x, B.z, b.x, b.z);
     return {
       k: s.tick, phase: this.match.phase, clock: s.clock, half: s.half, score: this.match.score,
       ball: { x: bj ? b.x : L(B.x, b.x), z: bj ? b.z : L(B.z, b.z), h: bj ? b.h : L(B.h, b.h), vx: b.vx, vz: b.vz, vh: b.vh }, players,
-      me: me ? { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f } : null, own: s.owner, ownTeam: s.ownerTeam() ?? -1, taker: s.setPiece() ? s.taker : -1,
+      me: me ? { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f } : null, own: s.owner, ownTeam: s.ownerTeam() ?? -1, taker: s.setPiece() ? s.taker : -1, ctl: [[LOCAL_SID, mine]],
     };
   }
 }

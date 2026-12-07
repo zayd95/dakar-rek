@@ -26,16 +26,24 @@ export const BODY = { run: 7, ballRun: 6.5, keeper: 5.8, acc: 30, dec: 40, turn:
 export const FOOT = { fwd: 0.34, kick: 1.35, vol: 1.05, low: 0.6 } as const;
 /** How close to the dribbler's foot the ball is still his (m): an opponent then needs a tackle. */
 export const KEEP = 1.7;
+/** A person without SPRINT held runs at this share of the full pace (close control with the ball; the sprint is the full pace, the ball played further ahead). */
+export const RUN_EASY = 0.84;
 /** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
 export const TACKLE_SET = 0.12;
 
-export type EAction = 'pass' | 'shot' | 'skill';
-export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw';
+export type EAction = 'pass' | 'through' | 'shot' | 'skill' | 'tackle';
+export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw' | 'through';
 export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock';
 /** A body's state: free, a kick's wind-up and follow-through, a tackle's lunge, a slide, down on the ground, off balance, a skill move, a keeper's dive, a keeper holding the ball, celebrating. */
 export const ST = { free: 0, windup: 1, follow: 2, tackle: 3, slide: 4, down: 5, stun: 6, skill: 7, dive: 8, hold: 9, cheer: 10 } as const;
 export type StCode = typeof ST[keyof typeof ST];
-export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw'];
+/** How much of a pass's line an AI opponent covers, by level (the reach of the foot that cuts it out, the body in its way). */
+const READ = [0.5, 0.62, 0.9] as const;
+/** The share of passes an AI opponent reads in time to cut out, by level. */
+const READS = [0.4, 0.5, 0.68] as const;
+/** A pass cannot be blocked by a body this long after it is struck (s), by the blocker's level. */
+const PASS_FREE = [0.3, 0.24, 0.14] as const;
+export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw', 'through'];
 export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock'];
 
 export type EPhase = 'kickoff' | 'play' | 'goal' | 'restart' | 'half' | 'over';
@@ -49,6 +57,8 @@ export interface EPlayer {
   x: number; z: number; vx: number; vz: number; f: number;
   /** The stick (length ≤ 1) and where it points (the facing when it is at rest). */
   mx: number; mz: number; aim: number;
+  /** A person's own stick as given (`mx`, `mz` are what moves the body: the stick, or the pressing help while SPRINT is held in defence); SPRINT held; a tackle wanted until then (struck as soon as the ball is in reach). */
+  ix: number; iz: number; sprint: boolean; tkl: number;
   st: StCode; t: number; d: number;
   /** The state's kind (a kick's, a skill's: index in KICK_KINDS / SKILL_KINDS), the foot used (1 right, −1 left), whether its contact happened. */
   k: number; side: 1 | -1; hit: boolean;
@@ -106,7 +116,8 @@ export class CampEngine {
   perSide: number;
   /** The last to touch the ball, his team; who has the ball at the foot now (−1: nobody); a pass on its way. */
   last = -1; lastTeam: 0 | 1 | null = null; owner = -1;
-  pass: { from: number; to: number; team: 0 | 1; t: number } | null = null;
+  /** The pass on its way (`slow`: the opponents who read it late and cannot cut it out). */
+  pass: { from: number; to: number; team: 0 | 1; t: number; slow: number[] } | null = null;
   /** The set piece: its team, taker, spot and kind. */
   kickTeam: 0 | 1 = 0; taker = -1; spotX = 0; spotZ = 0; spotKind: 'centre' | 'kick-in' | 'corner' | 'goal-kick' = 'centre';
   /** The goals so far (the scorer's id, −1 an own goal with nobody to name). */
@@ -123,6 +134,10 @@ export class CampEngine {
   private pause = 0; private ending = false; private scorer = -1; private shotBy = -1; private shotAt = -9; private saveRoll = -1;
   /** The AI (set by campAi.ts `attachAi`): asked once per tick per AI body, before the bodies move. */
   brain: ((e: CampEngine, p: EPlayer) => void) | null = null;
+  /** The pressing help (campAi.ts): a person holding SPRINT without the ball is taken to the man on it, goal-side, or onto a loose ball or a pass. */
+  assist: ((e: CampEngine, p: EPlayer) => void) | null = null;
+  /** A team's keeper is called out (« Sortie gardien » held) until then. */
+  readonly rushUntil: [number, number] = [0, 0];
 
   constructor(o: EOptions = {}) {
     this.rand = rng(o.seed ?? 1);
@@ -136,7 +151,7 @@ export class CampEngine {
     const p: EPlayer = {
       id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot,
       pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35),
-      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0,
+      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, tkl: 0,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
@@ -147,17 +162,19 @@ export class CampEngine {
   }
   get(id: number) { return this.byId.get(id) ?? null; }
   /** A person takes this body (or gives it back to the AI: a drop). */
-  setHuman(id: number, human: boolean) { const p = this.byId.get(id); if (p && !p.keeper) { p.human = human; p.mx = p.mz = 0; p.ask = null; } }
+  setHuman(id: number, human: boolean) { const p = this.byId.get(id); if (p && !p.keeper) { p.human = human; p.mx = p.mz = p.ix = p.iz = 0; p.sprint = false; p.tkl = 0; p.ask = null; } }
   dir(team: 0 | 1) { return team === 0 ? 1 : -1; }
   /** Starts the match: everyone in place, `firstKick` kicks off. */
   start() { this.kickoff(this.firstKick); }
 
   // ------------------------------------------------------------------ what players ask
   /** The stick (pitch space, length ≤ 1). */
-  input(id: number, mx: number, mz: number) {
+  input(id: number, mx: number, mz: number, hold = 0) {
     const p = this.byId.get(id); if (!p) return;
     const m = hyp(mx, mz), k = m > 1 ? 1 / m : 1;
-    p.mx = mx * k; p.mz = mz * k;
+    p.ix = p.mx = mx * k; p.iz = p.mz = mz * k;
+    p.sprint = (hold & 1) !== 0;
+    if (hold & 2) this.rushUntil[p.team] = this.t + 0.3;
     if (m > 0.15) p.aim = Math.atan2(mx, mz);
   }
   /**
@@ -172,6 +189,8 @@ export class CampEngine {
     this.act(p, k, clamp(power, 0, 1), true);
   }
   private act(p: EPlayer, k: EAction, power: number, fresh: boolean) {
+    // « Tacle » is only ever a tackle: asked a moment after the ball was won, it does nothing (never a kick)
+    if (k === 'tackle') { if (this.phase === 'play' && this.ownerTeam() !== p.team && fresh && !this.defend(p)) p.tkl = this.t + 0.5; return; }
     const can = this.canKick(p, k === 'shot');
     if (k === 'skill') {
       if (can && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
@@ -183,9 +202,23 @@ export class CampEngine {
     if (!fresh) return;
     const theirs = this.ownerTeam() === ((1 - p.team) as 0 | 1) && this.owner >= 0;
     if (!theirs && this.incoming(p)) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.8 }; return; }
-    if (k === 'pass') { p.call = this.t + 1.6; return; }
+    if (k === 'pass' || k === 'through') { p.call = this.t + 1.6; return; }
     if (this.setPiece()) return;
-    if (this.ownerTeam() !== p.team) this.tackle(p, true);
+    // « Tacle »: the foot goes in as soon as the ball is in reach (asked a step early, it waits half a second for it)
+    if (this.ownerTeam() !== p.team && !this.defend(p)) p.tkl = this.t + 0.5;
+  }
+  /**
+   * A person's tackle, picked for them: a standing tackle with the ball in reach; a slide when it is further and the man is getting away (or the
+   * ball is loose and someone else is closing on it); nothing yet when it is out of reach (false: asked again while `tkl` lasts).
+   */
+  private defend(p: EPlayer): boolean {
+    const at = this.ballAt(0.12, V3), d = hyp(at.x - p.x, at.z - p.z), o = this.byId.get(this.owner);
+    if (this.ball.h > 1.2 || this.ball.net) return false;
+    if (d <= 3.1) { this.tackle(p, false); return true; }
+    if (d > 5.4) return false;
+    const away = !!o && o.team !== p.team && ((o.x - p.x) * -this.dir(p.team) > 0.4 || hyp(o.vx, o.vz) > 5.5);
+    if (o ? away : hyp(this.ball.vx, this.ball.vz) > 3) { this.tackle(p, true); return true; }
+    return false;
   }
   setPiece() { return this.phase === 'kickoff' || this.phase === 'restart'; }
   /** The team that has the ball: the dribbler's, else the passer's while a pass is on its way; null: loose. */
@@ -211,11 +244,17 @@ export class CampEngine {
   }
 
   // ------------------------------------------------------------------ kicks
-  private windup(p: EPlayer, k: EAction, power: number) {
+  private windup(p: EPlayer, k: Exclude<EAction, 'tackle'>, power: number) {
     const b = this.ball;
     let kind: KickKind = k === 'shot' ? 'shot' : 'pass', dir = p.aim, to = -1;
-    if (k === 'pass') {
-      const q = this.receiver(p, p.aim);
+    if (k === 'through') {
+      // into the space ahead of the teammate best placed to run onto it (the furthest up that way)
+      const q = this.runner(p, p.aim);
+      kind = 'through';
+      if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
+    } else if (k === 'pass') {
+      // a person's pass always finds someone: nobody where the stick points, the best placed teammate anywhere
+      const q = this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
       if (q) {
         to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z);
         const D = hyp(q.x - b.x, q.z - b.z);
@@ -228,15 +267,21 @@ export class CampEngine {
       if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
     }
     p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to;
-    p.d = kind === 'shot' || kind === 'clear' ? 0.1 + 0.09 * power : kind === 'lob' ? 0.13 : 0.08;
+    p.d = kind === 'shot' || kind === 'clear' ? 0.1 + 0.09 * power : kind === 'lob' ? 0.13 : kind === 'through' ? 0.1 : 0.08;
     // the foot nearer the ball's side
     const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
     p.side = lat >= 0 ? 1 : -1;
     p.ask = null;
   }
+  /** A pass struck: which opponents read it in time (the AI's by its level; a person always may). */
+  private newPass(p: EPlayer, to: number) {
+    const slow: number[] = [];
+    for (const o of this.players) if (o.team !== p.team && !o.human && !o.keeper && this.rand() > READS[this.levelFor(o.team)]) slow.push(o.id);
+    return { from: p.id, to, team: p.team, t: this.t, slow };
+  }
   /** The teammate a pass along `aim` goes to: the best placed within the cone of the stick (wider when it is at rest); null: nobody that way. */
-  receiver(p: EPlayer, aim: number): EPlayer | null {
-    const b = this.ball, still = hyp(p.mx, p.mz) < 0.15, cone = still ? 1.5 : 0.85;
+  receiver(p: EPlayer, aim: number, any = false): EPlayer | null {
+    const b = this.ball, still = any || hyp(p.mx, p.mz) < 0.15, cone = any ? 4 : still ? 1.5 : 0.85;
     let best: EPlayer | null = null, score = Infinity;
     for (const q of this.players) {
       if (q === p || q.team !== p.team) continue;
@@ -246,8 +291,27 @@ export class CampEngine {
       if (ang > cone) continue;
       let open = 5;
       for (const o of this.players) if (o.team !== p.team) open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
-      const sc = ang * (still ? 4 : 9) + d * 0.12 - open * 0.25 + (q.keeper ? 4 : 0) - (q.call > this.t ? 2.5 : 0);
+      const sc = ang * (still ? 4 : 9) + d * 0.12 - open * 0.25 + (q.keeper ? 4 : 0) - (q.call > this.t ? 2.5 : 0) + (p.human && d <= 11 && this.laneBlocked(p, q) ? 2.5 : 0);
       if (sc < score) { score = sc; best = q; }
+    }
+    return best;
+  }
+  /** The teammate a through ball along `aim` is for: within the stick's cone, the one furthest up the pitch with room in front of him. */
+  runner(p: EPlayer, aim: number): EPlayer | null {
+    const b = this.ball, d = this.dir(p.team), still = hyp(p.mx, p.mz) < 0.15, cone = still ? 1.4 : 1.0;
+    let best: EPlayer | null = null, score = -Infinity;
+    for (const q of this.players) {
+      if (q === p || q.team !== p.team || q.keeper) continue;
+      const dx = q.x - b.x, dz = q.z - b.z, D = hyp(dx, dz);
+      if (D < 3 || D > 30) continue;
+      const ang = Math.abs(wrap(Math.atan2(dx, dz) - aim));
+      if (ang > cone) continue;
+      // room ahead of him: the nearest opponent to the spot the ball would be played into
+      const sx = clamp(q.x + d * 5, -PITCH.hx + 1.5, PITCH.hx - 1.5);
+      let room = 7;
+      for (const o of this.players) if (o.team !== p.team && !o.keeper) room = Math.min(room, hyp(o.x - sx, o.z - q.z));
+      const sc = (q.x - b.x) * d * 0.35 + room * 0.5 - ang * 4 - Math.abs(D - 12) * 0.05;
+      if (sc > score) { score = sc; best = q; }
     }
     return best;
   }
@@ -269,7 +333,24 @@ export class CampEngine {
     const pow = p.kPow, err = (s: number) => (this.rand() + this.rand() - 1) * s;
     const run = hyp(p.vx, p.vz) / BODY.run, sloppy = 1.6 - 1.2 * p.skill, air = b.h > 0.3 ? 1 : 0;
     let dir = p.kDir, speed: number, lift = 0, to = -1;
-    if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
+    if (kind === 'through') {
+      const q = this.byId.get(p.kTo), d = this.dir(p.team);
+      let tx = b.x + Math.sin(dir) * 12, tz = b.z + Math.cos(dir) * 12;
+      if (q) {
+        // ahead of his run, toward the goal: he meets it in his stride
+        const d0 = hyp(q.x - b.x, q.z - b.z), T = d0 / 12 + 0.25, lead = clamp(3 + d0 * 0.22, 3.5, 7);
+        const gx = d * PITCH.hx - q.x, gz = clamp(-q.z, -3, 3) * 0.4, gn = hyp(gx, gz) || 1;
+        tx = clamp(q.x + q.vx * T * 0.6 + (gx / gn) * lead, -PITCH.hx + 1.2, PITCH.hx - 2.2); tz = clamp(q.z + q.vz * T * 0.6 + (gz / gn) * lead, -PITCH.hz + 1, PITCH.hz - 1);
+        to = q.id;
+      }
+      const D = hyp(tx - b.x, tz - b.z) || 1;
+      dir = Math.atan2(tx - b.x, tz - b.z) + err(0.03 * sloppy);
+      const lofted = !!q && this.laneBlocked(p, q);
+      if (lofted) { const T = 0.5 + D * 0.04; speed = (D / T) * 1.05; lift = 4.9 * T; } else { speed = clamp(passSpeed(D, 3.2), 8, 20); lift = 0; }
+      this.stats.passes++;
+      this.pass = to >= 0 ? this.newPass(p, to) : null;
+      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: 'through' });
+    } else if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
       const q = this.byId.get(p.kTo);
       let D = 9 + 12 * pow;
       if (q) {
@@ -282,7 +363,7 @@ export class CampEngine {
       if (kind === 'lob') { const T = 0.55 + D * 0.04; speed = (D / T) * 1.07; lift = 4.9 * T; }
       else { speed = clamp(passSpeed(D, 6.5 + 0.25 * D), 9.5, 21) * (kind === 'throw' ? 0.9 : 1); lift = kind === 'throw' ? 1.2 : 0; }
       this.stats.passes++;
-      this.pass = to >= 0 ? { from: p.id, to, team: p.team, t: this.t } : null;
+      this.pass = to >= 0 ? this.newPass(p, to) : null;
       this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: kind });
     } else if (kind === 'shot') {
       // toward the stick, helped inside the posts when it would go close
@@ -467,6 +548,16 @@ export class CampEngine {
     // the AI's sticks and actions, the waiting first-time kicks
     for (const p of this.players) {
       if (!p.human || p.keeper) this.brain?.(this, p);
+      else {
+        p.mx = p.ix; p.mz = p.iz;
+        const ot = this.ownerTeam();
+        // SPRINT held without the ball: taken to the man on it (or onto the loose ball); the stick pushed the other way has the last word
+        if (p.sprint && this.assist && this.phase === 'play' && p.st === ST.free && ot !== p.team && this.owner !== p.id) {
+          this.assist(this, p);
+          if (hyp(p.ix, p.iz) > 0.6 && p.ix * p.mx + p.iz * p.mz < -0.2 * hyp(p.mx, p.mz)) { p.mx = p.ix; p.mz = p.iz; }
+        }
+        if (p.tkl > this.t && p.st === ST.free && this.phase === 'play') { if (ot === p.team) p.tkl = 0; else if (this.defend(p)) p.tkl = 0; }
+      }
       if (p.ask && p.st === ST.free) {
         if (this.t > p.ask.until) p.ask = null;
         else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k, a.p, false); }
@@ -537,7 +628,8 @@ export class CampEngine {
       const o = this.byId.get(this.last), fx = o ? Math.sin(o.f) : 0, fz = o ? Math.cos(o.f) : 1;
       mx = fz * p.fooledDir; mz = -fx * p.fooledDir;
     }
-    if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run));
+    if (p.human && !p.sprint) top *= RUN_EASY;
+    if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run) * (p.human && !p.sprint ? RUN_EASY : 1));
     if (p.boost > this.t) top *= 1.14;
     const m = hyp(mx, mz), wx = mx * top, wz = mz * top;
     let ax = wx - p.vx, az = wz - p.vz;
@@ -599,9 +691,12 @@ export class CampEngine {
     if (b.net || b.h > 1.75) return;
     for (const p of this.players) {
       if (p.keeper || p.ghost > this.t || (p.id === this.last && this.t - p.touchAt < 0.4)) continue;
+      // a pass gets away from the foot that struck it: the man pressing the passer does not stop it with his shins
+      if (this.pass && p.team !== this.pass.team && (this.t - this.pass.t < PASS_FREE[p.human ? 1 : this.levelFor(p.team)] || (this.pass.slow.includes(p.id) && this.t - this.pass.t < 1.2))) continue;
       const low = p.st === ST.down || p.st === ST.slide;
       if (b.h > (low ? 0.6 : 1.75)) continue;
-      const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz), R = 0.3 + BALL_R;
+      // (a pass is cut out by reading it, not by standing there: the lesser opponents let more of them by)
+      const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz), R = (0.3 + BALL_R) * (this.pass && p.team !== this.pass.team && !p.human ? READ[this.levelFor(p.team)] : 1);
       if (d >= R || d < 1e-4) continue;
       const nx = dx / d, nz = dz / d, vn = (b.vx - p.vx) * nx + (b.vz - p.vz) * nz;
       // a ball at dribbling pace is played with the feet, not blocked — however fast the body runs onto it
@@ -659,7 +754,13 @@ export class CampEngine {
       else {
         // a loose ball at his feet in his area: only when no opponent has it
         const o = this.byId.get(this.owner);
-        if (o && o.team !== p.team) continue;
+        if (o && o.team !== p.team) {
+          // called out (« Sortie gardien »): he goes down at the man's feet — he gets it, or he is beaten and on the ground
+          if (this.rushUntil[p.team] <= this.t || d > 0.75) continue;
+          if (this.rand() > 0.45 + 0.35 * p.skill) { p.st = ST.down; p.t = 0; p.d = 0.8; this.rushUntil[p.team] = 0; continue; }
+          this.emit('save', { who: p.id, team: p.team, d: 'smother' });
+          this.take(p); continue;
+        }
         if (o && o.team === p.team) continue;
         if (d > 0.6) continue;
         this.emit('catch', { who: p.id, team: p.team });
@@ -723,13 +824,13 @@ export class CampEngine {
       // the dribbler's ball is his while it is close — unless he runs it onto a standing defender's foot (nearer that foot than his own)
       if (kept && o && p.team !== o.team && !(raw < 0.5 && raw < ownD - 0.12 && p.fooled <= this.t && this.t - o.skillAt > 0.5)) continue;
       // a pass at pace is cut out only by a foot right on its line; the man it is for has the first claim on it
-      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? 0.85 : 0.6)))) continue;
+      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || (fast && pass.slow.includes(p.id)) || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? 0.85 : 0.6 * READ[this.levelFor(p.team)])))) continue;
       const d = raw - (p.id === this.owner ? 0.25 : pass && pass.to === p.id ? 0.45 : 0);
       if (d < bd) { bd = d; best = p; }
     }
     if (!best) return;
     const p = best;
-    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)), (p.tc++ & 1) === 1 && p.id === this.owner);
+    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)), ((p.tc++ & 1) === 1 || (p.human && p.sprint)) && p.id === this.owner);
     if (!plan) return;
     const first = this.owner !== p.id;
     let speed = plan.speed;
@@ -844,7 +945,7 @@ export class CampEngine {
       if (p) for (const q of this.players) { if (q === p || q.team !== p.team || q.keeper) continue; const dd = hyp(q.x - b.x, q.z - b.z); if (dd > 2.5 && dd < md) { md = dd; mate = q; } }
       const dirY = mate ? Math.atan2(mate.x - b.x, mate.z - b.z) : d > 0 ? -Math.PI / 2 : Math.PI / 2, D = mate ? hyp(mate.x - b.x, mate.z - b.z) : 6;
       b.vx = Math.sin(dirY) * passSpeed(D, 3); b.vz = Math.cos(dirY) * passSpeed(D, 3);
-      if (p) { this.touched(p, false); p.rest = this.t + 0.6; if (mate) this.pass = { from: p.id, to: mate.id, team: p.team, t: this.t }; }
+      if (p) { this.touched(p, false); p.rest = this.t + 0.6; if (mate) this.pass = this.newPass(p, mate.id); }
       this.play();
     }
     if (this.ending) return;

@@ -7,7 +7,7 @@ import { campRefusalText, type CampClient } from '../../../online/campClient';
 import { CAMP_SIZES, CAMP_TEAM_NAME_MAX, campTeamName, type CampLobbyView, type CampSize } from '../../../multiplayer/campProtocol';
 import { messagesDeps, openSheet } from './messages';
 import {
-  CAMP_PLACE, DIST_LABEL, LEVEL_LABEL, campPlace, F, FEE_CHIPS, campFormDefault, campSummary, feeLabel, formFee, formTerms, listingView, lobbyActions, moneyLine, quoteLine,
+  DIST_LABEL, LEVEL_LABEL, campOf, campPlace, F, FEE_CHIPS, campFormDefault, campSummary, feeLabel, formFee, formTerms, listingView, lobbyActions, moneyLine, quoteLine,
   resultView, rulesLines, seatOf, sizeLabel, termsLine, type CampAct, type CampForm,
 } from './campText';
 import './camp.css';
@@ -52,9 +52,9 @@ function listView(page: HTMLElement) {
   const c = campSession.client!;
   if (campSession.mine) campSession.restore();
   page.innerHTML = `<div class="gc-mine-slot">${mineRow(c)}</div>
-    <div class="gc-hero">${card(`<p class="gc-hero-tx"><b>Un match à ton nom au terrain de la Corniche</b><span>Tu fixes la mise, le nombre de joueurs et le partage. Pas de commission.</span></p>
+    <div class="gc-hero">${card(`<p class="gc-hero-tx"><b>Un match à ton nom au terrain ${esc(campOf(campHooks.hub?.()))}</b><span>Tu fixes la mise, le nombre de joueurs et le partage. Pas de commission.</span></p>
       ${btn('Organiser un Grand Camp', { go: 'camp', arg: 'new', kind: 'primary', icon: '⚽', cls: 'gc-new', ...(campSession.mine ? { sub: 'Tu as déjà un Grand Camp' } : {}) })}`)}</div>
-    ${section('Matchs de la Corniche', '<div class="gc-list"><p class="pk-note">Chargement…</p></div>' + btn('Actualiser', { act: 'refresh', kind: 'quiet', inline: true, icon: '🔄' }))}`;
+    ${section(`Matchs ${campOf(campHooks.hub?.())}`, '<div class="gc-list"><p class="pk-note">Chargement…</p></div>' + btn('Actualiser', { act: 'refresh', kind: 'quiet', inline: true, icon: '🔄' }))}`;
   const newBtn = page.querySelector<HTMLButtonElement>('.gc-new'); if (newBtn) newBtn.disabled = !!campSession.mine;
   let asked = 0;
   const load = async () => {
@@ -151,7 +151,7 @@ function teamsHtml(l: CampLobbyView, me: Tag | null): string {
 function headHtml(l: CampLobbyView): string {
   const org = l.players.find(p => p.tag === l.org)?.name ?? 'l’organisateur';
   const state = l.state === 'play' ? badge('Match en cours', 'gain') : l.state === 'over' ? badge('Terminé', 'mute') : badge(l.terms.open ? 'Public' : 'Privé', 'info');
-  return card(`<div class="gc-head"><b>Grand Camp de ${esc(org)}</b>${state}</div><p class="gc-terms">${esc(termsLine(l.terms))} · ${esc(CAMP_PLACE)}</p>
+  return card(`<div class="gc-head"><b>Grand Camp de ${esc(org)}</b>${state}</div><p class="gc-terms">${esc(termsLine(l.terms))} · ${esc(campPlace(l.terms.hub))}</p>
     <ul class="gc-sum">${campSummary(l.terms).map(s => `<li>${esc(s)}</li>`).join('')}</ul>
     ${l.terms.fee ? `<p class="gc-pool">Cagnotte maintenant : <b>${esc(F(l.pool))}</b> <small>(${l.players.filter(p => p.hold === 'held').length} mise${l.players.filter(p => p.hold === 'held').length > 1 ? 's' : ''} prise${l.players.filter(p => p.hold === 'held').length > 1 ? 's' : ''})</small></p>` : ''}
     <p class="gc-count">${l.players.length}/${l.terms.size} joueurs</p>`, 'gc-head-card');

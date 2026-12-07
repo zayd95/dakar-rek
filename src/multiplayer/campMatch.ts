@@ -17,7 +17,11 @@ import {
  * - The clock: `seconds` of play in two halves, the match over when a team reaches `goals` or at the end of the clock.
  */
 export interface CampSeatIn { sid: number; team: 0 | 1 }
-interface Seat { sid: number; team: 0 | 1; on: boolean; gone: boolean; seq: number }
+interface Seat {
+  sid: number; team: 0 | 1; on: boolean; gone: boolean; seq: number;
+  /** The body this person steers now (their own at kick-off: `sid`), when they last changed it (engine s), the bodies CHANGER offered lately (so a second press goes on to the next). */
+  body: number; at: number; tried: number[];
+}
 export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2 }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
@@ -25,7 +29,10 @@ export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
 export const isAiSid = (sid: number) => sid >= CAMP_AI_SID;
 
 const EVENTS_KEPT = 600;
-const ACTION: Record<CampAction, 'pass' | 'shot' | 'skill'> = { pass: 'pass', shot: 'shot', dribble: 'skill' };
+const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'shot' | 'skill' | 'tackle'> = { pass: 'pass', through: 'through', shot: 'shot', dribble: 'skill', tackle: 'tackle' };
+/** Changing body: not twice within this long by itself (s); CHANGER pressed again within `again` s goes on to the next best. */
+const SWITCH = { auto: 0.9, again: 2.5 } as const;
+const hyp = Math.hypot;
 
 export class CampMatch {
   readonly sim: CampEngine;
@@ -54,14 +61,14 @@ export class CampMatch {
       const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
       const free = this.perSide - people.length;
       // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
-      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * (mates ? 0.98 : [0.86, 0.93, 1][lv]), skill = mates ? 0.72 : [0.3, 0.5, 0.8][lv];
+      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * (mates ? 0.98 : [0.86, 0.9, 0.95][lv]), skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];
       for (let slot = 0; slot < free; slot++) { const sid = ai++; e.add({ id: sid, team: t, slot, pace: pace * (0.97 + 0.03 * ((sid * 7) % 3) / 2), skill: skill + 0.08 * (((sid * 5) % 3) - 1) }); this.cast.push({ sid, team: t, keeper: false, ai: true }); }
       people.forEach((s, i) => {
         e.add({ id: s.sid, team: t, slot: free + i, human: true });
-        this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0 });
+        this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0, body: s.sid, at: -9, tried: [] });
         this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false });
       });
-      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.6 : [0.2, 0.42, 0.72][lv] });
+      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.18, 0.42][lv] });
       this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true });
     }
     attachAi(e);
@@ -70,34 +77,105 @@ export class CampMatch {
   }
 
   // ------------------------------------------------------------------ the players' side
-  /** A stick frame (already validated: src/multiplayer/campProtocol.ts parseInput). Older than the last one applied: ignored. */
-  input(sid: number, s: number, mx: number, mz: number, f: number, act?: CampAction, p = 0.6) {
+  /**
+   * A stick frame (already validated: src/multiplayer/campProtocol.ts parseInput). Older than the last one applied: ignored. `hold`: the buttons held
+   * (1 SPRINT, 2 « Sortie gardien »). The frame steers the body the person has now; « switch » (CHANGER) gives them the best-placed teammate.
+   */
+  input(sid: number, s: number, mx: number, mz: number, f: number, act?: CampAction, p = 0.6, hold = 0) {
     const seat = this.seats.get(sid); if (!seat || !seat.on || s < seat.seq) return;
     seat.seq = s;
-    const b = this.sim.get(sid); if (!b) return;
-    this.sim.input(sid, mx, mz);
+    const e = this.sim;
+    if (act === 'switch') { this.change(seat, true); act = undefined; }
+    const b = e.get(seat.body); if (!b) return;
+    e.input(seat.body, mx, mz, hold);
     if (Math.hypot(mx, mz) <= 0.15) b.aim = wrapAngle(f);
-    if (act) this.sim.ask(sid, ACTION[act], p);
+    // PASSE without the ball while the other team has it is CHANGER (the same button, the same place)
+    if (act === 'pass' && e.phase === 'play' && e.owner !== seat.body && e.ownerTeam() === ((1 - seat.team) as 0 | 1)) { this.change(seat, true); act = undefined; }
+    if (act) e.ask(seat.body, ACTION[act], p);
     this.stats.inputs++;
+  }
+
+  // ------------------------------------------------------------------ whose body
+  /** The body a person steers now. */
+  bodyOf(sid: number) { return this.seats.get(sid)?.body ?? -1; }
+  /** The person steering a body (null: the AI). */
+  private holder(body: number): Seat | null { for (const s of this.seats.values()) if (s.on && s.body === body) return s; return null; }
+  /** Gives `seat` the body `to` (a teammate nobody steers; never a keeper, never another person's): the AI takes the one they leave. */
+  private give(seat: Seat, to: number): boolean {
+    const e = this.sim, q = e.get(to);
+    if (!q || q.keeper || q.team !== seat.team || to === seat.body || this.holder(to)) return false;
+    const old = e.get(seat.body);
+    if (old && seat.on) { const hold = old.sprint ? 1 : 0, ix = old.ix, iz = old.iz; e.setHuman(seat.body, false); e.setHuman(to, true); e.input(to, ix, iz, hold); }
+    seat.body = to; seat.at = e.t;
+    return true;
+  }
+  /**
+   * CHANGER (`asked`), or the help at a loose ball: the teammate best placed for the ball — the soonest on it, a man goal-side of it first while
+   * the other team has it. Pressed again soon after, it goes on to the next one.
+   */
+  private change(seat: Seat, asked: boolean): boolean {
+    const e = this.sim, b = e.ball, d = e.dir(seat.team), own = -d * 20;
+    if (e.t - seat.at > SWITCH.again) seat.tried = [];
+    const at = e.ballAt(0.35, { x: 0, z: 0, h: 0 }), theirs = e.ownerTeam() === ((1 - seat.team) as 0 | 1);
+    let best = -1, bs = Infinity;
+    for (const q of e.players) {
+      if (q.team !== seat.team || q.keeper || q.id === seat.body || this.holder(q.id) || (asked && seat.tried.includes(q.id))) continue;
+      // seconds to the ball, a man caught upfield of it counted late
+      let sc = hyp(at.x - q.x, at.z - q.z) / q.pace + (q.st !== 0 ? 0.5 : 0);
+      if (theirs && Math.abs(q.x - own) > Math.abs(b.x - own) + 1) sc += 0.7;
+      if (sc < bs) { bs = sc; best = q.id; }
+    }
+    if (best < 0) { if (asked && seat.tried.length) { seat.tried = []; return this.change(seat, true); } return false; }
+    if (!asked) {
+      // by itself only when clearly better placed than the body they have
+      const me = e.get(seat.body);
+      if (me && hyp(at.x - me.x, at.z - me.z) / me.pace < bs + 0.55) return false;
+    }
+    seat.tried.push(seat.body);
+    return this.give(seat, best);
+  }
+  /** After each engine step: the pass's receiver becomes the passer's body, a teammate who wins the ball becomes the nearest person's, a loose ball far from them is offered a better-placed one. */
+  private follow(ev: readonly EEvent[]) {
+    const e = this.sim;
+    for (const x of ev) {
+      if (x.k !== 'pass' || x.who === undefined || x.to === undefined || x.d === 'throw') continue;
+      const seat = this.holder(x.who);
+      if (seat) this.give(seat, x.to);
+    }
+    const o = e.get(e.owner);
+    for (const seat of this.seats.values()) {
+      if (!seat.on || e.phase !== 'play') continue;
+      const me = e.get(seat.body); if (!me) continue;
+      if (o && o.team === seat.team && !o.keeper && o.id !== seat.body && !this.holder(o.id) && e.t - seat.at > 0.25) {
+        // a teammate has the ball at his feet: it is the nearest person's to play
+        let near = seat, nd = hyp(me.x - o.x, me.z - o.z);
+        for (const s2 of this.seats.values()) { if (s2 === seat || !s2.on || s2.team !== seat.team) continue; const b2 = e.get(s2.body); if (b2 && hyp(b2.x - o.x, b2.z - o.z) < nd) { nd = hyp(b2.x - o.x, b2.z - o.z); near = s2; } }
+        if (near === seat) this.give(seat, o.id);
+      } else if (!o && !e.pass && e.t - seat.at > SWITCH.auto && me.st === 0 && e.t >= e.loose && !(this.struck && this.struck.sid === seat.sid && e.t - this.struck.t < 1.6)) this.change(seat, false);
+    }
   }
   /** The player's connection dropped: the AI plays their body until `back`. */
   drop(sid: number) {
     const seat = this.seats.get(sid); if (!seat || !seat.on) return;
-    seat.on = false; this.sim.setHuman(sid, false);
+    seat.on = false; this.sim.setHuman(seat.body, false);
     this.emit('drop', { who: sid, team: seat.team });
   }
   /** A new connection for this seat: a reloaded page's stick counter starts at 1 again, so it starts over here too. */
-  rebase(sid: number) { const seat = this.seats.get(sid); if (seat) { seat.seq = 0; this.sim.input(sid, 0, 0); } }
+  rebase(sid: number) { const seat = this.seats.get(sid); if (seat) { seat.seq = 0; this.sim.input(seat.body, 0, 0); } }
   /** Back in time: their body is theirs again. */
   back(sid: number) {
     const seat = this.seats.get(sid); if (!seat || seat.on || seat.gone || this.stage === 'over') return;
-    seat.on = true; seat.seq = 0; this.sim.setHuman(sid, true);
+    // their own body again, unless a teammate steers it now: then the one they had, or any free one
+    seat.seq = 0;
+    if (this.holder(seat.body)) { const free = this.sim.players.find(q => q.team === seat.team && !q.keeper && !this.holder(q.id)); if (free) seat.body = free.id; else return; }
+    seat.on = true;
+    this.sim.setHuman(seat.body, true);
     this.emit('back', { who: sid, team: seat.team });
   }
   /** Left for good (or not back in time): the AI keeps their body to the end; they stay on the roster. */
   gone(sid: number) {
     const seat = this.seats.get(sid); if (!seat || seat.gone) return;
-    if (seat.on) { seat.on = false; this.sim.setHuman(sid, false); }
+    if (seat.on) { seat.on = false; this.sim.setHuman(seat.body, false); }
     seat.gone = true;
     this.emit('gone', { who: sid, team: seat.team });
   }
@@ -107,17 +185,22 @@ export class CampMatch {
   // ------------------------------------------------------------------ time
   /** One tick (`sub` engine steps); returns the events since the last call. */
   step(): CampEvent[] {
-    if (this.stage !== 'over') { this.tick++; for (let i = 0; i < this.sub; i++) this.sim.step(); }
+    if (this.stage !== 'over') { this.tick++; for (let i = 0; i < this.sub; i++) { this.sim.step(); this.pump(); } }
     this.pump();
     return this.flush();
   }
   /** One engine step (a solo match on the device runs at the engine's own rate). */
   stepOnce(): CampEvent[] { if (this.stage !== 'over') { this.sim.step(); this.tick = Math.floor(this.sim.tick / this.sub); } this.pump(); return this.flush(); }
+  /** The last shot a person struck (the body, whose it was then): its goal is theirs even if they steer another body when it goes in. */
+  private struck: { body: number; sid: number; t: number } | null = null;
   private flush() { const out = this.fresh; this.fresh = []; return out; }
   private pump() {
-    for (const e of this.sim.events.splice(0)) this.relay(e);
+    const ev = this.sim.events.splice(0);
+    // (a goal is the person's who steered the scorer then: the AI's goals count for the team only)
+    for (const e of ev) { this.relay(e); if (e.k === 'shot' && e.who !== undefined) { const h = this.holder(e.who); this.struck = h ? { body: e.who, sid: h.sid, t: this.sim.t } : null; } }
     const g = this.sim.goalLog;
-    while (this.goalLog.length < g.length) { const x = g[this.goalLog.length]; this.goalLog.push({ sid: x.who, team: x.team, clock: x.clock, own: x.own }); }
+    while (this.goalLog.length < g.length) { const x = g[this.goalLog.length]; this.goalLog.push({ sid: (this.struck && this.struck.body === x.who && this.sim.t - this.struck.t < 6 ? this.struck.sid : this.holder(x.who)?.sid) ?? -1, team: x.team, clock: x.clock, own: x.own }); }
+    this.follow(ev);
   }
   private relay(e: EEvent) {
     const o: Partial<CampEvent> = {};
@@ -147,9 +230,10 @@ export class CampMatch {
   get winner(): 0 | 1 | null { return this.sim.winner; }
   snapshot(): CampSnapshot {
     const sim = this.sim, b = sim.ball;
-    const players: CampSnapshot['players'] = sim.players.map(p => row(p, this.seats.get(p.id)?.seq ?? 0));
+    const players: CampSnapshot['players'] = sim.players.map(p => row(p, this.holder(p.id)?.seq ?? 0));
+    const ctl: [number, number][] = []; for (const s of this.seats.values()) if (s.on) ctl.push([s.sid, s.body]);
     const own = sim.owner, ot = sim.ownerTeam();
-    return { k: this.tick, clock: sim.clock, half: sim.half, phase: this.phase, score: this.score, ball: { x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, vh: b.vh }, players, own, ownTeam: ot ?? -1, taker: sim.setPiece() ? sim.taker : -1 };
+    return { k: this.tick, clock: sim.clock, half: sim.half, phase: this.phase, score: this.score, ball: { x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, vh: b.vh }, players, own, ownTeam: ot ?? -1, taker: sim.setPiece() ? sim.taker : -1, ctl };
   }
 }
 const row = (p: EPlayer, seq: number): CampSnapshot['players'][number] => ({ sid: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, f: p.f, seq, st: p.st, t: p.t, d: p.d, k: p.k, side: p.side, hit: p.hit, lx: p.lx, lz: p.lz });

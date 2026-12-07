@@ -43,7 +43,16 @@ export function poseLean(h: Humanoid, mem: PoseMem, p: CampViewPlayer, dt: numbe
     const u = smooth(0, 0.22, p.t) * (1 - smooth(p.d - 0.25, p.d, p.t));
     tz = -p.side * 1.3 * u; lift = (0.25 + Math.min(1.2, Math.max(0, p.lz * 0 + 0)) ) * u * 0.6;
   } else if (p.st === ST.stun) tx = 0.16 * Math.sin(Math.min(1, p.t / Math.max(0.1, p.d)) * Math.PI);
-  const k = Math.min(1, dt * 16);
+  else if (p.st === ST.free) {
+    // the run: the chest goes forward with the pace (a sprint: well over the ball), the body banks into a turn
+    const sp = Math.hypot(p.vx, p.vz);
+    if (sp > 1.5) {
+      tx = 0.02 + 0.15 * Math.min(1, Math.max(0, (sp - 2.5) / 4.2));
+      const off = Math.atan2(Math.sin(Math.atan2(p.vx, p.vz) - p.f), Math.cos(Math.atan2(p.vx, p.vz) - p.f));
+      tz = -Math.max(-0.2, Math.min(0.2, off * 0.45)) * Math.min(1, sp / 6);
+    }
+  }
+  const k = Math.min(1, dt * (p.st === ST.free ? 7 : 16));
   mem.tiltX += (tx - mem.tiltX) * k; mem.tiltZ += (tz - mem.tiltZ) * k; mem.lift += (lift - mem.lift) * k;
   const g = h.group;
   g.rotation.order = 'YXZ';

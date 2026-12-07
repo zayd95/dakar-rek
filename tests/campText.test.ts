@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  F, LEVEL_LABEL, campFormDefault, campInviteText, campPlace, campSummary, clockText, feeQuote, formFee, formTerms, listingView, lobbyActions, momentOf, moneyLine,
+  F, LEVEL_LABEL, campFormDefault, campInviteText, campOf, campPlace, campSummary, clockText, feeQuote, formFee, formTerms, listingView, lobbyActions, momentOf, moneyLine,
   parseCampInvite, parseFee, quoteLine, resultView, rulesLines, termsLine, type CampAct, type LobbyCtx,
 } from '../src/ui/phone/apps/campText';
 import { CAMP_FEE_MAX, parseTerms, type CampLobbyView, type CampPlayer, type CampResult } from '../src/multiplayer/campProtocol';
@@ -257,6 +257,16 @@ describe('Grand Camp invitation as an ordinary text message', () => {
     expect(back.match).toBe(M);
     expect(N(back.text)).toBe('Je t’invite à mon Grand Camp au terrain de la Corniche : mise 1 000 F, 5 contre 5');
     expect(N(campInviteText({ fee: 0, size: 14 }, M))).toMatch(/match gratuit, 7 contre 7/);
+  });
+  it('Grand Camp 2: the invitation and the rules name the district of the match’s pitch (five districts have one), and the id is still found', () => {
+    expect(N(campInviteText({ fee: 0, size: 6, hub: 'plateau' }, M))).toBe(`Je t’invite à mon Grand Camp au terrain du Plateau : match gratuit, 3 contre 3 · match ${M}`);
+    for (const [hub, of] of [['pikine', 'de Pikine'], ['plateau', 'du Plateau'], ['corniche', 'de la Corniche'], ['mermoz', 'de Mermoz'], ['almadies', 'des Almadies']] as const) {
+      expect(campOf(hub)).toBe(of);
+      const t = campInviteText({ fee: 1000, size: 10, hub }, M);
+      expect(N(t)).toContain(`au terrain ${of} :`); expect(parseCampInvite(t)!.match).toBe(M);
+      expect(rulesLines({ fee: 0, size: 10, dist: 'team', open: true, hub }).some(l => l.endsWith(`au terrain ${of}.`))).toBe(true);
+    }
+    expect(campOf(null)).toBe('de la Corniche');
   });
   it('any other text, or a malformed id, is not an invitation (chat text is never read for meaning beyond this button)', () => {
     expect(parseCampInvite('Salut, on joue au Grand Camp ce soir ?')).toBeNull();

@@ -6,7 +6,7 @@ import type { Target } from '../interact/types';
 import type { MenuItem } from '../ui/sheet';
 import { hubLayout } from '../world/builder';
 import { Humanoid, humanoidReady, type PersonLook } from '../actors/humanoid';
-import { avatarLook, peerLook } from '../multiplayer/avatars';
+import { peerLook } from '../multiplayer/avatars';
 import { BALL_R, PITCH } from './footballSim';
 import { ballMesh, football, PITCH_FEET, PITCH_GRASS } from './football';
 import { campHooks, campSession } from '../online/campSession';
@@ -22,6 +22,7 @@ import { phoneHooks } from '../ui/phoneHooks';
 import { HUB_NAMES } from '../world/content';
 import { newPoseMem, poseClip, poseLean, poseState, posed, type PoseMem } from './campPose';
 import { CampSound } from './campSound';
+import { fovFor } from '../core/view';
 import './grandCamp.css';
 
 /**
@@ -32,15 +33,16 @@ import './grandCamp.css';
  *   run on this device (`LocalCamp`: no server, no money), or the players' match run by the server (src/online/campClient.ts), where the AI fills
  *   the places nobody holds. At the pitch, « Grand Camp » offers both.
  * - While a match of mine is played on this pitch the NPCs' match and the kickabout step aside (football.ts `book`).
- * - My body is the match's: the stick goes to it every frame (`pilot`) and the body is where the match has it (a solo match: at once; the server's:
- *   predicted from my unanswered sticks, src/online/campClient.ts).
- * - Every body — mine, my teammates', the opponents', the keepers' — is drawn doing what the match says (src/game/campPose.ts): the leg swung onto
- *   the ball, a tackle's lunge, a slide, a leg-over, a dive. People wear their own look in their team's shirt; the AI's bodies are the
- *   neighbourhood's players (a name and a look from the match's seed).
- * - The camera is the match's own (`camera`): behind my team, high, looking up the pitch, on a point between my body and the ball, drawn back as
- *   the two part; it never turns, so the stick always means the same thing.
- * - The controls: the stick, and PASSE · TIR (held to dose it) · DRIBBLE. Without the ball the same three are APPEL · GLISSÉ · TACLE. Keys E · F · C
- *   (or J · K · L), a controller's A · X/B · Y. A ring marks my body, a thin one the teammate a pass would go to.
+ * - I play my TEAM: the stick goes every frame (`pilot`) to the body I steer now — the match says which (after my pass: its receiver; in defence:
+ *   the one best placed, or the next at CHANGER) — and that body is where the match has it (a solo match: at once; the server's: predicted from
+ *   my unanswered sticks, src/online/campClient.ts). The street's own body is put away for the match.
+ * - Every body — the one I steer, my teammates', the opponents', the keepers' — is drawn doing what the match says (src/game/campPose.ts). People
+ *   wear their own look in their team's shirt; the AI's bodies are the neighbourhood's players (a name and a look from the match's seed).
+ * - The camera is a broadcast's (`camera`): high on one touchline, following the ball along the pitch a little ahead of the play, the body I steer
+ *   kept in the picture; it never turns, so the stick always means the same thing.
+ * - The controls: the stick and four buttons that never move. With the ball: PASSE · PROFONDEUR · TIR (held to dose it) · SPRINT (a short tap: a
+ *   technical move). Without it: CHANGER · GARDIEN (held: he comes out) · TACLE · SPRINT (held: pressing, the body helped onto the carrier).
+ *   Keys E · R · F · Shift (C: technique, Q: changer); a controller's A · Y · B/X · RT (LB: changer, LT: technique).
  */
 const NEAR_M = 12, AWAY_M = 40;
 const MAKE_PER_FRAME = 2, GLIDE = 0.05;
@@ -48,9 +50,14 @@ const MAKE_PER_FRAME = 2, GLIDE = 0.05;
 const SHOT_FULL = 0.75;
 const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
-const BALL_SCALE = 1.7;
+const BALL_SCALE = 2.1;
 const KEEPER_COLORS: readonly [number, number] = [0x1a9d54, 0x2a2c33];
 const PREF = 'dakarrek.camp.solo';
+/** SPRINT pressed and let go within this is a technical move (s). */
+const TECH_TAP = 0.22;
+/** The touchline the camera stands on, by district (+1: the +z side, my team then attacks to the right). */
+const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
+type PadKey = 'pass' | 'through' | 'shot' | 'sprint';
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
 const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
 interface Body { sid: number; h: Humanoid; key: string; mem: PoseMem; seen: number; p: CampViewPlayer | null; fn: (h: Humanoid) => void }
@@ -64,7 +71,7 @@ class GrandCamp implements GameModule {
   private ctx!: GameCtx;
   private pitch: { x: number; z: number } | null = null; private hub: HubId | null = null;
   private group: THREE.Group | null = null;
-  private ball: THREE.Mesh | null = null; private blob: THREE.Mesh | null = null; private ring: THREE.Mesh | null = null; private mark: THREE.Mesh | null = null; private target: THREE.Mesh | null = null;
+  private ball: THREE.Mesh | null = null; private halo: THREE.Mesh | null = null; private blob: THREE.Mesh | null = null; private ring: THREE.Mesh | null = null; private mark: THREE.Mesh | null = null; private target: THREE.Mesh | null = null;
   private bodies = new Map<number, Body>();
   private view: CampView | null = null;
   /** The match being played here now, wherever it runs; the solo one. */
@@ -72,21 +79,24 @@ class GrandCamp implements GameModule {
   private live = false;
   private face = 0; private act: { a: CampAction; p: number } | null = null;
   private hold = -1; private holdBy = new Set<string>();
-  private glide = { fx: 0, fz: 0, ff: 0, tx: NaN, tz: NaN, tf: 0, t0: 0, x: 0, z: 0, f: 0 };
-  private own: { mem: PoseMem; fn: ((h: Humanoid) => void) | null; dressed: Humanoid | null; team: 0 | 1 | null; p: CampViewPlayer | null; leaned: Humanoid | null } = { mem: newPoseMem(), fn: null, dressed: null, team: null, p: null, leaned: null };
+  private glide = { tx: NaN, tz: NaN, tf: 0, t0: 0, x: 0, z: 0, f: 0, sid: -1 };
+  private team: 0 | 1 | null = null;
+  /** SPRINT and GARDIEN held (by what), when SPRINT went down, the team that last had the ball. */
+  private sprintBy = new Set<string>(); private keeperBy = new Set<string>(); private sprintAt = 0; private clock = 0; private lastTeam: -1 | 0 | 1 = -1;
   private pad: HTMLElement | null = null; private band: HTMLElement | null = null; private padShown = false; private bandKey = ''; private padKey = '';
   private offEvent: (() => void) | null = null; private boundFeed: CampFeed | null = null;
   private wasPlay = false; private resultShown: string | null = null; private awayT = 0; private unreadyAsked = false; private overAt = 0; private localOverT = 0;
-  private cam = { x: 0, z: 0, spread: 0, ok: false, shake: 0 };
+  private cam = { x: 0, z: 0, ok: false, shake: 0 };
+  private camP = { back: 33, up: 21, look: 4, follow: 0.85, fov: 32 };
   private sound = new CampSound();
   private lastBall = { vx: 0, vz: 0, vh: 0 };
   /** The goal nets (football.ts draws them): their rest shape, and the bulge of a ball in one (where, how deep, since when). */
   private net: { mesh: THREE.Mesh; rest: Float32Array; x: number; y: number; z: number; t: number } | null = null;
-  private pads = { pass: false, shot: false, skill: false };
+  private pads = { pass: false, shot: false, skill: false, through: false, sprint: false, sw: false };
   private pitchT: Target | null = null;
   private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5 };
   /** Checks: what this device sent and saw. */
-  private log = { sent: { pass: 0, dribble: 0, shot: 0 }, taps: { pass: 0, dribble: 0, shot: 0 }, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
+  private log = { sent: { pass: 0, through: 0, dribble: 0, shot: 0, switch: 0, tackle: 0 }, taps: { pass: 0, through: 0, shot: 0, sprint: 0 }, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
   init(ctx: GameCtx) {
     this.ctx = ctx;
@@ -99,12 +109,18 @@ class GrandCamp implements GameModule {
     ctx.interactions.add({ name: 'grandCamp', collect: (space, x, z, out) => this.focus(space, x, z, out), exclusive: () => this.live });
     this.makePad(); this.makeBand();
     if (typeof addEventListener === 'function') {
+      const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && !!e.target.closest('input,textarea,select,[contenteditable="true"]');
       addEventListener('keydown', e => {
-        if (!this.live || e.repeat || (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
-        if (e.code === 'KeyE' || e.code === 'KeyJ') this.press('pass'); else if (e.code === 'KeyC' || e.code === 'KeyL') this.press('dribble'); else if (e.code === 'KeyF' || e.code === 'KeyK') this.holdOn('key');
+        if (!this.live || e.repeat || typing(e)) return;
+        const c = e.code;
+        if (c === 'KeyE' || c === 'KeyJ') this.down('pass', 'key'); else if (c === 'KeyR' || c === 'KeyI') this.down('through', 'key'); else if (c === 'KeyF' || c === 'KeyK') this.down('shot', 'key');
+        else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyL') this.down('sprint', 'key'); else if (c === 'KeyC') this.tap('dribble'); else if (c === 'KeyQ') this.tap('switch');
       });
-      addEventListener('keyup', e => { if (e.code === 'KeyF' || e.code === 'KeyK') this.holdOff('key'); });
-      addEventListener('blur', () => { this.holdBy.clear(); this.hold = -1; });
+      addEventListener('keyup', e => {
+        const c = e.code;
+        if (c === 'KeyF' || c === 'KeyK') this.up('shot', 'key'); else if (c === 'KeyR' || c === 'KeyI') this.up('through', 'key'); else if (c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyL') this.up('sprint', 'key');
+      });
+      addEventListener('blur', () => this.letGo());
     }
   }
 
@@ -125,10 +141,11 @@ class GrandCamp implements GameModule {
       m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.noLod = true; m.renderOrder = 2;
       return m;
     };
-    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.5, 0.64, 0xffffff, 0.95); this.target = flat(0.44, 0.52, 0xffffff, 0.7);
-    this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.3, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.44, 0.52, 0xffffff, 0.7); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8);
+    { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
+    this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.mark.rotation.x = Math.PI; this.mark.visible = false; this.mark.userData.noLod = true;
-    g.add(this.ball, this.blob, this.ring, this.target, this.mark);
+    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark);
     ctx.extra.add(g);
     this.group = g;
   }
@@ -163,7 +180,7 @@ class GrandCamp implements GameModule {
     const ctx = this.ctx, P = this.prefs, save = () => { try { localStorage.setItem(PREF, JSON.stringify(P)); } catch { /* this session only */ } };
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
     const items: MenuItem[] = [
-      { icon: '⚽', label: 'Match solo', detail: `${P.side} contre ${P.side} avec l’IA · niveau ${LEVELS[P.level]} · premier à 5 buts, 4 minutes`, onPick: () => { done(); this.startSolo(); } },
+      { icon: '⚽', label: 'Match solo', detail: `${P.side} contre ${P.side} avec l’IA · niveau ${LEVELS[P.level]} · premier à 5 buts, 4 minutes`, onPick: () => { done(); this.wide(); this.startSolo(); } },
       { icon: '🎚️', label: `Niveau : ${LEVELS[P.level]}`, detail: 'Changer la force des adversaires', onPick: () => { P.level = ((P.level + 1) % 3) as 0 | 1 | 2; save(); this.offer(); } },
       { icon: '👥', label: `Format : ${P.side} contre ${P.side}`, detail: P.side === 5 ? 'Passer à 3 contre 3, plus de ballons' : 'Passer à 5 contre 5', onPick: () => { P.side = P.side === 5 ? 3 : 5; save(); this.offer(); } },
     ];
@@ -212,76 +229,82 @@ class GrandCamp implements GameModule {
       if (ctx.mode() === 'play' || this.local.over) this.local.step(dt);          // (a menu, the phone: the solo match waits)
       if (this.local.over) { this.localOverT += dt; if (this.localOverT > 3.2 && ctx.mode() === 'play') this.soloResult(); }
     }
+    this.clock += dt;
     this.gamepad();
     const v = this.feed.view();
     this.view = v;
     if (!v) return;
     if (!this.cast.size || this.cast.size !== this.feed.cast().length) { this.cast.clear(); for (const p of this.feed.cast()) this.cast.set(p.sid, p); }
     if (this.hold >= 0) this.hold += dt;
+    if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
     this.drawBodies(v, dt);
     this.drawBall(v, dt);
-    this.ownBody(ctx, v, dt);
     this.drawMarks(v, dt);
     this.taps(v);
     this.netSwing(dt);
   }
 
-  /** Steers my body: the stick to the match, the body where the match has it. */
+  /** Steers the body I have now: the stick, the buttons held and an action to the match; the body where the match has it. */
   pilot(_ctx: GameCtx, _dt: number, move: { x: number; z: number }) {
     const feed = this.feed;
     if (!this.live || !this.pitch || !feed) return null;
     if (Math.hypot(move.x, move.z) > 0.12) this.face = Math.atan2(move.x, move.z);
     const a = this.act; this.act = null;
-    feed.input(move.x, move.z, this.face, a?.a, a?.p);
+    feed.input(move.x, move.z, this.face, a?.a, a?.p, (this.sprintBy.size ? 1 : 0) | (this.keeperBy.size ? 2 : 0));
     if (a) this.log.sent[a.a]++;
     const p = feed.kind === 'local' ? this.view?.me ?? feed.body() : feed.body();
     if (!p) return null;
-    if (feed.kind === 'local') { this.glide.x = p.x; this.glide.z = p.z; this.glide.f = p.f; this.glide.tx = p.x; return { x: this.pitch.x + p.x, z: this.pitch.z + p.z, facing: p.f, speed: Math.hypot(p.vx, p.vz) }; }
-    const g = this.glide, now = performance.now();
-    if (p.x !== g.tx || p.z !== g.tz || p.f !== g.tf) {
-      const far = !Number.isFinite(g.tx) || Math.hypot(p.x - g.x, p.z - g.z) > 3;
-      g.fx = far ? p.x : g.x; g.fz = far ? p.z : g.z; g.ff = far ? p.f : g.f; g.tx = p.x; g.tz = p.z; g.tf = p.f; g.t0 = now;
-      if (far) this.face = p.f;
-    }
-    const u = clamp((now - g.t0) / 1000 / GLIDE, 0, 1), df = wrapPi(g.tf - g.ff);
-    g.x = g.fx + (g.tx - g.fx) * u; g.z = g.fz + (g.tz - g.fz) * u; g.f = g.ff + df * u;
+    const g = this.glide, sid = feed.me() ?? -1, now = performance.now();
+    const swapped = sid !== g.sid;
+    if (swapped) { if (g.sid >= 0) this.log.switches++; g.sid = sid; }
+    if (feed.kind === 'local') { g.x = p.x; g.z = p.z; g.f = p.f; g.tx = p.x; return { x: this.pitch.x + p.x, z: this.pitch.z + p.z, facing: p.f, speed: Math.hypot(p.vx, p.vz) }; }
+    // eased onto the predicted body every frame (it moves at every snapshot and every stick sent: never waited for)
+    const far = swapped || !Number.isFinite(g.tx) || Math.hypot(p.x - g.x, p.z - g.z) > 3;
+    const k = far ? 1 : 1 - Math.exp(-Math.min(0.1, Math.max(0.001, (now - g.t0) / 1000)) / GLIDE);
+    g.tx = p.x; g.tz = p.z; g.tf = p.f; g.t0 = now;
+    g.x += (p.x - g.x) * k; g.z += (p.z - g.z) * k; g.f += wrapPi(p.f - g.f) * k;
     return { x: this.pitch.x + g.x, z: this.pitch.z + g.z, facing: g.f, speed: Math.hypot(p.vx, p.vz) };
   }
 
   /**
-   * The match's camera: behind my team's half, high, looking up the pitch at a point between my body and the ball; it draws back as they part and
-   * never turns (the stick's « up » is always the goal I attack). A cut at a kick-off; a goal shakes it a little.
+   * The match's camera, a broadcast's: high on one touchline, looking across the pitch. It follows the ball along the pitch — a little ahead of
+   * where it is going — and the body I steer keeps it from leaving him; across the pitch it barely moves. It never turns or zooms (the stick's
+   * « right » is always the same goal). A cut at a kick-off far from where it was; a goal shakes it a little.
    */
   camera(ctx: GameCtx, dt: number): boolean {
     const v = this.view, pt = this.pitch;
-    if (!this.live || !v || !pt || !v.me) { this.cam.ok = false; return false; }
-    const team = this.myTeam() ?? 0, d = team === 0 ? 1 : -1, cam = this.cam;
-    const mx = this.glide.x, mz = this.glide.z, b = v.ball;
-    // the point looked at: nearer my body than the ball, so my player never leaves the screen
-    const sep = Math.hypot(b.x - mx, b.z - mz), w = clamp(0.5 - sep * 0.012, 0.25, 0.5);
-    const fx = mx + (b.x - mx) * w, fz = mz + (b.z - mz) * w;
-    const cut = !cam.ok || Math.hypot(fx - cam.x, fz - cam.z) > 14;
-    const k = cut ? 1 : 1 - Math.exp(-dt * 5.5), ks = cut ? 1 : 1 - Math.exp(-dt * 2.2);
-    cam.x += (fx - cam.x) * k; cam.z += (fz - cam.z) * k; cam.spread += (sep - cam.spread) * ks; cam.ok = true;
-    cam.shake = Math.max(0, cam.shake - dt);
+    if (!this.live || !v || !pt) { this.cam.ok = false; return false; }
+    const side = this.camSide(), cam = this.cam, b = v.ball;
+    const sp = Math.hypot(b.vx, b.vz), lead = Math.min(0.45, 3 / Math.max(sp, 1));          // a pass: where it will be; never far ahead
+    let fx = b.x + b.vx * lead, fz = b.z + b.vz * lead;
+    if (v.me) { const dx = this.glide.x - fx, dz = this.glide.z - fz; fx += clamp(dx * 0.3, -4, 4); fz += clamp(dz * 0.3, -3, 3); }
     const portrait = innerHeight > innerWidth;
-    const back = (portrait ? 12.5 : 9.2) + cam.spread * (portrait ? 0.55 : 0.4), up = (portrait ? 11.5 : 6.6) + cam.spread * (portrait ? 0.5 : 0.34);
+    fx = clamp(fx, -PITCH.hx + (portrait ? 4 : 9), PITCH.hx - (portrait ? 4 : 9)); fz = clamp(fz, -PITCH.hz, PITCH.hz);
+    const cut = !cam.ok || Math.hypot(fx - cam.x, fz - cam.z) > 22;
+    const k = cut ? 1 : 1 - Math.exp(-dt * 3.2);
+    cam.x += (fx - cam.x) * k; cam.z += (fz - cam.z) * k; cam.ok = true;
+    cam.shake = Math.max(0, cam.shake - dt);
     const sh = cam.shake > 0 ? Math.sin(cam.shake * 60) * 0.12 * cam.shake : 0;
-    // the pitch's width stays in view: the camera follows across less than the play does
-    CF.set(pt.x + cam.x - d * back, PITCH_GRASS + up + sh, pt.z + cam.z * 0.82);
-    CL.set(pt.x + cam.x + d * (portrait ? 3.2 : 2.2), PITCH_GRASS + 0.9, pt.z + cam.z * 0.94);
+    // the same distance from the play wherever it is across the pitch: the camera slides with it, a little less than it does
+    const T = this.camP, back = portrait ? T.back + 22 : T.back, up = portrait ? T.up + 18 : T.up, cz = clamp(cam.z, -PITCH.hz + 2, PITCH.hz - 5) * side;
+    CF.set(pt.x + cam.x, PITCH_GRASS + up + sh, pt.z + side * (cz * T.follow + back));
+    CL.set(pt.x + cam.x, PITCH_GRASS + 0.6, pt.z + side * (cz * T.follow + T.look));
+    // a long lens from far off, as a broadcast has it: the pitch's lines stay square to the picture
+    const fov = portrait ? 40 : T.fov;
+    if (ctx.camera.fov !== fov) { ctx.camera.fov = fov; ctx.camera.updateProjectionMatrix(); }
     ctx.camera.position.copy(CF); ctx.camera.lookAt(CL);
-    ctx.follow.yaw = d > 0 ? Math.PI / 2 : -Math.PI / 2;
+    ctx.follow.yaw = side > 0 ? Math.PI : 0;
     return true;
   }
-  private myTeam(): 0 | 1 | null { const me = this.feed?.me(); return me === null || me === undefined ? null : this.cast.get(me)?.team ?? this.own.team; }
+  private camSide(): 1 | -1 { const s = (this.hub && CAM_SIDE[this.hub]) || 1; return this.myTeam() === 1 ? (-s as 1 | -1) : s; }
+  private myTeam(): 0 | 1 | null { const me = this.feed?.me(); return me === null || me === undefined ? null : this.cast.get(me)?.team ?? this.team; }
 
-  /** Kick-off (or back on the pitch after a reload): standing up, the walk handed to the match, the pad, my team's shirt. */
+  /** Kick-off (or back on the pitch after a reload): standing up, the walk handed to the match, the pad. */
   private kickoff(ctx: GameCtx) {
     if (ctx.player.seated()) ctx.player.standUp(true);
     const feed = this.feed!, me = feed.me(), mine = me !== null ? feed.cast().find(p => p.sid === me) : null;
-    this.glide.tx = NaN; this.hold = -1; this.holdBy.clear(); this.act = null; this.cam.ok = false;
-    this.own.team = mine?.team ?? null; this.own.mem = newPoseMem();
+    this.glide.tx = NaN; this.glide.sid = -1; this.letGo(); this.act = null; this.cam.ok = false; this.lastTeam = -1;
+    this.team = mine?.team ?? null;
     document.body.classList.add('camp-play');
     if (!this.wasPlay) {
       this.wasPlay = true;
@@ -292,21 +315,29 @@ class GrandCamp implements GameModule {
   }
   private stop(ctx: GameCtx) {
     document.body.classList.remove('camp-play');
-    this.undressOwn(ctx);
-    const b = ctx.player.body();
-    if (b) { if (this.own.fn && b.overlay === this.own.fn) b.overlay = null; if (this.own.leaned === b) { b.group.rotation.x = 0; b.group.rotation.z = 0; b.hold = null; } }
-    this.own.fn = null; this.own.p = null; this.own.leaned = null; this.hold = -1; this.holdBy.clear(); this.act = null; this.cam.ok = false;
+    this.letGo(); this.act = null; this.cam.ok = false;
     this.hideMarks();
+    { const f = fovFor(innerWidth, innerHeight); if (ctx.camera.fov !== f) { ctx.camera.fov = f; ctx.camera.updateProjectionMatrix(); } }
     ctx.follow.snapBehind(ctx.player.facing());
   }
-  /** The first matches: how it is played, in three lines (then never again on this device). */
+  private letGo() { this.holdBy.clear(); this.hold = -1; this.sprintBy.clear(); this.keeperBy.clear(); }
+  /** A phone: the whole screen, on its side, where the browser allows it (asked at a tap; an iPhone's browser has no such thing). */
+  private wide() {
+    if (typeof document === 'undefined' || !document.body.classList.contains('touch')) return;
+    try {
+      const el = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+      const lock = () => { try { void (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')?.catch(() => {}); } catch { /* not here */ } };
+      if (!document.fullscreenElement && el.requestFullscreen) void el.requestFullscreen().then(lock, () => {}); else lock();
+    } catch { /* not here */ }
+  }
+  /** The first matches: how it is played, in two lines (then never again on this device). */
   private tips(ctx: GameCtx) {
     let n = 0;
-    try { n = Number(localStorage.getItem('dakarrek.camp.tips') ?? '0') || 0; if (n >= 2) return; localStorage.setItem('dakarrek.camp.tips', String(n + 1)); } catch { return; }
-    const lines = ['PASSE vers un coéquipier · TIR : maintiens pour doser, vise avec le stick', 'DRIBBLE : stick sur le côté = passement de jambes, face au défenseur = petit pont', 'Sans le ballon : TACLE au bon moment, GLISSÉ en dernier recours, APPEL pour le demander'];
-    lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 4000 + i * 6500));
+    try { n = Number(localStorage.getItem('dakarrek.camp.tips2') ?? '0') || 0; if (n >= 2) return; localStorage.setItem('dakarrek.camp.tips2', String(n + 1)); } catch { return; }
+    const lines = ['Sans le ballon : maintiens SPRINT pour presser, TACLE au contact, CHANGER pour prendre un autre joueur', 'Avec le ballon : TIR maintenu = plus fort · un tap sur SPRINT = geste technique'];
+    lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 3500 + i * 6500));
   }
-  private hideMarks() { for (const m of [this.ball, this.blob, this.ring, this.mark, this.target]) if (m) m.visible = false; }
+  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target]) if (m) m.visible = false; }
 
   /** A solo match's end: the score, another one or not. */
   private soloResult() {
@@ -367,7 +398,6 @@ class GrandCamp implements GameModule {
     let made = 0;
     const frame = performance.now();
     for (const p of v.players) {
-      if (p.sid === mySid) continue;
       let b = this.bodies.get(p.sid);
       const who = this.cast.get(p.sid), team = (who?.team ?? p.team ?? 0) as 0 | 1, key = `${team}:${who?.look ?? 0}:${who?.app ?? ''}:${who?.keeper ? 1 : 0}`;
       if (b && b.key !== key) { this.dropBody(b); this.bodies.delete(p.sid); b = undefined; }
@@ -384,8 +414,10 @@ class GrandCamp implements GameModule {
       b.seen = frame; b.p = p;
       const h = b.h;
       h.group.visible = true;
-      h.group.position.set(pt.x + p.x, PITCH_FEET, pt.z + p.z);
-      h.group.rotation.y = p.f;
+      // the body I steer: where my own sticks have it (pilot), not where the last snapshot had it
+      const mine = p.sid === mySid && v.me && this.glide.sid === p.sid;
+      h.group.position.set(pt.x + (mine ? this.glide.x : p.x), PITCH_FEET, pt.z + (mine ? this.glide.z : p.z));
+      h.group.rotation.y = mine ? this.glide.f : p.f;
       poseLean(h, b.mem, p, dt, PITCH_FEET);
       h.hold = poseClip(p);
       h.overlay = posed(p) ? b.fn : null;
@@ -398,32 +430,6 @@ class GrandCamp implements GameModule {
   private kit(p: { look: number; app?: string }, team: 0 | 1, keeper: boolean): PersonLook {
     return { ...peerLook(p), style: 'tee', top: keeper ? KEEPER_COLORS[team] : TEAM_COLORS[team], pattern: 'uni', accent: 0xffffff, bottom: keeper ? 0x16181d : 0x1c1c1f, shoes: 0xf2f2ec };
   }
-  /** My own body: doing what the match says mine does, in my team's shirt. */
-  private ownBody(ctx: GameCtx, v: CampView, dt: number) {
-    const h = ctx.player.body(), me = this.feed!.me();
-    if (!h) return;
-    const p = v.players.find(q => q.sid === me) ?? null;
-    this.own.p = p;
-    if (!this.own.fn) this.own.fn = (body: Humanoid) => { const q = this.own.p, vv = this.view; if (q && vv) this.gap(poseState(body, this.own.mem, q, this.ballWorld(vv, BW))); };
-    if (p) {
-      h.overlay = posed(p) ? this.own.fn : h.overlay === this.own.fn ? null : h.overlay;
-      const clip = poseClip(p);
-      if (clip || this.own.leaned === h) h.hold = clip;
-      poseLean(h, this.own.mem, p, dt, h.group.position.y);
-      this.own.leaned = h;
-    }
-    const team = this.own.team;
-    if (team === null || this.own.dressed === h) return;
-    this.own.dressed = h;
-    if (h.body === 'v4') h.setLook({ ...avatarLook(campSessionLook()), top: TEAM_COLORS[team], pattern: 'uni' });
-    else { const a = ctx.state.data.appearance; if (a) h.setAppearance({ ...a, outfit: 0, color: team === 0 ? 2 : 3 }); }
-  }
-  private undressOwn(ctx: GameCtx) {
-    const h = this.own.dressed; this.own.dressed = null;
-    if (!h || h !== ctx.player.body()) return;
-    if (h.body === 'v4') h.setLook(avatarLook(campSessionLook())); else h.setAppearance(ctx.state.data.appearance);
-  }
-
   // ------------------------------------------------------------------ the ball, the marks
   private drawBall(v: CampView, dt: number) {
     const ball = this.ball, blob = this.blob, pt = this.pitch!;
@@ -433,6 +439,8 @@ class GrandCamp implements GameModule {
     ball.position.set(pt.x + v.ball.x, PITCH_GRASS + h + BALL_R * (BALL_SCALE - 1), pt.z + v.ball.z);
     const sp = Math.hypot(v.ball.vx, v.ball.vz);
     if (sp > 0.01) { AXIS.set(v.ball.vz, 0, -v.ball.vx).divideScalar(sp); QB.setFromAxisAngle(AXIS, (sp * dt) / BALL_R); ball.quaternion.premultiply(QB); }
+    const halo = this.halo;
+    if (halo) { halo.visible = h < 1.2; halo.position.set(pt.x + v.ball.x, PITCH_GRASS + 0.016, pt.z + v.ball.z); }
     if (blob) { blob.visible = true; blob.position.set(pt.x + v.ball.x, PITCH_GRASS + 0.012, pt.z + v.ball.z); const s = 1 + Math.min(2.2, (h - BALL_R) * 0.5); blob.scale.setScalar(s); (blob.material as THREE.MeshBasicMaterial).opacity = 0.34 / s; }
   }
   /** My ring and marker, the ring of the teammate a pass would go to. */
@@ -441,13 +449,12 @@ class GrandCamp implements GameModule {
     void dt;
     if (!ring || !mark || !tg || !v.me || team === null) return;
     const col = TEAM_COLORS[team];
-    ring.visible = true; mark.visible = false;
+    ring.visible = true; mark.visible = true;
     ring.position.set(pt.x + this.glide.x, PITCH_GRASS + 0.02, pt.z + this.glide.z);
-    (ring.material as THREE.MeshBasicMaterial).color.setHex(0xffffff);
     const charge = this.hold >= 0 ? clamp(this.hold / SHOT_FULL, 0, 1) : 0;
     ring.scale.setScalar(1 + charge * 0.55);
     (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : 0xffffff);
-    mark.position.set(pt.x + this.glide.x, PITCH_FEET + 2.25 + Math.sin(performance.now() / 260) * 0.06, pt.z + this.glide.z);
+    mark.position.set(pt.x + this.glide.x, PITCH_FEET + 2.3 + Math.sin(performance.now() / 260) * 0.06, pt.z + this.glide.z);
     (mark.material as THREE.MeshBasicMaterial).color.setHex(col);
     // the pass's teammate, while I have the ball
     const me = this.feed!.me(), has = v.own === me;
@@ -525,49 +532,65 @@ class GrandCamp implements GameModule {
     else ctx.toast(`${m.icon} ${m.title}${m.line ? ` · ${m.line}` : ''}`);
   }
 
-  // ------------------------------------------------------------------ PASSE · TIR · DRIBBLE, the band
-  private press(a: 'pass' | 'dribble') { if (!this.live) return; this.act = { a, p: 0.5 }; }
-  private holdOn(by: string) {
+  // ------------------------------------------------------------------ the four buttons, the band
+  /** What the buttons are now: mine to play (my team has the ball, or had it last) or theirs to win back. */
+  private mode(): 'att' | 'def' {
+    const v = this.view, team = this.myTeam();
+    if (!v || team === null) return 'att';
+    const t = v.ownTeam !== -1 ? v.ownTeam : this.lastTeam;
+    return t === -1 || t === team ? 'att' : 'def';
+  }
+  private tap(a: CampAction, p = 0.5) { if (this.live) this.act = { a, p }; }
+  /** A button goes down (a finger, a key, a controller's button: `by`). */
+  private down(k: PadKey, by: string) {
     if (!this.live) return;
-    // without the ball the shot button is a slide: at once, nothing to dose
-    const v = this.view, me = this.feed?.me();
-    if (v && me !== null && me !== undefined && v.ownTeam !== -1 && v.ownTeam !== this.myTeam() && v.own !== me) { this.act = { a: 'shot', p: 0.5 }; return; }
-    this.holdBy.add(by); if (this.hold < 0) this.hold = 0;
+    const def = this.mode() === 'def';
+    if (k === 'pass') this.tap(def ? 'switch' : 'pass');
+    else if (k === 'through') { if (def) this.keeperBy.add(by); else this.tap('through'); }
+    else if (k === 'shot') { if (def) this.tap('tackle'); else { this.holdBy.add(by); if (this.hold < 0) this.hold = 0; } }
+    else { if (!this.sprintBy.size) this.sprintAt = this.clock; this.sprintBy.add(by); }
   }
-  private holdOff(by: string) {
-    if (!this.holdBy.delete(by) || this.holdBy.size || this.hold < 0) return;
-    const p = clamp(this.hold / SHOT_FULL, 0.12, 1); this.hold = -1;
-    if (this.live) this.act = { a: 'shot', p };
+  private up(k: PadKey, by: string) {
+    if (k === 'through') this.keeperBy.delete(by);
+    else if (k === 'shot') {
+      if (!this.holdBy.delete(by) || this.holdBy.size || this.hold < 0) return;
+      const p = clamp(this.hold / SHOT_FULL, 0.12, 1); this.hold = -1;
+      if (this.live) this.act = { a: 'shot', p };
+    } else if (k === 'sprint') {
+      if (!this.sprintBy.delete(by) || this.sprintBy.size) return;
+      // a short tap with the ball at my feet: a technical move (which one: where the stick points, src/multiplayer/campEngine.ts)
+      const v = this.view;
+      if (this.live && v && v.own === this.feed?.me() && this.clock - this.sprintAt < TECH_TAP) this.tap('dribble');
+    }
   }
-  /** A controller: A passes, X or B shoots (held), Y or a shoulder button dribbles. */
+  /** A controller, as football games have it: A passes (changer), Y through ball (keeper), B or X shoots (tackle), RT/RB sprint, LB changer, LT technique. */
   private gamepad() {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null, g = pads ? [...pads].find(p => !!p && p.connected) : null;
     if (!g) return;
     const B = (i: number) => !!g.buttons[i]?.pressed, P = this.pads;
-    const pass = B(0), shot = B(1) || B(2), skill = B(3) || B(4) || B(5);
-    if (pass && !P.pass) this.press('pass');
-    if (skill && !P.skill) this.press('dribble');
-    if (shot && !P.shot) this.holdOn('pad'); else if (!shot && P.shot) this.holdOff('pad');
-    P.pass = pass; P.shot = shot; P.skill = skill;
+    const now = { pass: B(0), shot: B(1) || B(2), through: B(3), sprint: B(7) || B(5), sw: B(4), skill: B(6) };
+    for (const k of ['pass', 'shot', 'through', 'sprint'] as const) { if (now[k] && !P[k]) this.down(k, 'pad'); else if (!now[k] && P[k]) this.up(k, 'pad'); }
+    if (now.sw && !P.sw) this.tap('switch');
+    if (now.skill && !P.skill) this.tap('dribble');
+    Object.assign(P, now);
   }
   private makePad() {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
     const pad = document.createElement('div');
-    pad.id = 'campPad'; pad.className = 'cp'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Passe, dribble, tir');
-    pad.innerHTML = `<button type="button" class="cp-b cp-pass" data-a="pass" aria-label="Passe"><span class="cp-ic" aria-hidden="true">↗</span><b>PASSE</b><kbd aria-hidden="true">E</kbd></button>
-      <button type="button" class="cp-b cp-dribble" data-a="dribble" aria-label="Dribble"><span class="cp-ic" aria-hidden="true">»</span><b>DRIBBLE</b><kbd aria-hidden="true">C</kbd></button>
-      <button type="button" class="cp-b cp-shot" data-a="shot" aria-label="Tir : maintenir pour doser"><i class="cp-fill" aria-hidden="true"></i><span class="cp-ic" aria-hidden="true">🥅</span><b>TIR</b><kbd aria-hidden="true">F</kbd></button>`;
+    pad.id = 'campPad'; pad.className = 'cp'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Passe, profondeur, tir, sprint');
+    const btn = (k: PadKey, key: string) => `<button type="button" class="cp-b cp-${k}" data-a="${k}"><i class="cp-fill" aria-hidden="true"></i><span class="cp-ic" aria-hidden="true"></span><b></b><kbd aria-hidden="true">${key}</kbd></button>`;
+    pad.innerHTML = btn('through', 'R') + btn('shot', 'F') + btn('pass', 'E') + btn('sprint', '⇧');
     if (typeof pad.addEventListener !== 'function') return;
     for (const b of pad.querySelectorAll<HTMLButtonElement>('.cp-b')) {
-      const a = b.dataset.a as CampAction;
+      const a = b.dataset.a as PadKey;
       b.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation();
         try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
         b.classList.add('down');
         this.log.taps[a]++;
-        if (a === 'shot') this.holdOn(`p${e.pointerId}`); else this.press(a);
+        this.down(a, `p${e.pointerId}`);
       });
-      const up = (e: PointerEvent) => { b.classList.remove('down'); if (a === 'shot') this.holdOff(`p${e.pointerId}`); b.blur(); };
+      const up = (e: PointerEvent) => { b.classList.remove('down'); this.up(a, `p${e.pointerId}`); b.blur(); };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, up);
       b.addEventListener('contextmenu', e => e.preventDefault());
       b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
@@ -577,25 +600,29 @@ class GrandCamp implements GameModule {
   private showPad(on: boolean) {
     const pad = this.pad; if (!pad) return;
     if (on && !pad.isConnected) { const bar = document.getElementById('actbar'); if (!bar) return; bar.appendChild(pad); }
-    if (on !== this.padShown) { this.padShown = on; pad.classList.toggle('on', on); if (!on) { this.holdBy.clear(); this.hold = -1; } }
+    if (on !== this.padShown) { this.padShown = on; pad.classList.toggle('on', on); if (!on) this.letGo(); this.padKey = ''; }
     if (!on) return;
     const shot = pad.querySelector<HTMLElement>('.cp-shot');
     if (shot) { const pct = this.hold >= 0 ? Math.round(clamp(this.hold / SHOT_FULL, 0, 1) * 20) * 5 : 0; shot.style.setProperty('--p', `${pct}%`); shot.classList.toggle('charge', this.hold >= 0); }
-    // what the three buttons do now: with the ball, without it (their ball: tackle and slide; ours: call for it)
-    const v = this.view, me = this.feed?.me() ?? null, team = this.myTeam();
-    const mode = !v || me === null ? 'ball' : v.own === me || v.ownTeam === -1 ? 'ball' : v.ownTeam === team ? 'mate' : 'def';
+    pad.querySelector('.cp-sprint')?.classList.toggle('held', this.sprintBy.size > 0);
+    // the same four places, with the ball and without it
+    const mode = this.mode();
     if (mode === this.padKey) return;
+    if (mode === 'def' && this.hold >= 0) { this.holdBy.clear(); this.hold = -1; }      // the ball lost while TIR was held: nothing to shoot
+    if (mode === 'att') this.keeperBy.clear();
     this.padKey = mode; pad.dataset.mode = mode;
-    const set = (sel: string, ic: string, label: string) => { const el = pad.querySelector(sel); if (el) { el.querySelector('.cp-ic')!.textContent = ic; el.querySelector('b')!.textContent = label; el.setAttribute('aria-label', label); } };
-    set('.cp-pass', mode === 'mate' ? '✋' : '↗', mode === 'mate' ? 'APPEL' : 'PASSE');
-    set('.cp-dribble', mode === 'def' ? '🦶' : '»', mode === 'def' ? 'TACLE' : 'DRIBBLE');
-    set('.cp-shot', mode === 'def' ? '⤵' : '🥅', mode === 'def' ? 'GLISSÉ' : 'TIR');
+    const set = (k: PadKey, ic: string, label: string, small = '') => { const el = pad.querySelector(`.cp-${k}`); if (el) { el.querySelector('.cp-ic')!.textContent = ic; el.querySelector('b')!.innerHTML = small ? `${label}<small>${small}</small>` : label; el.setAttribute('aria-label', small ? `${label} ${small}` : label); } };
+    const def = mode === 'def';
+    set('pass', def ? '⇄' : '↗', def ? 'CHANGER' : 'PASSE');
+    set('through', def ? '🧤' : '⤴', def ? 'SORTIE' : 'PROFONDEUR', def ? 'GARDIEN' : '');
+    set('shot', def ? '🦶' : '🥅', def ? 'TACLE' : 'TIR');
+    set('sprint', '»', 'SPRINT', def ? 'PRESSING' : 'TECHNIQUE');
   }
   private makeBand() {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
     const b = document.createElement('div');
     b.id = 'campBand'; b.className = 'cb'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite');
-    b.innerHTML = '<span class="cb-row"><i class="cb-d t0" aria-hidden="true"></i><b class="cb-n0"></b><span class="cb-sc"></span><b class="cb-n1"></b><i class="cb-d t1" aria-hidden="true"></i><button type="button" class="cb-x" aria-label="Quitter le match">✕</button></span><small class="cb-st"></small>';
+    b.innerHTML = '<span class="cb-row"><i class="cb-d t0" aria-hidden="true"></i><b class="cb-n0"></b><span class="cb-sc"></span><b class="cb-n1"></b><i class="cb-d t1" aria-hidden="true"></i></span><small class="cb-st"></small><button type="button" class="cb-x" aria-label="Quitter le match">✕</button>';
     if (typeof b.addEventListener === 'function') b.querySelector('.cb-x')?.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); this.quitSolo(); });
     this.band = b;
   }
@@ -643,8 +670,8 @@ class GrandCamp implements GameModule {
   private dropBodies() { for (const b of this.bodies.values()) this.dropBody(b); this.bodies.clear(); }
   private freeBall() {
     const b = this.ball;
-    for (const m of [this.blob, this.ring, this.target, this.mark]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    this.blob = this.ring = this.target = this.mark = null;
+    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    this.blob = this.halo = this.ring = this.target = this.mark = null;
     if (!b) return;
     this.ball = null; b.removeFromParent();
     const m = b.material as THREE.MeshLambertMaterial;
@@ -659,7 +686,7 @@ class GrandCamp implements GameModule {
           const c = campSession.client, v = this.view, s = c?.state, pt = this.pitch;
           const foreign = [...this.bodies.values()].map(b => ({ sid: b.sid, full: b.h.group.visible && (b.h.group.children.find(o => o.name === 'Scene') ?? b.h.group.children[0])?.visible !== false }));
           return {
-            enabled: campSession.enabled, mine: campSession.mine, live: this.live, feed: this.feed?.kind ?? null, status: s?.status ?? null, match: s?.match ?? null, state: s?.lobby?.state ?? null, sid: this.feed?.me() ?? s?.sid ?? null,
+            enabled: campSession.enabled, mine: campSession.mine, live: this.live, feed: this.feed?.kind ?? null, status: s?.status ?? null, match: s?.match ?? null, state: s?.lobby?.state ?? null, sid: this.feed?.me() ?? s?.sid ?? null, seat: s?.sid ?? null, ctl: v?.ctl ?? [],
             phase: v?.phase ?? null, clock: v ? +v.clock.toFixed(1) : null, score: s?.result?.score ?? v?.score ?? null, result: s?.result ?? null, money: s?.money.map(m => ({ ...m })) ?? [],
             me: v?.me && pt ? { x: +(pt.x + v.me.x).toFixed(2), z: +(pt.z + v.me.z).toFixed(2) } : null, pos: this.ctx ? { x: +this.ctx.player.pos.x.toFixed(2), z: +this.ctx.player.pos.z.toFixed(2) } : null,
             ball: v && pt ? { x: +(pt.x + v.ball.x).toFixed(2), z: +(pt.z + v.ball.z).toFixed(2), own: v.own } : null, pitch: pt, hub: this.hub,
@@ -694,10 +721,14 @@ class GrandCamp implements GameModule {
         endSolo: () => this.endSolo(),
         /** The solo match's engine itself (the checks stage a shot, a duel). */
         engine: () => this.local?.match.sim ?? null,
+        match: () => this.local?.match ?? null,
         /** The solo match's own numbers (the engine's statistics, its events so far). */
         soloStats: () => this.local ? { stats: { ...this.local.match.sim.stats }, score: this.local.match.score, clock: this.local.match.clock, phase: this.local.match.phase, events: this.local.match.events.length } : null,
         /** An action as the pad would ask it (the checks' scripted player). */
         tap: (a: CampAction, p = 0.5) => { this.act = { a, p }; },
+        /** A button as a finger has it (the checks' scripted player). */
+        btn: (k: PadKey, on: boolean) => { if (on) this.down(k, 'check'); else this.up(k, 'check'); },
+        cam: () => ({ ...this.cam, side: this.camSide() }), camP: this.camP,
       },
     };
   }
@@ -710,7 +741,7 @@ class OnlineFeed implements CampFeed {
   constructor(private c: CampClient) {}
   get hub(): HubId { return this.c.state.lobby?.terms.hub ?? 'corniche'; }
   teams(): [string, string] { return this.c.state.lobby?.teams ?? ['Rouge', 'Jaune']; }
-  me() { return this.c.state.sid; }
+  me() { return this.c.body(); }
   cast(): FeedPlayer[] {
     const s = this.c.state, r = s.roster ?? [], l = s.lobby;
     if (r.length === this.n) return this.list;
@@ -728,11 +759,10 @@ class OnlineFeed implements CampFeed {
   }
   view() { return this.c.view(); }
   body() { return this.c.predict(); }
-  input(mx: number, mz: number, f: number, a?: CampAction, p?: number) { this.c.input(mx, mz, f, a, p); }
+  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number) { this.c.input(mx, mz, f, a, p, hold); }
   onEvent(fn: (e: CampEvent) => void) { return this.c.onEvent(fn); }
 }
 
 const placeName = (hub: HubId | null | undefined) => (hub ? (HUB_NAMES[hub] ?? hub).split(' · ')[0] : 'Dakar');
-const campSessionLook = () => campSession.profile()?.look ?? 0;
 
 export const grandCamp = new GrandCamp();

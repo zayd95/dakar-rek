@@ -74,6 +74,8 @@ export interface CampView {
   /** My body, predicted (null: not on the pitch). */
   me: CampBody | null;
   own: number; ownTeam: -1 | 0 | 1; taker: number;
+  /** Whose body is whose now: [a person's pitch number, the body they steer]. */
+  ctl: [number, number][];
 }
 
 /** The sentence a refusal shows (French, short). */
@@ -105,8 +107,8 @@ export class CampClient {
   private pending = new Map<string, { msg: Req; resolve: (o: Outcome<{ match?: string }>) => void; timer: ReturnType<typeof setTimeout> | null }>();
   private snaps: (CampSnapshot & { at: number })[] = [];
   private offset = Infinity;
-  private seq = 0; private sent: { s: number; mx: number; mz: number; f: number }[] = [];
-  private stick = { mx: 0, mz: 0, f: 0 }; private lastSend = 0; private act: { a: CampAction; p: number } | null = null;
+  private seq = 0; private sent: { s: number; mx: number; mz: number; f: number; h: number }[] = [];
+  private stick = { mx: 0, mz: 0, f: 0, h: 0 }; private lastSend = 0; private act: { a: CampAction; p: number } | null = null;
   private listeners = new Set<() => void>(); private eventListeners = new Set<(e: CampEvent) => void>();
   private seenN = new Set<number>();
   private hz = CAMP_TICK_HZ;
@@ -189,19 +191,22 @@ export class CampClient {
 
   // ================================================================== playing
   /** The stick now (pitch space, length ≤ 1), the facing; an action is sent at once and never dropped. Sent at CAMP_INPUT_HZ at most. */
-  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6) {
+  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0) {
     const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1;
-    this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f) };
+    const changed = hold !== this.stick.h;
+    this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f), h: hold };
     if (a) this.act = { a, p: Math.max(0, Math.min(1, p)) };
     const now = this.now();
-    if (this.act || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1) this.flushInput(now);
+    if (this.act || changed || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1) this.flushInput(now);
   }
   private flushInput(now: number) {
     if (!this.ws || this.state.status !== 'open' || this.state.sid === null || this.state.lobby?.state !== 'play') return;
     const s = ++this.seq, st = this.stick, a = this.act;
-    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p) } : {}) };
-    if (this.send(msg)) { this.act = null; this.lastSend = now; this.sent.push({ s, mx: msg.mx, mz: msg.mz, f: msg.f }); if (this.sent.length > 120) this.sent.splice(0, this.sent.length - 120); }
+    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p) } : {}), ...(st.h ? { h: st.h } : {}) };
+    if (this.send(msg)) { this.act = null; this.lastSend = now; this.sent.push({ s, mx: msg.mx, mz: msg.mz, f: msg.f, h: st.h }); if (this.sent.length > 120) this.sent.splice(0, this.sent.length - 120); }
   }
+  /** The body I steer now (the newest snapshot's word; my own pitch number until it says). */
+  body(): number | null { const sid = this.state.sid, c = this.state.snap?.ctl.find(x => x[0] === sid); return c ? c[1] : sid; }
   /** The match to draw at `now`: interpolated INTERP_TICKS behind the newest server tick that time allows; my own body predicted. */
   view(now = this.now()): CampView | null {
     const S = this.snaps;
@@ -223,20 +228,23 @@ export class CampClient {
     return {
       k: L(a.k, b.k), phase: b.phase, clock: L(a.clock, b.clock), half: b.half, score: b.score,
       ball: { x: L(B.x, C.x), z: L(B.z, C.z), h: L(B.h, C.h), vx: C.vx, vz: C.vz, vh: C.vh }, players,
-      me: this.predict(), own: b.own, ownTeam: b.ownTeam, taker: b.taker,
+      me: this.predict(), own: b.own, ownTeam: b.ownTeam, taker: b.taker, ctl: (this.state.snap ?? b).ctl,   // (as `body()` and `me`: the newest word, not the drawn tick's)
     };
   }
   /** My body now: the server's newest position of it, then my sticks it has not applied yet, stepped as the server steps them. */
   predict(): CampBody | null {
-    const s = this.state.snap, sid = this.state.sid;
+    const s = this.state.snap, sid = this.body();
     const me = s && sid !== null ? s.players.find(p => p.sid === sid) : null;
     if (!me) return null;
     const b: CampBody = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f };
     // a body in a move of its own (a tackle's lunge, a slide, on the ground, celebrating) goes where the server takes it
     if (me.st !== 0 && me.st !== 1 && me.st !== 2 && me.st !== 7) return b;
     // the run, as the engine steps it (1/60 s steps; slower with the ball at the foot)
-    const sub = Math.max(1, Math.round(60 / this.hz)), top = s!.own === sid ? 6.5 : CAMP_BODY.run;
-    for (const i of this.sent) if (i.s > me.seq) for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top);
+    const sub = Math.max(1, Math.round(60 / this.hz)), ball = s!.own === sid;
+    // (SPRINT held without the ball in defence is the server's pressing help: not predicted, the server's body is followed)
+    const mine = this.state.roster?.find(r => r.sid === this.state.sid)?.team ?? -1;
+    if (this.stick.h & 1 && !ball && s!.ownTeam !== mine) return b;
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : 0.84); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top); }
     return b;
   }
 
@@ -360,7 +368,9 @@ export class CampClient {
         S.push(s); if (S.length > SNAPS_KEPT) S.splice(0, S.length - SNAPS_KEPT);
         // the server's tick ↔ this device's clock: the quickest arrival of the frames kept (the interpolation delay absorbs the rest)
         this.offset = Infinity; for (const x of S) this.offset = Math.min(this.offset, x.at - (x.k * 1000) / this.hz);
-        const me = this.state.sid !== null ? s.players.find(p => p.sid === this.state.sid) : null;
+        // my sticks the server has applied are forgotten: the counter is on the body I STEER now (the row of my own pitch number carries the counter
+        // of whoever steers that body — a teammate's, or 0 for the AI — once I have changed body)
+        const body = s.ctl.find(c => c[0] === this.state.sid)?.[1] ?? this.state.sid, me = body !== null ? s.players.find(p => p.sid === body) : null;
         if (me) { const i = this.sent.findIndex(x => x.s > me.seq); this.sent.splice(0, i < 0 ? this.sent.length : i); }
         return this.set({ snap: s });
       }

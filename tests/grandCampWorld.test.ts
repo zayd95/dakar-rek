@@ -42,7 +42,7 @@ describe('Grand Camp in the street', () => {
     ws.recv({ type: 'welcome', feature: 'camp', v: 1, match: M, you: ME, time: 1, hz: 20, lobby });
     ws.recv({ type: 'start', roster: [{ sid: 1, tag: ME, team: 0 }, { sid: 2, tag: B, team: 1 }, { sid: 3, tag: C, team: 1 }], kick: 0, seconds: 240, goals: 3, tick: 10 });
     const body = (sid: number): CampSnapPlayer => ({ sid, x: sid, z: 0, vx: 0, vz: 0, f: 0, seq: 0, st: 0, t: 0, d: 0, k: 0, side: 1, hit: false, lx: 0, lz: 1 });
-    const snap: CampSnapshot = { k: 11, clock: 0.5, half: 1, phase: 'play', score: [0, 0], ball: { x: 0, z: 0, h: 0.11, vx: 0, vz: 0, vh: 0 }, players: [body(1), body(2)], own: -1, ownTeam: -1, taker: -1 };
+    const snap: CampSnapshot = { k: 11, clock: 0.5, half: 1, phase: 'play', score: [0, 0], ball: { x: 0, z: 0, h: 0.11, vx: 0, vz: 0, vh: 0 }, players: [body(1), body(2)], own: -1, ownTeam: -1, taker: -1, ctl: [[1, 1], [2, 2]] };
     ws.recv(encodeSnap(snap));                                                    // C left after kick-off: off the pitch, still on the roster
     expect(campSession.playing()).toBe(true);
     const gc = grandCamp as unknown as { live: boolean; feed: Pick<CampFeed, 'kind'> | null };

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampClient, campRefusalText } from '../src/online/campClient';
 import { moneyLine } from '../src/ui/phone/apps/campText';
-import { CAMP_BODY, CAMP_INPUT_HZ, encodeSnap, stepBody, type CampBody, type CampLobbyView, type CampSnapPlayer, type CampSnapshot } from '../src/multiplayer/campProtocol';
-import { BODY, ENGINE_DT, ST } from '../src/multiplayer/campEngine';
+import { CAMP_BODY, CAMP_INPUT_HZ, encodeSnap, parseCampClient, stepBody, type CampBody, type CampLobbyView, type CampSnapPlayer, type CampSnapshot } from '../src/multiplayer/campProtocol';
+import { BODY, ENGINE_DT, RUN_EASY, ST } from '../src/multiplayer/campEngine';
 
 /**
  * 1.0.1 Grand Camp: the client module D2 builds on (src/online/campClient.ts), against a scripted socket: requests answered once, every money step
@@ -45,7 +45,7 @@ async function connected(c: CampClient, l: CampLobbyView | null = lobby()) {
 const lastReq = (ws: FakeWS, type: string) => ws.msgs().filter(m => m.type === type).pop() as { id: string } & Record<string, unknown>;
 const snap = (k: number, x: number, seq = 0, extra: Partial<CampSnapshot> = {}): CampSnapshot => ({
   k, clock: k / 20, half: 1, phase: 'play', score: [0, 0], ball: { x, z: 0, h: 0.11, vx: 0, vz: 0, vh: 0 },
-  players: [body({ sid: 2, x, z: 1, seq })], own: -1, ownTeam: -1, taker: -1, ...extra,
+  players: [body({ sid: 2, x, z: 1, seq })], own: -1, ownTeam: -1, taker: -1, ctl: [[2, 2]], ...extra,
 });
 /** A body in a snapshot: free unless said otherwise. */
 function body(o: Partial<CampSnapPlayer> & { sid: number }): CampSnapPlayer { return { x: 0, z: 0, vx: 0, vz: 0, f: 0, seq: 0, st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, lx: 0, lz: 1, ...o }; }
@@ -245,21 +245,76 @@ describe('Grand Camp client: the match', () => {
     ws.recv(encodeSnap(snap(16, 14.5, 2)));                                          // and the second: nothing left to replay
     expect(c.predict()).toMatchObject({ x: 14.5, z: 1, vx: 0, vz: 0 });
   });
-  it('Grand Camp 2: with the ball at my foot the prediction runs at the dribbling pace; a kick’s wind-up and a skill move are still mine to steer', async () => {
+  it('Grand Camp 3: with the ball at my foot the prediction runs at the dribbling pace — the easy run without SPRINT, the full one with it; a kick’s wind-up and a skill move are still mine to steer', async () => {
     const c = client(), ws = await connected(c, lobby({ state: 'play' }));
     ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }], kick: 0, seconds: 240, goals: 5, tick: 0 });
     clock += 50; ws.recv(encodeSnap(snap(10, 3, 0, { own: 2, ownTeam: 1 })));
     for (let i = 0; i < 8; i++) { clock += 50; c.input(0, 1, 0); }                    // 0.4 s of full stick: long enough to reach either top speed
     const withBall = c.predict()!, want: CampBody = { x: 3, z: 1, vx: 0, vz: 0, f: 0 };
-    for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun);
+    for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun * RUN_EASY);
     expect(withBall).toEqual(want);
-    expect(Math.hypot(withBall.vx, withBall.vz)).toBeCloseTo(BODY.ballRun, 6);
-    clock += 50; ws.recv(encodeSnap(snap(11, 3, 0)));                                  // the same sticks without the ball: the full run
+    expect(Math.hypot(withBall.vx, withBall.vz)).toBeCloseTo(BODY.ballRun * RUN_EASY, 6);
+    for (let i = 0; i < 8; i++) { clock += 50; c.input(0, 1, 0, undefined, 0.6, 1); }  // SPRINT held: the full dribbling pace
+    for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun);
+    expect(c.predict()).toEqual(want);
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(BODY.ballRun, 6);
+    // the same sticks without the ball, a teammate on it: the first eight at the easy run, the sprinted ones at the full run
+    clock += 50; ws.recv(encodeSnap(snap(11, 3, 0, { own: 9, ownTeam: 1 })));
     expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run, 6);
+    // SPRINT held in defence is the server's pressing help: its body is followed, not predicted
+    clock += 50; ws.recv(encodeSnap(snap(12, 3, 0, { own: 1, ownTeam: 0 })));
+    expect(c.predict()).toEqual({ x: 3, z: 1, vx: 0, vz: 0, f: 0 });
+    // SPRINT let go: predicted again, and no faster than the easy run
+    for (let i = 0; i < 20; i++) { clock += 50; c.input(0, 1, 0); }
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run * RUN_EASY, 6);
     for (const st of [ST.windup, ST.follow, ST.skill]) {
-      clock += 50; ws.recv(encodeSnap({ ...snap(12 + st, 3), players: [body({ sid: 2, x: 3, z: 1, st, t: 0.05, d: 0.2 })] }));
+      clock += 50; ws.recv(encodeSnap({ ...snap(13 + st, 3), players: [body({ sid: 2, x: 3, z: 1, st, t: 0.05, d: 0.2 })] }));
       expect(c.predict()!.z, `state ${st}`).toBeGreaterThan(1.5);
     }
+  });
+  it('Grand Camp 3: the body I steer is the snapshot’s word (`ctl`): my own pitch number until it says, then the one it names — predicted, and in the view; the buttons held travel in `h`, sent at once when they change', async () => {
+    const c = client(), ws = await connected(c, lobby({ state: 'play' }));
+    ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }, { sid: 101, tag: '', team: 1, ai: true }], kick: 0, seconds: 240, goals: 5, tick: 0 });
+    expect(c.body()).toBe(2);
+    const two = (k: number, ctl: [number, number][], seq = 0) => encodeSnap({ ...snap(k, 0), players: [body({ sid: 2, x: 3, z: 1 }), body({ sid: 101, x: -8, z: 4, seq })], ctl });
+    clock += 50; ws.recv(two(10, [[2, 2]]));
+    expect(c.body()).toBe(2); expect(c.predict()).toMatchObject({ x: 3, z: 1 });
+    clock += 50; ws.recv(two(11, [[2, 101]]));                                        // a pass, CHANGER: the server gave me the teammate's body
+    expect(c.body()).toBe(101); expect(c.predict()).toMatchObject({ x: -8, z: 4 });
+    expect(c.state.snap!.ctl).toEqual([[2, 101]]); expect(c.view()!.me).toMatchObject({ x: -8, z: 4 });
+    // my sticks move that body now
+    clock += 50; c.input(1, 0, Math.PI / 2); clock += 50; c.input(1, 0, Math.PI / 2);
+    const want: CampBody = { x: -8, z: 4, vx: 0, vz: 0, f: 0 }; stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * RUN_EASY); stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * RUN_EASY);
+    expect(c.predict()).toEqual(want);
+    // a snapshot that does not name me (a drop being taken up): my own number again
+    clock += 50; ws.recv(two(12, []));
+    expect(c.body()).toBe(2);
+    // `h`: absent with nothing held, sent the moment it changes (inside the stick's rate), kept on the frames after
+    const n = ws.msgs().filter(m => m.type === 'in').length;
+    expect(ws.msgs().filter(m => m.type === 'in').every(m => !('h' in m))).toBe(true);
+    clock += 1; c.input(1, 0, Math.PI / 2, undefined, 0.6, 1);
+    clock += 1; c.input(1, 0, Math.PI / 2, undefined, 0.6, 1);                         // unchanged, too soon: not sent
+    clock += 1; c.input(1, 0, Math.PI / 2, undefined, 0.6, 3);
+    clock += 1; c.input(1, 0, Math.PI / 2, 'switch', 0.6, 0);
+    const after = ws.msgs().filter(m => m.type === 'in').slice(n);
+    expect(after.map(m => m.h)).toEqual([1, 3, undefined]);
+    expect(after[2]).toMatchObject({ a: 'switch' });
+    for (const m of after) expect(parseCampClient(m).ok, JSON.stringify(m)).toBe(true);
+  });
+  it('Grand Camp 3: on a teammate’s body, my unanswered sticks are counted against THAT body’s counter — not the row of my own pitch number, which a friend may steer now (their counter) — and the view’s `ctl` is the newest snapshot’s, as `body()`', async () => {
+    const c = client(), ws = await connected(c, lobby({ state: 'play' }));
+    ws.recv({ type: 'start', roster: [{ sid: 2, tag: ME, team: 1 }, { sid: 3, tag: B, team: 1 }, { sid: 101, tag: '', team: 1, ai: true }], kick: 0, seconds: 240, goals: 5, tick: 0 });
+    // I steer 101 (my counter on its row); my friend (pitch number 3) steers the body of MY number, far ahead in their own counter
+    const mixed = (k: number, mine: number, ctl: [number, number][] = [[2, 101], [3, 2]]) => encodeSnap({ ...snap(k, 0), players: [body({ sid: 2, x: 3, z: 1, seq: 500 }), body({ sid: 3, x: 9, z: 9 }), body({ sid: 101, x: -8, z: 4, seq: mine })], ctl });
+    clock += 50; ws.recv(mixed(10, 0));
+    clock += 50; c.input(1, 0, Math.PI / 2); clock += 50; c.input(1, 0, Math.PI / 2); clock += 50; c.input(1, 0, Math.PI / 2);   // my sticks 1, 2, 3
+    ws.recv(mixed(11, 1));                                                            // the server applied my first one only
+    const want: CampBody = { x: -8, z: 4, vx: 0, vz: 0, f: 0 }; stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * RUN_EASY); stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * RUN_EASY);
+    expect(c.predict()).toEqual(want);                                                // 2 and 3 still predicted (they were dropped: the friend’s 500 on row 2)
+    // the view draws two ticks behind, but whose body is whose is the newest word: the marker and the stick are never on two bodies
+    clock += 50; ws.recv(mixed(15, 3)); clock += 50; ws.recv(mixed(16, 3, [[2, 3], [3, 2]]));
+    const v = c.view()!;
+    expect(v.k).toBeLessThan(16); expect(c.body()).toBe(3); expect(v.ctl).toEqual([[2, 3], [3, 2]]); expect(v.me).toMatchObject({ x: 9, z: 9 });
   });
   it('Grand Camp 2: a body in a move of its own (a tackle’s lunge, a slide, on the ground, off balance, celebrating) is the server’s, untouched by my sticks', async () => {
     const c = client(), ws = await connected(c, lobby({ state: 'play' }));
