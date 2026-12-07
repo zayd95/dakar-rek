@@ -230,6 +230,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
         return yes();
       }
       case 'cancel': { const r = l.cancel(tag); if (!r.ok) return no(r.reason); await this.finish('cancel'); return yes(); }
+      case 'go': { const r = l.go(tag); if (!r.ok) return no(r.reason); await this.changed(); await this.maybeStart(); return yes(); }
       case 'remove': {
         const r = l.remove(tag, m.tag);
         if (!r.ok) return no(r.reason);
@@ -322,7 +323,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
       if (missing || !l.startable()) { await this.changed(); return; }
     }
     const seats = l.start(Date.now()), n = Number(this.env.CAMP_TEST_CLOCK);
-    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
+    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, perSide: l.terms.size / 2, level: l.terms.level ?? 1, seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
     this.ending = false;
     await this.changed();
     for (const ws of this.ctx.getWebSockets()) { const t = this.ctx.getTags(ws)[0]; if (t && l.seat(t)) this.sendStart(ws); }
@@ -331,7 +332,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   }
   private sendStart(ws: WebSocket) {
     const g = this.game!, l = this.lobby!;
-    this.send(ws, { type: 'start', roster: l.data.players.map(p => ({ sid: p.sid, tag: p.tag, team: p.team as 0 | 1 })), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick });
+    this.send(ws, { type: 'start', roster: g.cast.map(c => { const p = c.ai ? null : l.data.players.find(q => q.sid === c.sid); return p ? { sid: c.sid, tag: p.tag, team: c.team } : { sid: c.sid, tag: '' as const, team: c.team, ai: true as const, ...(c.keeper ? { keeper: true as const } : {}) }; }), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick });
     for (let i = 0; i < g.events.length; i += 100) this.send(ws, { type: 'ev', e: g.events.slice(i, i + 100) });
   }
   /** The fixed tick: as many steps as the time owes (a late timer catches up, four at most); after each step its events and a snapshot to every player. */

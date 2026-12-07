@@ -1,7 +1,7 @@
 import type { HubId } from '../core/types';
 import { CampMatch, CAMP_KEEPER_SID, isAiSid } from '../multiplayer/campMatch';
 import { ENGINE_DT } from '../multiplayer/campEngine';
-import { CAMP_MATCH, wrapAngle, type CampAction, type CampEvent } from '../multiplayer/campProtocol';
+import { CAMP_MATCH, wrapAngle, type CampAction, type CampBody, type CampEvent } from '../multiplayer/campProtocol';
 import type { CampView, CampViewPlayer } from './campClient';
 import { rng } from '../core/rng';
 
@@ -21,6 +21,8 @@ export interface CampFeed {
   me(): number | null;
   cast(): FeedPlayer[];
   view(): CampView | null;
+  /** My body now (a solo match: where the engine has it; the server's: predicted from my unanswered sticks), fresh at every call. */
+  body(): CampBody | null;
   input(mx: number, mz: number, f: number, a?: CampAction, p?: number): void;
   onEvent(fn: (e: CampEvent) => void): () => void;
 }
@@ -87,6 +89,7 @@ export class LocalCamp implements CampFeed {
       for (const e of this.match.stepOnce()) this.tell(e);
     }
   }
+  body(): CampBody | null { const p = this.match.sim.get(LOCAL_SID); return p ? { x: p.x, z: p.z, vx: p.vx, vz: p.vz, f: p.f } : null; }
   private remember() {
     const s = this.match.sim;
     for (const p of s.players) { const q = this.prev.get(p.id); if (q) { q.x = p.x; q.z = p.z; q.f = p.f; } else this.prev.set(p.id, { x: p.x, z: p.z, f: p.f }); }

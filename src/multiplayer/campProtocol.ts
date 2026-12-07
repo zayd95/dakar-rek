@@ -39,8 +39,10 @@ export interface CampTerms {
   fee: number; size: CampSize; dist: CampDist;
   /** Public (listed to everyone in the district) or private (by invitation: the organizer's `invite`). */
   open: boolean;
-  /** The district the match is organized in (the public listing's). */
+  /** The district the match is organized in (the public listing's): the match is played on that district's pitch. */
   hub: HubId;
+  /** Grand Camp 2: the level of the AI that fills the places nobody holds (0 easy · 1 normal · 2 hard; none given: normal). */
+  level?: 0 | 1 | 2;
 }
 /** The teams' default names (team 0 attacks +x, as in src/game/footballSim.ts), and how long a name may be. */
 export const CAMP_TEAM_NAMES: readonly [string, string] = ['Rouge', 'Jaune'];
@@ -91,7 +93,8 @@ export interface CampPlayer {
   /** Before kick-off: their fee is still on the ledger, which could not return it yet (the server tries again by itself). */
   owed?: boolean;
 }
-export type CampEnd = 'win' | 'draw' | 'cancel' | 'empty' | 'timeout' | 'stopped';
+/** `friendly`: a match with people on one side only (against the AI): played for the game, every fee returned whatever the score. */
+export type CampEnd = 'win' | 'draw' | 'cancel' | 'empty' | 'timeout' | 'stopped' | 'friendly';
 export interface CampResult {
   /** How it ended: a team won; a draw at full time; cancelled by the organizer; the lobby emptied; not started in time; stopped by the server. */
   end: CampEnd;
@@ -184,6 +187,8 @@ export type CampClientMessage =
   | { type: 'unready'; id: string }
   /** The organizer: cancel the match (every fee returned), remove a player, invite friends (a private match). */
   | { type: 'cancel'; id: string }
+  /** Grand Camp 2, the organizer: kick off now with the players present and ready — the AI takes every place nobody holds. */
+  | { type: 'go'; id: string }
   | { type: 'remove'; id: string; tag: Tag }
   | { type: 'invite'; id: string; tags: Tag[] }
   /**
@@ -194,7 +199,7 @@ export type CampClientMessage =
 
 export type CampRefusal =
   | 'invalid' | 'exists' | 'unknown' | 'full' | 'private' | 'removed' | 'closed' | 'started' | 'not-member' | 'team-full' | 'ready' | 'no-team'
-  | 'not-org' | 'busy' | 'insufficient' | 'limit-fund' | 'limit-op' | 'amount' | 'offline' | 'rate-limited'
+  | 'not-org' | 'not-ready' | 'busy' | 'insufficient' | 'limit-fund' | 'limit-op' | 'amount' | 'offline' | 'rate-limited'
   /** This organizer already has a lobby open (one at a time). */
   | 'org-busy';
 
@@ -268,9 +273,10 @@ export function campTeamName(v: unknown): string | null {
   return cut || null;
 }
 export function parseTerms(v: unknown): CampTerms | null {
-  if (!plain(v) || !keysIn(v, ['fee', 'size', 'dist', 'open', 'hub'])) return null;
+  if (!plain(v) || !keysIn(v, ['fee', 'size', 'dist', 'open', 'hub', 'level'])) return null;
   if (!isCampFee(v.fee) || !isCampSize(v.size) || (v.dist !== 'team' && v.dist !== 'single') || typeof v.open !== 'boolean' || !isHub(v.hub)) return null;
-  return { fee: v.fee, size: v.size, dist: v.dist, open: v.open, hub: v.hub };
+  if (v.level !== undefined && v.level !== 0 && v.level !== 1 && v.level !== 2) return null;
+  return { fee: v.fee, size: v.size, dist: v.dist, open: v.open, hub: v.hub, ...(v.level !== undefined ? { level: v.level } : {}) };
 }
 /** The pool if every place is filled (what a player is shown before accepting). */
 export const campFullPool = (t: Pick<CampTerms, 'fee' | 'size'>) => t.fee * t.size;
@@ -294,7 +300,7 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
 
 const FIELDS: Record<CampClientMessage['type'], readonly string[]> = {
   create: ['id', 'terms'], join: ['id', 'team'], leave: ['id'], team: ['id', 'team'], rename: ['id', 'team', 'name'], ready: ['id', 'fund'],
-  unready: ['id'], cancel: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p'],
+  unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p'],
 };
 export type CampParsed = { ok: true; msg: CampClientMessage } | { ok: false; id?: string; reason: 'invalid' };
 /** A client's frame, strictly shaped, or why not (with its id when it had a readable one, so the match can answer `ack.ok = false`). */
@@ -312,7 +318,7 @@ export function parseCampClient(v: unknown): CampParsed {
     case 'team': return team(v.team) ? { ok: true, msg: { type, id, team: v.team } } : bad();
     case 'rename': { const name = campTeamName(v.name); return team(v.team) && name ? { ok: true, msg: { type, id, team: v.team, name } } : bad(); }
     case 'ready': return v.fund === undefined || (whole(v.fund) && v.fund >= 0 && v.fund <= CAMP_FEE_MAX) ? { ok: true, msg: { type, id, ...(v.fund ? { fund: v.fund as number } : {}) } } : bad();
-    case 'leave': case 'unready': case 'cancel': return { ok: true, msg: { type, id } };
+    case 'leave': case 'unready': case 'cancel': case 'go': return { ok: true, msg: { type, id } };
     case 'remove': return isTag(v.tag) ? { ok: true, msg: { type, id, tag: v.tag } } : bad();
     case 'invite': return Array.isArray(v.tags) && v.tags.length >= 1 && v.tags.length <= 20 && v.tags.every(isTag) ? { ok: true, msg: { type, id, tags: [...new Set(v.tags as Tag[])] } } : bad();
   }

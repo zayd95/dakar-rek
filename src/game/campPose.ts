@@ -28,7 +28,7 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
 
 /** The clip a state holds the body in (null: its own run). */
 export function poseClip(p: CampViewPlayer): 'Celebrate' | 'SitFloor' | 'Lie' | null {
-  if (p.st === ST.cheer) return 'Celebrate';
+  if (p.st === ST.cheer) return Math.hypot(p.vx, p.vz) < 1.4 ? 'Celebrate' : null;
   if (p.st === ST.slide) return 'SitFloor';
   if (p.st === ST.down) return p.t < p.d - 0.28 ? 'Lie' : null;
   return null;

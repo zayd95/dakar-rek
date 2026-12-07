@@ -1,7 +1,7 @@
 import type { Outcome } from './api';
 import type { Tag } from './protocol';
 import {
-  CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
+  CAMP_BODY, CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
@@ -150,6 +150,8 @@ export class CampClient {
   team(team: 0 | 1) { return this.request('team', { team }); }
   rename(team: 0 | 1, name: string) { return this.request('rename', { team, name }); }
   cancel() { return this.request('cancel', {}); }
+  /** The organizer: kick off now with the players present and ready (the AI takes the other places). */
+  go() { return this.request('go', {}); }
   remove(tag: Tag) { return this.request('remove', { tag }); }
   invite(tags: Tag[]) { return this.request('invite', { tags }); }
   /** Leaves: before kick-off the place and the fee (returned); after it, the pitch (the team's result still counts). */
@@ -230,7 +232,11 @@ export class CampClient {
     const me = s && sid !== null ? s.players.find(p => p.sid === sid) : null;
     if (!me) return null;
     const b: CampBody = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f };
-    for (const i of this.sent) if (i.s > me.seq) stepBody(b, i.mx, i.mz, i.f, 1 / this.hz);
+    // a body in a move of its own (a tackle's lunge, a slide, on the ground, celebrating) goes where the server takes it
+    if (me.st !== 0 && me.st !== 1 && me.st !== 2 && me.st !== 7) return b;
+    // the run, as the engine steps it (1/60 s steps; slower with the ball at the foot)
+    const sub = Math.max(1, Math.round(60 / this.hz)), top = s!.own === sid ? 6.5 : CAMP_BODY.run;
+    for (const i of this.sent) if (i.s > me.seq) for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top);
     return b;
   }
 

@@ -78,6 +78,8 @@ class GrandCamp implements GameModule {
   private cam = { x: 0, z: 0, spread: 0, ok: false, shake: 0 };
   private sound = new CampSound();
   private lastBall = { vx: 0, vz: 0, vh: 0 };
+  /** The goal nets (football.ts draws them): their rest shape, and the bulge of a ball in one (where, how deep, since when). */
+  private net: { mesh: THREE.Mesh; rest: Float32Array; x: number; y: number; z: number; t: number } | null = null;
   private pads = { pass: false, shot: false, skill: false };
   private pitchT: Target | null = null;
   private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5 };
@@ -90,6 +92,7 @@ class GrandCamp implements GameModule {
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
     campHooks.playNow = () => {};
+    campHooks.hub = () => this.hub;
     // while the match is played, the action button is the pad's: no other target takes it; at the pitch, « Grand Camp » offers a match
     ctx.interactions.add({ name: 'grandCamp', collect: (space, x, z, out) => this.focus(space, x, z, out), exclusive: () => this.live });
     this.makePad(); this.makeBand();
@@ -109,7 +112,7 @@ class GrandCamp implements GameModule {
     if (this.local && this.local.hub !== hub.id) this.endSolo();
     const sp = hubLayout(hub.id).specials.find(s => s.kind === 'pitch');
     this.pitch = sp ? { x: sp.x, z: sp.z } : null; this.hub = hub.id;
-    this.group = null; this.view = null;
+    this.group = null; this.view = null; this.net = null;
     if (!sp) return;
     const g = new THREE.Group(); g.name = 'grand_camp';
     g.userData.lodPrio = 0.45;
@@ -215,6 +218,7 @@ class GrandCamp implements GameModule {
     this.ownBody(ctx, v, dt);
     this.drawMarks(v, dt);
     this.taps(v);
+    this.netSwing(dt);
   }
 
   /** Steers my body: the stick to the match, the body where the match has it. */
@@ -225,7 +229,7 @@ class GrandCamp implements GameModule {
     const a = this.act; this.act = null;
     feed.input(move.x, move.z, this.face, a?.a, a?.p);
     if (a) this.log.sent[a.a]++;
-    const p = this.view?.me ?? feed.view()?.me;
+    const p = feed.kind === 'local' ? this.view?.me ?? feed.body() : feed.body();
     if (!p) return null;
     if (feed.kind === 'local') { this.glide.x = p.x; this.glide.z = p.z; this.glide.f = p.f; this.glide.tx = p.x; return { x: this.pitch.x + p.x, z: this.pitch.z + p.z, facing: p.f, speed: Math.hypot(p.vx, p.vz) }; }
     const g = this.glide, now = performance.now();
@@ -278,6 +282,7 @@ class GrandCamp implements GameModule {
       this.wasPlay = true;
       const team = mine ? feed.teams()[mine.team] : 'tiens', back = (feed.view()?.clock ?? 0) > 3;
       ctx.toast(back ? `⚽ De retour sur le terrain avec les ${team}` : `⚽ Coup d’envoi ! Tu joues avec les ${team}`);
+      this.tips(ctx);
     }
   }
   private stop(ctx: GameCtx) {
@@ -288,6 +293,13 @@ class GrandCamp implements GameModule {
     this.own.fn = null; this.own.p = null; this.own.leaned = null; this.hold = -1; this.holdBy.clear(); this.act = null; this.cam.ok = false;
     this.hideMarks();
     ctx.follow.snapBehind(ctx.player.facing());
+  }
+  /** The first matches: how it is played, in three lines (then never again on this device). */
+  private tips(ctx: GameCtx) {
+    let n = 0;
+    try { n = Number(localStorage.getItem('dakarrek.camp.tips') ?? '0') || 0; if (n >= 2) return; localStorage.setItem('dakarrek.camp.tips', String(n + 1)); } catch { return; }
+    const lines = ['PASSE vers un coéquipier · TIR : maintiens pour doser, vise avec le stick', 'DRIBBLE : stick sur le côté = passement de jambes, face au défenseur = petit pont', 'Sans le ballon : TACLE au bon moment, GLISSÉ en dernier recours, APPEL pour le demander'];
+    lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 4000 + i * 6500));
   }
   private hideMarks() { for (const m of [this.ball, this.blob, this.ring, this.mark, this.target]) if (m) m.visible = false; }
 
@@ -447,6 +459,30 @@ class GrandCamp implements GameModule {
     tg.visible = !!best;
     if (best) tg.position.set(pt.x + best.x, PITCH_GRASS + 0.02, pt.z + best.z);
   }
+  /** A ball in the net: the mesh round it is pushed out and swings back (a few vertices of the nets' one mesh). */
+  private netHit(v: CampView) {
+    const pt = this.pitch!;
+    if (!this.net) {
+      const mesh = this.ctx.scene.getObjectByName('football_nets') as THREE.Mesh | undefined;
+      if (!mesh?.geometry) return;
+      this.net = { mesh, rest: new Float32Array(mesh.geometry.getAttribute('position').array as Float32Array), x: 0, y: 0, z: 0, t: -1 };
+    }
+    const n = this.net;
+    n.x = pt.x + v.ball.x; n.y = PITCH_GRASS + Math.max(0.3, v.ball.h); n.z = pt.z + v.ball.z; n.t = 0;
+  }
+  private netSwing(dt: number) {
+    const n = this.net; if (!n || n.t < 0) return;
+    n.t += dt;
+    const pos = n.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, a = pos.array as Float32Array, R = n.rest;
+    const amp = n.t > 1.6 ? 0 : 0.55 * Math.exp(-n.t * 2.6) * Math.cos(n.t * 13), out = Math.sign(n.x - this.pitch!.x);
+    for (let i = 0; i < a.length; i += 3) {
+      const d = Math.hypot(R[i] - n.x, R[i + 1] - n.y, R[i + 2] - n.z), deep = Math.min(1, Math.max(0, (Math.abs(R[i] - this.pitch!.x) - PITCH.hx) / 0.5));
+      const w = d < 2.4 ? (1 - d / 2.4) ** 2 * deep : 0;
+      a[i] = R[i] + out * amp * w; a[i + 1] = R[i + 1] - Math.abs(amp) * 0.25 * w; a[i + 2] = R[i + 2];
+    }
+    pos.needsUpdate = true;
+    if (n.t > 1.6) n.t = -1;
+  }
   /** The foot's taps on a dribbled ball (no event says them): heard when the ball's speed jumps on the ground. */
   private taps(v: CampView) {
     const b = v.ball, L = this.lastBall;
@@ -467,7 +503,7 @@ class GrandCamp implements GameModule {
       case 'tackle': case 'slide': case 'block': S.tackle(); break;
       case 'post': S.post(); S.crowd('ooh'); break;
       case 'save': S.tackle(); S.crowd(e.d === 'parry' ? 'ooh' : 'clap'); break;
-      case 'goal': S.net(); S.crowd('goal'); this.cam.shake = 0.5; break;
+      case 'goal': S.net(); S.crowd('goal'); this.cam.shake = 0.5; if (this.view && this.live) this.netHit(this.view); break;
       case 'out': S.whistle(1); break;
       case 'half': S.whistle(2); break;
       case 'full': S.whistle(3); break;
@@ -631,6 +667,12 @@ class GrandCamp implements GameModule {
         inviteTags: (tags: string[]) => campSession.invite(tags),
         leaveAndForget: async () => { const r = await campSession.leave(); (campSession as unknown as { forget(): void }).forget(); campSession.client?.close(); return r; },
         organize: (terms: Parameters<typeof campSession.create>[0]) => campSession.create(terms),
+        /** Scene setting for the checks: the lobbies listed here, a place taken in one, « Prêt », the organizer's « Lancer le match ». */
+        list: () => campSession.list(),
+        join: async (match: string, team?: 0 | 1) => { campSession.view(match); for (let i = 0; i < 100 && campSession.client?.state.lobby?.match !== match; i++) await new Promise(r => setTimeout(r, 50)); return campSession.join(team); },
+        ready: () => campSession.ready(),
+        go: () => campSession.client?.go() ?? null,
+        lobby: () => campSession.client?.state.lobby ?? null,
         dropSocket: (holdMs = 0) => {
           const c = campSession.client as unknown as { ws: WebSocket | null; attempt: number; drop(code: number, reason: string): void } | null, had = !!c?.ws;
           if (c && holdMs > 0) c.attempt = Math.max(c.attempt, holdMs >= 5000 ? 4 : holdMs >= 2500 ? 3 : 2);
@@ -678,6 +720,7 @@ class OnlineFeed implements CampFeed {
     return this.list;
   }
   view() { return this.c.view(); }
+  body() { return this.c.predict(); }
   input(mx: number, mz: number, f: number, a?: CampAction, p?: number) { this.c.input(mx, mz, f, a, p); }
   onEvent(fn: (e: CampEvent) => void) { return this.c.onEvent(fn); }
 }

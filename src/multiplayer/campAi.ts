@@ -85,7 +85,16 @@ function shape(e: CampEngine, p: EPlayer, ours: boolean | null, out: { x: number
 function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
   const a = p.ai, b = e.ball;
   a.think -= 1 / 60;
-  if (p.st === ST.cheer || e.phase === 'half' || e.phase === 'over') { p.mx = p.mz = 0; return; }
+  if (e.phase === 'half' || e.phase === 'over') { p.mx = p.mz = 0; return; }
+  if (p.st === ST.cheer) {
+    // the scorer runs off toward the touchline's people, the others run to him
+    const s = e.get(e.celebrating), d = e.dir(p.team);
+    if (!s || s === p) { if (e.phaseT < 1.5) go(p, d * 15, (p.z >= 0 ? 1 : -1) * 13.5, 0.9, 0.8); else p.mx = p.mz = 0; return; }
+    const ang = (p.id * 2.39996) % (Math.PI * 2);
+    go(p, s.x + Math.sin(ang) * 1.3, s.z + Math.cos(ang) * 1.3, 1, 0.5);
+    if (hyp(p.mx, p.mz) < 0.15) p.aim = Math.atan2(s.x - p.x, s.z - p.z);
+    return;
+  }
   if (e.phase === 'goal') { const s = shape(e, p, null, T2); go(p, s.x - e.dir(p.team) * 4, s.z, 0.35, 1); return; }
   if (e.phase === 'kickoff') {
     p.mx = p.mz = 0;
@@ -306,7 +315,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   if (((dist < 15 && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < (mateHuman ? 0.55 : 0.75) + 0.2 * p.skill) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
-    const tz = side * (1.5 + 1.1 * e.rand());
+    const tz = side * (1.8 + 0.85 * e.rand());
     // blocked by a body right in front: not this time
     let blocked = false;
     const sx = gx - b.x, sz = tz - b.z, sn = hyp(sx, sz) || 1;
@@ -388,7 +397,7 @@ function keeper(e: CampEngine, p: EPlayer, opp: TeamRead) {
       if ((x - lineX) * d > 0) continue;
       const z = P[k * 3 + 1], h = P[k * 3 + 2], t = k * PATH_DT;
       if (Math.abs(z) > PITCH.post + 0.7 || h > PITCH.bar + 0.4) break;
-      if (a.react <= 0) a.react = e.t + 0.1 + 0.07 * (2 - e.levelFor(p.team)) + e.rand() * 0.06;
+      if (a.react <= 0) a.react = e.t + 0.3 - 0.16 * p.skill + e.rand() * 0.06;
       const need = z - p.z;
       if (Math.abs(need) < 0.55 && h < 1.9) { p.mx = 0; p.mz = clamp(need * 3, -1, 1); turnTo(b.x, b.z); return; }
       if (e.t >= a.react) { e.dive(p, z, h, Math.max(0.1, t)); a.react = 0; }

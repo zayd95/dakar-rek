@@ -99,8 +99,17 @@ export function ballMesh(shadows: boolean) {
 function netsMesh(cx: number, cz: number) {
   const pos: number[] = [], uv: number[] = [];
   const S = 0.14;                                                                 // mesh size (m)
+  // each face in cells of about half a metre, so a ball in the net can push the mesh out round it (Grand Camp 2: src/game/grandCamp.ts `netSwing`)
   const quad = (a: number[], b: number[], c: number[], d: number[], ua: number[], ub: number[], uc: number[], ud: number[]) => {
-    pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+    const L = (p: number[], q: number[], t: number) => p.map((v, i) => v + (q[i] - v) * t);
+    const at = (p: number[][], u: number, v: number) => L(L(p[0], p[1], u), L(p[3], p[2], u), v);
+    const P4 = [a, b, c, d], U4 = [ua, ub, uc, ud];
+    const nu = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.5)), nv = Math.max(1, Math.round(Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / 0.5));
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const u0 = i / nu, u1 = (i + 1) / nu, v0 = j / nv, v1 = (j + 1) / nv;
+      pos.push(...at(P4, u0, v0), ...at(P4, u1, v0), ...at(P4, u1, v1), ...at(P4, u0, v0), ...at(P4, u1, v1), ...at(P4, u0, v1));
+      uv.push(...at(U4, u0, v0), ...at(U4, u1, v0), ...at(U4, u1, v1), ...at(U4, u0, v0), ...at(U4, u1, v1), ...at(U4, u0, v1));
+    }
   };
   const P = PITCH, top0 = GRASS + P.bar - 0.1, top1 = GRASS + P.back, y0 = GRASS;
   for (const e of [1, -1]) {

@@ -1,6 +1,6 @@
 /* 1.0.1 Grand Camp (src/game/grandCamp.ts): while a match is played, the action area is PASSE · DRIBBLE · TIR and nothing else, and a small band
    replaces the place card (the teams, the score, the clock). Its own classes; body.camp-play only hides what the match replaces. */
-body.camp-play #act, body.camp-play #actMore, body.camp-play .kick-shot, body.camp-play #wprompt, body.camp-play #place, body.camp-play #goal { display:none !important; }
+body.camp-play #act, body.camp-play #actMore, body.camp-play .kick-shot, body.camp-play #wprompt, body.camp-play #place, body.camp-play #goal, body.camp-play #hint { display:none !important; }
 
 .cp { display:none; grid-template-columns:auto auto; grid-template-areas:". dribble" "pass shot"; gap:10px; align-items:end; justify-items:center; pointer-events:none; }
 .cp.on { display:grid; }

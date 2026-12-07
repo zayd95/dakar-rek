@@ -37,6 +37,8 @@ export interface CampLobbyData {
   teams: [string, string]; players: CampSeat[];
   invited: Tag[]; removed: Tag[];
   frozen: boolean; next: number;
+  /** Grand Camp 2: the organizer asked to kick off with the players present (the AI fills the rest). */
+  go?: boolean;
   started?: number; end?: CampEnd; result?: CampResult;
   /** « Prêt » asked so far in this match (each hold's op number: never twice, not even for a player who left and came back). */
   holds?: number;
@@ -224,9 +226,27 @@ export class CampLobby {
   /** Every place filled and ready, the teams equal, everyone connected. */
   startable(): boolean {
     const d = this.data;
-    return d.state === 'lobby' && d.players.length === d.terms.size && this.count(0) === this.perTeam && this.count(1) === this.perTeam
-      && d.players.every(p => p.on && p.ready && (d.terms.fee === 0 || p.hold === 'held'));
+    if (d.state !== 'lobby' || !d.players.length) return false;
+    const ready = d.players.every(p => p.on && p.team !== null && p.ready && (d.terms.fee === 0 || p.hold === 'held'));
+    if (!ready) return false;
+    // every place filled, or the organizer's word (Grand Camp 2: the AI takes the places nobody holds)
+    return !!d.go || (d.players.length === d.terms.size && this.count(0) === this.perTeam && this.count(1) === this.perTeam);
   }
+  /**
+   * Grand Camp 2, the organizer's « Lancer le match »: kick off with the players present, as soon as each of them is ready — the AI fills the rest.
+   * Kept until kick-off: a player who joins meanwhile is waited for (their « Prêt »).
+   */
+  go(tag: Tag): CampOk {
+    const d = this.data;
+    if (d.state !== 'lobby') return no(d.state === 'play' ? 'started' : 'closed');
+    if (tag !== d.org) return no('not-org');
+    const me = this.seat(tag);
+    if (!me || !(me.ready && (d.terms.fee === 0 || me.hold === 'held'))) return no('not-ready');
+    d.go = true;
+    return { ok: true };
+  }
+  /** People on both sides (a match for the pool), or on one only (a friendly against the AI: every fee comes back). */
+  get friendly(): boolean { return this.count(0) === 0 || this.count(1) === 0; }
   start(now: number): { sid: number; team: 0 | 1; tag: Tag }[] {
     this.data.state = 'play'; this.data.started = now;
     return this.data.players.map(p => ({ sid: p.sid, team: p.team as 0 | 1, tag: p.tag }));
@@ -268,6 +288,7 @@ export class CampLobby {
   outcome(end: CampEnd, winner: 0 | 1 | null, goals: readonly CampGoal[]): CampOutcome {
     const d = this.data;
     if (end !== 'win' || winner === null) return { kind: 'refund', why: end === 'win' ? 'draw' : end };
+    if (this.friendly) return { kind: 'refund', why: 'friendly' };
     const team = d.players.filter(p => p.team === winner).sort((a, b) => a.at - b.at || a.sid - b.sid);
     if (d.terms.dist === 'single') {
       const sid = campSingleWinner(goals, winner, team.map(p => p.sid));

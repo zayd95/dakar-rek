@@ -1,5 +1,5 @@
 import { rng } from '../core/rng';
-import { BALL_R, PITCH, ballPath, newBall, passSpeed, planTouch, stepBall, type Ball, type BallEvent } from '../game/footballSim';
+import { BALL_R, PITCH, ROLL, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent } from '../game/footballSim';
 
 /**
  * Grand Camp 2: the street-football match itself, in pure numbers (no DOM, no Three.js, no Workers API). ONE engine for every way to play: a solo
@@ -25,7 +25,7 @@ export const BODY = { run: 7, ballRun: 6.5, keeper: 5.8, acc: 30, dec: 40, turn:
 /** Foot contact: ahead of the body (m); the reach of an asked kick from it; of a control touch (planTouch's own); how high a foot plays a ball. */
 export const FOOT = { fwd: 0.34, kick: 1.35, vol: 1.05, low: 0.6 } as const;
 /** How close to the dribbler's foot the ball is still his (m): an opponent then needs a tackle. */
-export const KEEP = 1.45;
+export const KEEP = 1.7;
 /** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
 export const TACKLE_SET = 0.12;
 
@@ -216,7 +216,12 @@ export class CampEngine {
     let kind: KickKind = k === 'shot' ? 'shot' : 'pass', dir = p.aim, to = -1;
     if (k === 'pass') {
       const q = this.receiver(p, p.aim);
-      if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); if (power > 0.72 && hyp(q.x - b.x, q.z - b.z) > 9) kind = 'lob'; }
+      if (q) {
+        to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z);
+        const D = hyp(q.x - b.x, q.z - b.z);
+        if (power > 0.72 && D > 9) kind = 'lob';
+        else if (p.human && D > 11 && this.laneBlocked(p, q)) kind = 'lob';       // helped: over the man standing on the pass's line
+      }
       else if (power > 0.72) kind = 'lob';
     } else {
       const gx = this.dir(p.team) * PITCH.hx;
@@ -245,6 +250,16 @@ export class CampEngine {
       if (sc < score) { score = sc; best = q; }
     }
     return best;
+  }
+  /** An opponent stands on the line from the ball to `q` (within 0.8 m of it, clear of both ends). */
+  private laneBlocked(p: EPlayer, q: EPlayer): boolean {
+    const b = this.ball, D = hyp(q.x - b.x, q.z - b.z) || 1, ux = (q.x - b.x) / D, uz = (q.z - b.z) / D;
+    for (const o of this.players) {
+      if (o.team === p.team || o.keeper) continue;
+      const s = (o.x - b.x) * ux + (o.z - b.z) * uz;
+      if (s > 1.5 && s < D - 2 && Math.abs((o.x - b.x) * uz - (o.z - b.z) * ux) < 0.8) return true;
+    }
+    return false;
   }
   /** The wind-up is over: the foot meets the ball, if it is there. */
   private strike(p: EPlayer) {
@@ -402,7 +417,14 @@ export class CampEngine {
     if (!slide && mine && o && o.st !== ST.stun && o.st !== ST.down) {
       // the ball tight at his foot: a fifty-fifty — the tackler's clean win, or it squirts loose off both
       const f = this.foot(o, V2), tight = hyp(b.x - f.x, b.z - f.z) < 0.6;
-      if (tight && this.rand() > 0.42 + 0.2 * (p.skill - o.skill)) {
+      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill);
+      if (tight && roll > win + 0.3) {
+        // he rides it: the ball stays his, the tackler goes past
+        this.fall(p, 0.4, false);
+        this.emit('tackle', { who: p.id, team: p.team, to: o.id, d: 'ridden' });
+        return;
+      }
+      if (tight && roll > win) {
         const a = this.rand() * TAU, sp = 3 + this.rand() * 2.5;
         b.vx = Math.sin(a) * sp + p.lx * 1.5; b.vz = Math.cos(a) * sp + p.lz * 1.5; b.vh = this.rand() < 0.4 ? 1.6 : 0;
         this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.pass = null; this.loose = this.t + 0.5;
@@ -480,6 +502,11 @@ export class CampEngine {
       case ST.skill: top *= SKILL_KINDS[p.k] === 'nutmeg' ? 1 : p.hit ? 1.1 : 0.5; if (p.t >= p.d) this.release(p); break;
       case ST.tackle: {
         const v = p.t < TACKLE_SET ? 1.5 : p.t < TACKLE_SET + 0.17 ? 9.4 : 3;
+        if (!p.hit && p.t < TACKLE_SET + 0.11) {
+          // the foot follows the ball a little: a tackle asked for in reach is not beaten by the time it takes to press
+          const at = this.ballAt(0.06, V3), want = Math.atan2(at.x - p.x, at.z - p.z), cur = Math.atan2(p.lx, p.lz);
+          if (hyp(at.x - p.x, at.z - p.z) < 3.2 && this.ball.h < 1) { const y = cur + clamp(wrap(want - cur), -7 * dt, 7 * dt); p.lx = Math.sin(y); p.lz = Math.cos(y); p.f = y; }
+        }
         p.vx = p.lx * v; p.vz = p.lz * v; p.x += p.vx * dt; p.z += p.vz * dt;
         if (p.t >= p.d) { if (p.hit) this.release(p); else this.fall(p, 0.36, false); }
         return this.curb(p);
@@ -490,12 +517,13 @@ export class CampEngine {
         if (p.t >= p.d) this.fall(p, p.hit ? 0.5 : 0.85, true);
         return this.curb(p);
       }
-      case ST.down: case ST.stun: case ST.dive: case ST.cheer: {
+      case ST.cheer: top *= 0.85; if (this.phase !== 'goal') this.release(p); break;      // a goal: off to celebrate, on one's own legs
+      case ST.down: case ST.stun: case ST.dive: {
         // sliding to a stop (a dive carries the keeper across)
         const v = hyp(p.vx, p.vz), dec = (p.st === ST.dive ? 6 : 16) * dt;
         if (v <= dec) p.vx = p.vz = 0; else { p.vx *= (v - dec) / v; p.vz *= (v - dec) / v; }
         p.x += p.vx * dt; p.z += p.vz * dt;
-        if (p.st === ST.cheer) { if (this.phase !== 'goal') this.release(p); } else if (p.t >= p.d) this.release(p);
+        if (p.t >= p.d) this.release(p);
         return this.curb(p);
       }
       case ST.hold: mx = mz = 0; break;
@@ -600,8 +628,16 @@ export class CampEngine {
       if (sp > 7 && !mate) {
         // a shot: one roll per shot decides whether he gets a hand to it
         if (this.saveRoll < 0) this.saveRoll = this.rand();
-        const odds = 0.86 + 0.1 * p.skill - 0.016 * Math.max(0, sp - 12) - (diving ? 0.1 : 0) - 0.06 * (2 - this.levelFor(p.team));
-        if (this.saveRoll > odds) continue;
+        const odds = 0.5 + 0.34 * p.skill - 0.016 * Math.max(0, sp - 12) - (diving ? 0.14 : 0);
+        if (this.saveRoll > odds) {
+          if (this.saveRoll < odds + 0.12 && hyp(b.x - p.x, b.z - p.z) < 0.42 && b.h < 1.7) {
+            const d2 = this.dir(p.team), s = b.z >= p.z ? 1 : -1;
+            b.vx = d2 * (1.5 + this.rand() * 2.5); b.vz = s * (1.5 + this.rand() * 3) + b.vz * 0.15; b.vh = 1 + this.rand() * 1.5;
+            this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.pass = null; this.loose = this.t + 0.5; p.touchAt = this.t; this.saveRoll = -1;
+            this.emit('save', { who: p.id, team: p.team, d: 'spill' });
+          }
+          continue;
+        }
         this.stats.saves++;
         const hard = sp > 15 || diving || b.h > 1.5;
         if (hard) {
@@ -679,13 +715,13 @@ export class CampEngine {
       if (kept && o && p.team !== o.team) continue;
       const c = this.foot(p, V3), raw = hyp(b.x - c.x, b.z - c.z);
       // a pass at pace is cut out only by a foot right on its line; the man it is for has the first claim on it
-      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || ((fast || this.t - pass.t < 0.6) && raw > 0.6))) continue;
+      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? 0.85 : 0.6)))) continue;
       const d = raw - (p.id === this.owner ? 0.25 : pass && pass.to === p.id ? 0.45 : 0);
       if (d < bd) { bd = d; best = p; }
     }
     if (!best) return;
     const p = best;
-    const plan = planTouch({ x: p.x, z: p.z, facing: p.f, vx: p.vx, vz: p.vz }, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)));
+    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)));
     if (!plan) return;
     const first = this.owner !== p.id;
     let speed = plan.speed;
@@ -819,7 +855,7 @@ export class CampEngine {
   /** A keeper dives (campAi.ts): toward `z` across his goal at height `h`, for `d` seconds. */
   dive(p: EPlayer, z: number, h: number, d: number) {
     if (!p.keeper || p.st !== ST.free) return;
-    const need = z - p.z, v = clamp(need / Math.max(0.12, d), -7.5, 7.5);
+    const top = 4.2 + 2.2 * p.skill, need = z - p.z, v = clamp(need / Math.max(0.12, d), -top, top);
     p.st = ST.dive; p.t = 0; p.d = Math.max(0.55, d + 0.35); p.dz = z; p.dh = h; p.side = need >= 0 ? 1 : -1; p.hit = false;
     p.vx = 0; p.vz = v;
   }
@@ -827,6 +863,47 @@ export class CampEngine {
 }
 
 const V2 = { x: 0, z: 0 }, V3 = { x: 0, z: 0, h: 0 };
+
+/**
+ * Close control: the touch a body makes of the ball now, or null (out of reach, or no touch due). The ball is never attached: it is played in
+ * touches and rolls by itself between them.
+ * - Running: each touch plays the ball to a point just ahead of where the body will be at the next one, along its FACING — close at a jog, a little
+ *   further at full pace (never out of the foot's reach for long: KEEP), more often the faster the body goes. A turn, or a ball that has drifted
+ *   or is level with the body, is touched at once: the ball is dragged round with the body, cut round the side of the foot, never through it.
+ * - Standing: a ball that arrives is trapped (its pace taken off, drawn in to rest a step ahead); a ball at rest is left alone.
+ */
+export const CTL = { reach: 1.05, trapReach: 1.35, moving: 0.6, lead: 0.42, rest: 0.55, trap: 0.22, drift: 0.5, turned: 0.4, gapMin: 0.15, gapMax: 0.4 } as const;
+const PLAN = { kind: 'touch' as 'touch' | 'trap', dx: 0, dz: 0, speed: 0 };
+export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: number }, b: Ball, since: number, turned: number) {
+  if (b.net || b.h > FOOT.low) return null;
+  const fx = Math.sin(p.f), fz = Math.cos(p.f), P = PLAN;
+  const foot = hyp(b.x - (p.x + fx * FOOT.fwd), b.z - (p.z + fz * FOOT.fwd));
+  const sp = hyp(p.vx, p.vz), bs = hyp(b.vx, b.vz);
+  if (foot > (sp < CTL.moving ? CTL.trapReach : CTL.reach)) return null;
+  if (sp < CTL.moving) {
+    if (bs < 0.5 || since < 0.1) return null;
+    let dx = b.vx / bs, dz = b.vz / bs, speed = bs * CTL.trap;
+    const ex = p.x + fx * CTL.rest - b.x, ez = p.z + fz * CTL.rest - b.z, e = hyp(ex, ez);
+    if (e > 0.25) { dx += ex / e; dz += ez / e; const l = hyp(dx, dz); if (l < 1e-3) { dx = ex / e; dz = ez / e; } else { dx /= l; dz /= l; } speed = Math.max(speed, Math.min(e * 2.5, 1.5)); }
+    P.kind = 'trap'; P.dx = dx; P.dz = dz; P.speed = speed;
+    return P;
+  }
+  const gap = clamp(0.42 - 0.04 * sp, CTL.gapMin, CTL.gapMax);
+  const rx = b.x - p.x, rz = b.z - p.z, ahead = rx * fx + rz * fz, lat = rx * fz - rz * fx;
+  if (since < gap && !(since >= 0.05 && (foot >= CTL.drift || turned > CTL.turned || ahead <= 0.1))) return null;
+  let tx: number, tz: number;
+  if (ahead > 0.1) { tx = p.x + fx * (sp * gap + CTL.lead); tz = p.z + fz * (sp * gap + CTL.lead); }
+  else {
+    const side = lat >= 0 ? 1 : -1, fwd = sp * gap * 0.5 + CTL.lead + 0.55, out = side * Math.max(Math.abs(lat), 0.45);
+    tx = p.x + fz * out + fx * fwd; tz = p.z - fx * out + fz * fwd;
+  }
+  let dx = tx - b.x, dz = tz - b.z; const D = hyp(dx, dz);
+  if (D < 0.05) { dx = fx; dz = fz; } else { dx /= D; dz /= D; }
+  P.kind = 'touch'; P.dx = dx; P.dz = dz;
+  P.speed = clamp((D + 0.5 * ROLL * gap * gap) / gap, 1, 10);
+  if (ahead <= 0.1) P.speed = clamp(Math.max(P.speed, sp + 1.5), 1, 10);
+  return P;
+}
 function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number) {
   const dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz);
   if (d >= r) return;

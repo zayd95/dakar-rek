@@ -7,7 +7,7 @@ import { campRefusalText, type CampClient } from '../../../online/campClient';
 import { CAMP_SIZES, CAMP_TEAM_NAME_MAX, campTeamName, type CampLobbyView, type CampSize } from '../../../multiplayer/campProtocol';
 import { messagesDeps, openSheet } from './messages';
 import {
-  CAMP_PLACE, DIST_LABEL, F, FEE_CHIPS, campFormDefault, campSummary, feeLabel, formFee, formTerms, listingView, lobbyActions, moneyLine, quoteLine,
+  CAMP_PLACE, DIST_LABEL, LEVEL_LABEL, campPlace, F, FEE_CHIPS, campFormDefault, campSummary, feeLabel, formFee, formTerms, listingView, lobbyActions, moneyLine, quoteLine,
   resultView, rulesLines, seatOf, sizeLabel, termsLine, type CampAct, type CampForm,
 } from './campText';
 import './camp.css';
@@ -84,10 +84,11 @@ function formView(page: HTMLElement, api: PhoneApi) {
     ${section('Nombre de participants', seg('size', CAMP_SIZES.map(n => [String(n), `${n} · ${sizeLabel(n)}`]), String(form.size)))}
     ${section('Répartition des gains', seg('dist', [['team', DIST_LABEL.team], ['single', DIST_LABEL.single]], form.dist))}
     ${section('Qui peut jouer', seg('open', [['1', 'Public'], ['0', 'Privé · sur invitation']], form.open ? '1' : '0'))}
+    ${section('L’IA complète les équipes', seg('level', LEVEL_LABEL.map((s, i) => [String(i), s] as [string, string]), String(form.level)))}
     <div class="gc-sum-slot"></div>
-    ${btn('Organiser le match', { act: 'create', kind: 'primary', icon: '⚽', cls: 'gc-create', sub: CAMP_PLACE })}`;
+    ${btn('Organiser le match', { act: 'create', kind: 'primary', icon: '⚽', cls: 'gc-create', sub: campPlace(campHooks.hub?.() ?? 'corniche') })}`;
   const sum = () => {
-    const t = formTerms(form), slot = page.querySelector('.gc-sum-slot')!, b = page.querySelector<HTMLButtonElement>('.gc-create')!;
+    const t = formTerms(form, campHooks.hub?.() ?? 'corniche'), slot = page.querySelector('.gc-sum-slot')!, b = page.querySelector<HTMLButtonElement>('.gc-create')!;
     slot.innerHTML = t.ok ? card(`<ul class="gc-sum">${campSummary(t.terms).map(s => `<li>${esc(s)}</li>`).join('')}</ul>`, 'gc-sum-card') : '';
     b.disabled = !t.ok || busy;
     const why = page.querySelector('.gc-fee-why')!, f = formFee(form);
@@ -98,17 +99,18 @@ function formView(page: HTMLElement, api: PhoneApi) {
     const t = e.target as HTMLElement;
     const chip = t.closest<HTMLElement>('[data-fee]');
     if (chip) { form = { ...form, fee: Number(chip.dataset.fee), typed: '' }; page.querySelectorAll('.gc-chip').forEach(c => c.classList.toggle('on', c === chip)); page.querySelector<HTMLInputElement>('.gc-typed')!.value = ''; sum(); return; }
-    const sz = t.closest<HTMLElement>('[data-size]'), di = t.closest<HTMLElement>('[data-dist]'), op = t.closest<HTMLElement>('[data-open]');
-    if (sz || di || op) {
+    const sz = t.closest<HTMLElement>('[data-size]'), di = t.closest<HTMLElement>('[data-dist]'), op = t.closest<HTMLElement>('[data-open]'), lv = t.closest<HTMLElement>('[data-level]');
+    if (sz || di || op || lv) {
+      if (lv) form = { ...form, level: (Number(lv.dataset.level) === 0 ? 0 : Number(lv.dataset.level) === 2 ? 2 : 1) };
       if (sz) form = { ...form, size: Number(sz.dataset.size) as CampSize };
       if (di) form = { ...form, dist: di.dataset.dist === 'single' ? 'single' : 'team' };
       if (op) form = { ...form, open: op.dataset.open === '1' };
-      const b = (sz ?? di ?? op)!, group = b.parentElement!;
+      const b = (sz ?? di ?? op ?? lv)!, group = b.parentElement!;
       group.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
       sum(); return;
     }
     if (t.closest('[data-act="create"]') && !busy) {
-      const terms = formTerms(form); if (!terms.ok) return;
+      const terms = formTerms(form, campHooks.hub?.() ?? 'corniche'); if (!terms.ok) return;
       busy = true; sum();
       const b = page.querySelector<HTMLButtonElement>('.gc-create')!; b.querySelector('span')!.firstChild!.textContent = 'Ouverture du match…';
       const r = await campSession.create(terms.terms);
@@ -224,7 +226,8 @@ function lobbyView(page: HTMLElement, api: PhoneApi, match: string) {
       case 'go': api.launch(() => campHooks.goToPitch?.()); break;
       case 'play': api.launch(() => campHooks.playNow?.()); break;
       case 'leave': confirmSheet(page, 'Quitter le match ?', l.terms.fee && seatOf(l, c.state.me)?.hold !== 'none' ? `Ta mise de ${F(l.terms.fee)} t’est rendue.` : 'Ta place sera libérée.', 'Quitter', () => ask(() => campSession.leave(), 'Tu as quitté le match').then(() => { if (page.isConnected) api.back(); })); break;
-      case 'abandon': confirmSheet(page, 'Quitter le match en cours ?', 'Ton équipe joue à un de moins. Tu suis son résultat : payé si elle gagne, pas remboursé si elle perd.', 'Quitter le match', () => ask(() => campSession.leave(), 'Tu as quitté le match')); break;
+      case 'abandon': confirmSheet(page, 'Quitter le match en cours ?', 'L’IA prend ta place. Tu suis le résultat de ton équipe : payé si elle gagne, pas remboursé si elle perd.', 'Quitter le match', () => ask(() => campSession.leave(), 'Tu as quitté le match')); break;
+      case 'start': void ask(() => c.go(), 'Coup d’envoi dès que chacun est prêt'); break;
       case 'cancel': confirmSheet(page, 'Annuler le match ?', l.pool > 0 ? 'Chaque mise prise est rendue à son joueur.' : 'Personne n’a encore payé de mise.', 'Annuler le match', () => ask(() => c.cancel(), 'Match annulé')); break;
       case 'invite': inviteSheet(page, api, l); break;
       case 'remove': removeSheet(page, api, c, l); break;

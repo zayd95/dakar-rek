@@ -1,4 +1,4 @@
-import { CampEngine, ENGINE_HZ, type EEvent, type EPlayer } from './campEngine';
+import { BODY, CampEngine, ENGINE_HZ, type EEvent, type EPlayer } from './campEngine';
 import { attachAi } from './campAi';
 import {
   CAMP_MATCH, CAMP_TICK_HZ, wrapAngle,
@@ -53,13 +53,15 @@ export class CampMatch {
       // people forward (the last places of the shape), the AI behind them
       const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
       const free = this.perSide - people.length;
-      for (let slot = 0; slot < free; slot++) { const sid = ai++; e.add({ id: sid, team: t, slot }); this.cast.push({ sid, team: t, keeper: false, ai: true }); }
+      // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
+      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * (mates ? 0.98 : [0.86, 0.93, 1][lv]), skill = mates ? 0.72 : [0.3, 0.5, 0.8][lv];
+      for (let slot = 0; slot < free; slot++) { const sid = ai++; e.add({ id: sid, team: t, slot, pace: pace * (0.97 + 0.03 * ((sid * 7) % 3) / 2), skill: skill + 0.08 * (((sid * 5) % 3) - 1) }); this.cast.push({ sid, team: t, keeper: false, ai: true }); }
       people.forEach((s, i) => {
         e.add({ id: s.sid, team: t, slot: free + i, human: true });
         this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0 });
         this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false });
       });
-      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true });
+      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.6 : [0.2, 0.42, 0.72][lv] });
       this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true });
     }
     attachAi(e);
