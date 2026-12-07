@@ -1985,6 +1985,19 @@ resize(); applyQuality();
 /** The modules are initialised and the first hub is loaded (the debug API's trips wait for it). */
 let started = false, markStarted = () => {};
 const whenStarted = new Promise<void>(r => { markStarted = r; });
+// The preview's host serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as they are fetched.
+if (import.meta.env.VITE_CAMP_PREVIEW === '1') {
+  const plain = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!/\.glb(\?|$)/.test(u)) return plain(input, init);
+    const r = await plain(u.replace(/\.glb(\?|$)/, '.glb.json$1'), init);
+    if (!r.ok) return r;
+    const j = await r.json() as { b64: string }, raw = atob(j.b64), bin = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    return new Response(bin, { status: 200, headers: { 'Content-Type': 'model/gltf-binary' } });
+  };
+}
 // Grand Camp 2's private preview build (VITE_CAMP_PREVIEW=1 at build time, never the public game): it opens at the Corniche's pitch, the match offered.
 if (import.meta.env.VITE_CAMP_PREVIEW === '1') void whenStarted.then(() => setTimeout(() => {
   const sp = hubLayout('corniche').specials.find(s => s.kind === 'pitch');
