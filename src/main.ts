@@ -2001,7 +2001,7 @@ if (import.meta.env.VITE_CAMP_PREVIEW === '1') {
 // Grand Camp 2's private preview build (VITE_CAMP_PREVIEW=1 at build time, never the public game): it opens at the Corniche's pitch, the match offered.
 if (import.meta.env.VITE_CAMP_PREVIEW === '1') void whenStarted.then(() => setTimeout(() => {
   const sp = hubLayout('corniche').specials.find(s => s.kind === 'pitch');
-  if (sp) { loadHub('corniche', { x: sp.x, z: sp.z - 18.5, yaw: 0 }); setTimeout(() => grandCamp.previewOffer(), 2500); }
+  if (sp) { loadHub('corniche', { x: sp.x, z: sp.z - 15.5, yaw: 0 }); setTimeout(() => grandCamp.previewOffer(), 2500); }
 }, 800));
 async function start() {
   const loading = Promise.all([preloadAssets(), preloadHumanoid(), preloadGlbVehicles(['compacte', 'teranga', 'rafet', 'lamane', 'gainde', 'sabar'])]);

@@ -709,8 +709,9 @@ class Football implements GameModule {
         this.regT.set(id, t); t.x = a.x; t.z = a.z; out.push(t);
       }
     }
-    if (this.active && !this.bench && this.edgeDist(x, z) < 4) {                                // (the ataya first: no « Rejoindre » meanwhile)
-      const t = this.joinT ?? (this.joinT = { id: 'football:join', name: 'Partie de foot', kind: 'spot', space: 'street', x: 0, y: 1, z: 0, radius: 6, bias: 0.2,
+    // at the touchline, off the grass (on it: the Grand Camp's « Jouer un match », src/game/grandCamp.ts); after anything else in reach — a bus stop beside a pitch keeps its prompt
+    if (this.active && !this.bench && this.edgeDist(x, z) < 4 && this.edgeDist(x, z) > 0.3) {     // (the ataya first: no « Rejoindre » meanwhile)
+      const t = this.joinT ?? (this.joinT = { id: 'football:join', name: 'Partie de foot', kind: 'spot', space: 'street', x: 0, y: 1, z: 0, radius: 6, bias: 2.5,
         affordances: () => [{ id: 'join', verb: 'use' as const, label: 'Rejoindre le match', icon: '⚽', detail: 'Premier à 3 buts', run: () => this.offer() }] });
       t.x = x; t.z = z; out.push(t);
     }

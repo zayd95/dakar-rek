@@ -151,8 +151,9 @@ class GrandCamp implements GameModule {
 
   /** At the pitch: « Grand Camp » — a solo match against the AI, or the phone's lobby for a match with friends. */
   private focus(space: string, x: number, z: number, out: Target[]) {
-    if (this.live || !this.pitch || space !== 'street' || this.ctx.player.seated() || this.edgeDist(x, z) > 5) return;
-    const t = this.pitchT ?? (this.pitchT = { id: 'grandcamp:pitch', name: 'Grand Camp', kind: 'spot', space: 'street', x: 0, y: 1.1, z: 0, radius: 7, bias: 0.1,
+    // only on the pitch itself (its grass and run-off), and after anything else in reach: a bus stop or a stall beside the pitch keeps its own prompt
+    if (this.live || !this.pitch || space !== 'street' || this.ctx.player.seated() || this.edgeDist(x, z) > 0.3) return;
+    const t = this.pitchT ?? (this.pitchT = { id: 'grandcamp:pitch', name: 'Grand Camp', kind: 'spot', space: 'street', x: 0, y: 1.1, z: 0, radius: 3, bias: 2.5,
       affordances: () => [{ id: 'play', verb: 'use' as const, label: 'Jouer un match', icon: '⚽', detail: 'Grand Camp · foot de quartier', run: () => this.offer() }] });
     t.x = x; t.z = z; out.push(t);
   }
