@@ -19,7 +19,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 1;
+export const CAMP_VERSION = 2;
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 
@@ -70,9 +70,9 @@ export const CAMP_RETURN_MS = 60_000;
  * off; the ends do not change). Pauses in seconds: after a goal, at half time, after the last goal before full time; how long a set piece waits for
  * its taker before another player of that team may take it.
  */
-export const CAMP_MATCH = { goals: 3, seconds: 240, goalPause: 4, halfPause: 5, endPause: 2.6, takerWait: 6 } as const;
+export const CAMP_MATCH = { goals: 5, seconds: 240, goalPause: 4, halfPause: 5, endPause: 2.6, takerWait: 6 } as const;
 /** A body on the pitch: the run of the city (src/game/stride.ts GAIT.run, kept in step by a test) for everyone alike, its acceleration and braking (m/s²), its turn rate (rad/s). */
-export const CAMP_BODY = { run: 7, acc: 14, dec: 20, turn: 12, radius: 0.35 } as const;
+export const CAMP_BODY = { run: 7, acc: 30, dec: 40, turn: 15, radius: 0.34 } as const;
 /** How far inside the curb round the grass a body may go (m): the pitch's own limit (src/game/footballSim.ts PITCH.ex/ez). */
 export const CAMP_CURB = { x: PITCH.ex - 0.3, z: PITCH.ez - 0.3 } as const;
 
@@ -131,7 +131,9 @@ export interface CampListing {
 export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over'] as const;
 export type CampPhase = typeof CAMP_PHASES[number];
 export type CampAction = 'pass' | 'shot' | 'dribble';
-export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone';
+export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone'
+  /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
+  | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff';
 /**
  * Something that happened, numbered by the server (`n` from 1, no gaps: every client sees the same events in the same order; a client back from a
  * drop gets the ones it missed). `c`: the clock (tenths of a second); `team`, `who` (a pitch number), `to` (a pass's receiver), `own` (an own goal),
@@ -144,19 +146,25 @@ export interface CampSnapshot {
   k: number; clock: number; half: 1 | 2; phase: CampPhase; score: [number, number];
   ball: { x: number; z: number; h: number; vx: number; vz: number; vh: number };
   /** Bodies on the pitch now (a dropped player is not), with the last stick frame of theirs the server applied (`seq`: client prediction). */
-  players: { sid: number; x: number; z: number; vx: number; vz: number; f: number; seq: number }[];
+  players: CampSnapPlayer[];
   /** Who has the ball (a pitch number, −1: nobody: loose, a pass on its way), its team (−1), who takes the set piece now (−1). */
   own: number; ownTeam: -1 | 0 | 1; taker: number;
 }
-/** The compact frame: centimetres, cm/s, centiradians; `p` rows are [sid, x, z, vx, vz, f, seq]. */
+/**
+ * A body in a snapshot: everyone on the pitch, people and AI. Its state (src/multiplayer/campEngine.ts ST: a kick's wind-up, a tackle, a slide, a skill
+ * move, a dive…), how long it has been in it and how long it lasts (s), the state's kind (which kick, which skill), the foot or side, whether its
+ * contact happened, and the state's direction (a lunge's, a skill's way out): what a client needs to draw the body doing it.
+ */
+export interface CampSnapPlayer { sid: number; x: number; z: number; vx: number; vz: number; f: number; seq: number; st: number; t: number; d: number; k: number; side: 1 | -1; hit: boolean; lx: number; lz: number }
+/** The compact frame: centimetres, cm/s, centiradians, centiseconds; `p` rows are [sid, x, z, vx, vz, f, seq, st, t, d, k | side | hit, the state's yaw]. */
 export interface CampSnapWire {
   type: 's'; k: number; c: number; hf: 1 | 2; ph: number; sc: [number, number];
   b: [number, number, number, number, number, number];
-  p: [number, number, number, number, number, number, number][];
+  p: number[][];
   o: number; ot: -1 | 0 | 1; tk: number;
 }
 /** The roster at kick-off (and to a player back from a drop): pitch numbers to players. */
-export interface CampRosterEntry { sid: number; tag: Tag; team: 0 | 1 }
+export interface CampRosterEntry { sid: number; tag: Tag | ''; team: 0 | 1; ai?: true; keeper?: true }
 
 // ------------------------------------------------------------------ client → match
 
@@ -329,14 +337,14 @@ export function parseCampServer(v: unknown): CampServerMessage | null {
   switch (v.type) {
     case 's':
       return whole(v.k) && whole(v.c) && (v.hf === 1 || v.hf === 2) && isPhaseIndex(v.ph) && Array.isArray(v.sc) && v.sc.length === 2 && v.sc.every(whole)
-        && Array.isArray(v.b) && v.b.length === 6 && v.b.every(whole) && Array.isArray(v.p) && v.p.every(r => Array.isArray(r) && r.length === 7 && r.every(whole))
+        && Array.isArray(v.b) && v.b.length === 6 && v.b.every(whole) && Array.isArray(v.p) && v.p.every(r => Array.isArray(r) && r.length === SNAP_ROW && r.every(whole))
         && whole(v.o) && (v.ot === -1 || v.ot === 0 || v.ot === 1) && whole(v.tk) ? v as unknown as CampServerMessage : null;
     case 'ev': return Array.isArray(v.e) && v.e.every(isEvent) ? v as unknown as CampServerMessage : null;
     case 'welcome': return v.feature === CAMP_FEATURE && whole(v.v) && isMatchId(v.match) && isTag(v.you) && fin(v.time) && (v.lobby === null || isLobby(v.lobby)) ? v as unknown as CampServerMessage : null;
     case 'lobby': return isLobby(v.lobby) ? v as unknown as CampServerMessage : null;
     case 'ack': return isOpId(v.id) && typeof v.ok === 'boolean' ? v as unknown as CampServerMessage : null;
     case 'money': return ['hold', 'release', 'payout', 'refund'].includes(v.step as string) && isOpId(v.op) && whole(v.amount) && v.amount >= 0 ? v as unknown as CampServerMessage : null;
-    case 'start': return Array.isArray(v.roster) && v.roster.every(r => plain(r) && whole(r.sid) && isTag(r.tag) && (r.team === 0 || r.team === 1)) && (v.kick === 0 || v.kick === 1)
+    case 'start': return Array.isArray(v.roster) && v.roster.every(r => plain(r) && whole(r.sid) && (isTag(r.tag) || (r.tag === '' && r.ai === true)) && (r.team === 0 || r.team === 1)) && (v.kick === 0 || v.kick === 1)
       && whole(v.seconds) && whole(v.goals) && whole(v.tick) ? v as unknown as CampServerMessage : null;
     case 'result': {
       const r = v.result;
@@ -351,12 +359,13 @@ export function parseCampServer(v: unknown): CampServerMessage | null {
 // ------------------------------------------------------------------ snapshots
 
 const cm = (v: number) => Math.round(v * 100);
+const SNAP_ROW = 12;
 export function encodeSnap(s: CampSnapshot): CampSnapWire {
   const b = s.ball;
   return {
     type: 's', k: s.k, c: Math.round(s.clock * 10), hf: s.half, ph: CAMP_PHASES.indexOf(s.phase), sc: [s.score[0], s.score[1]],
     b: [cm(b.x), cm(b.z), cm(b.h), cm(b.vx), cm(b.vz), cm(b.vh)],
-    p: s.players.map(p => [p.sid, cm(p.x), cm(p.z), cm(p.vx), cm(p.vz), cm(wrapAngle(p.f)), p.seq]),
+    p: s.players.map(p => [p.sid, cm(p.x), cm(p.z), cm(p.vx), cm(p.vz), cm(wrapAngle(p.f)), p.seq, p.st, cm(Math.min(p.t, 99)), cm(Math.min(p.d, 99)), (p.k & 7) | (p.side > 0 ? 8 : 0) | (p.hit ? 16 : 0), cm(Math.atan2(p.lx, p.lz))]),
     o: s.own, ot: s.ownTeam, tk: s.taker,
   };
 }
@@ -365,7 +374,7 @@ export function decodeSnap(w: CampSnapWire): CampSnapshot {
   return {
     k: w.k, clock: w.c / 10, half: w.hf, phase: CAMP_PHASES[w.ph] ?? 'play', score: [w.sc[0], w.sc[1]],
     ball: { x: u(w.b[0]), z: u(w.b[1]), h: u(w.b[2]), vx: u(w.b[3]), vz: u(w.b[4]), vh: u(w.b[5]) },
-    players: w.p.map(r => ({ sid: r[0], x: u(r[1]), z: u(r[2]), vx: u(r[3]), vz: u(r[4]), f: u(r[5]), seq: r[6] })),
+    players: w.p.map(r => ({ sid: r[0], x: u(r[1]), z: u(r[2]), vx: u(r[3]), vz: u(r[4]), f: u(r[5]), seq: r[6], st: r[7], t: u(r[8]), d: u(r[9]), k: r[10] & 7, side: r[10] & 8 ? 1 : -1, hit: !!(r[10] & 16), lx: Math.sin(u(r[11])), lz: Math.cos(u(r[11])) })),
     own: w.o, ownTeam: w.ot, taker: w.tk,
   };
 }
@@ -378,21 +387,22 @@ export interface CampBody { x: number; z: number; vx: number; vz: number; f: num
  * acceleration or braking; the curb round the grass stops it; the facing turns toward the one asked at CAMP_BODY.turn at most. Deterministic: the
  * server and a client's prediction step the same numbers.
  */
-export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number) {
+export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number, top: number = CAMP_BODY.run) {
   const B = CAMP_BODY;
   let m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; m = 1; }
-  const wx = mx * B.run, wz = mz * B.run;
+  const wx = mx * top, wz = mz * top;
   let ax = wx - b.vx, az = wz - b.vz;
-  const a = Math.hypot(ax, az), lim = (m * B.run < Math.hypot(b.vx, b.vz) ? B.dec : B.acc) * dt;
+  const a = Math.hypot(ax, az), v0 = Math.hypot(b.vx, b.vz);
+  // braking and cutting are sharper than getting going (src/multiplayer/campEngine.ts `move`: the same numbers)
+  const cutting = m * top < v0 || (v0 > 1 && wx * b.vx + wz * b.vz < 0.5 * v0 * m * top);
+  const lim = (cutting ? B.dec : B.acc) * dt;
   if (a > lim) { ax *= lim / a; az *= lim / a; }
   b.vx += ax; b.vz += az;
-  const v = Math.hypot(b.vx, b.vz);
-  if (v > B.run) { b.vx *= B.run / v; b.vz *= B.run / v; }
   b.x += b.vx * dt; b.z += b.vz * dt;
   if (Math.abs(b.x) > CAMP_CURB.x) { b.x = Math.sign(b.x) * CAMP_CURB.x; b.vx = 0; }
   if (Math.abs(b.z) > CAMP_CURB.z) { b.z = Math.sign(b.z) * CAMP_CURB.z; b.vz = 0; }
-  const d = wrapAngle(f - b.f), t = B.turn * dt;
+  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * dt;
   b.f = wrapAngle(b.f + (d > t ? t : d < -t ? -t : d));
 }
 

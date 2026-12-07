@@ -44,6 +44,9 @@ export class Input {
     if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
     if (k.has('KeyW') || k.has('ArrowUp')) y += 1;
     if (k.has('KeyS') || k.has('ArrowDown')) y -= 1;
+    // a controller's left stick (Grand Camp 2: the pitch is played with one too), past a small dead zone
+    const pads = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : null;
+    if (pads) for (const g of pads) { if (!g || !g.connected || g.axes.length < 2) continue; const gx = g.axes[0], gy = -g.axes[1]; if (Math.hypot(gx, gy) > 0.18) { x += gx; y += gy; } break; }
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : { x, y };
   }

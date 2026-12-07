@@ -66,7 +66,8 @@ export interface CampClientState {
   /** The server has no such match for me: its welcome came without a lobby (gone, or private and not mine), or it answered « unknown ». */
   missing: boolean;
 }
-export interface CampViewPlayer { sid: number; team: 0 | 1 | null; x: number; z: number; vx: number; vz: number; f: number }
+/** A body to draw: where it is, and what it is doing (its state, how far into it, its kind and direction: src/multiplayer/campProtocol.ts CampSnapPlayer). */
+export interface CampViewPlayer { sid: number; team: 0 | 1 | null; x: number; z: number; vx: number; vz: number; f: number; st: number; t: number; d: number; k: number; side: 1 | -1; hit: boolean; lx: number; lz: number }
 export interface CampView {
   k: number; phase: CampSnapshot['phase']; clock: number; half: 1 | 2; score: [number, number];
   ball: CampSnapshot['ball']; players: CampViewPlayer[];
@@ -213,7 +214,8 @@ export class CampClient {
     const teamOf = (sid: number) => this.state.roster?.find(r => r.sid === sid)?.team ?? null;
     const players: CampViewPlayer[] = b.players.map(q => {
       const p = a.players.find(o => o.sid === q.sid) ?? q;
-      return { sid: q.sid, team: teamOf(q.sid), x: L(p.x, q.x), z: L(p.z, q.z), vx: L(p.vx, q.vx), vz: L(p.vz, q.vz), f: wrapAngle(p.f + wrapAngle(q.f - p.f) * u) };
+      return { sid: q.sid, team: teamOf(q.sid), x: L(p.x, q.x), z: L(p.z, q.z), vx: L(p.vx, q.vx), vz: L(p.vz, q.vz), f: wrapAngle(p.f + wrapAngle(q.f - p.f) * u),
+        st: q.st, t: p.st === q.st && q.t >= p.t ? L(p.t, q.t) : q.t, d: q.d, k: q.k, side: q.side, hit: q.hit, lx: q.lx, lz: q.lz };
     });
     const B = a.ball, C = b.ball;
     return {

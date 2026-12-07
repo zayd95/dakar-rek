@@ -1,0 +1,835 @@
+import { rng } from '../core/rng';
+import { BALL_R, PITCH, ballPath, newBall, passSpeed, planTouch, stepBall, type Ball, type BallEvent } from '../game/footballSim';
+
+/**
+ * Grand Camp 2: the street-football match itself, in pure numbers (no DOM, no Three.js, no Workers API). ONE engine for every way to play: a solo
+ * match on the device (src/online/campLocal.ts), friends against the AI, friends against each other on the server (src/multiplayer/campMatch.ts).
+ * Deterministic: the same seed, seats and inputs give the same match.
+ *
+ * - Every outfield player, a person's or the AI's (src/multiplayer/campAi.ts), is the SAME body with the same actions. A person's thumb and the AI
+ *   both only give a stick (`input`) and ask for an action (`ask`: pass, shot, skill). Keepers are always the AI's.
+ * - The ball is never attached to a player. It rolls and flies by itself (footballSim `stepBall`), bounces off bodies, and is played in touches:
+ *   the dribbling model (`planTouch`), a pass or a shot struck at the end of a short wind-up, a tackle's poke, a keeper's hands. A dribbled ball is
+ *   the dribbler's while it stays close to the foot: an opponent wins it with a tackle (the foot must reach the ball), by blocking it with the body,
+ *   or by getting to a ball played too far ahead.
+ * - Skill moves on the « dribble » action, picked from the stick: a leg-over and cut to the side, a petit pont through a defender's legs, a
+ *   drag-back, a knock-on to sprint after. Without the ball the same action is a standing tackle, and the shot action a slide.
+ * - The rules: kick-off, goals, kick-ins, corners, goal clearances from the keeper's hands, two halves, first to `goals` or the clock.
+ *
+ * Pitch space as footballSim: metres from the centre spot, x along the pitch (team 0 attacks +x), z across, yaw = atan2(x, z).
+ */
+export const ENGINE_HZ = 60;
+export const ENGINE_DT = 1 / ENGINE_HZ;
+/** The body: top speed (m/s; with the ball), acceleration, braking and cutting (m/s²), turn rate (rad/s), radius (m). */
+export const BODY = { run: 7, ballRun: 6.5, keeper: 5.8, acc: 30, dec: 40, turn: 15, radius: 0.34 } as const;
+/** Foot contact: ahead of the body (m); the reach of an asked kick from it; of a control touch (planTouch's own); how high a foot plays a ball. */
+export const FOOT = { fwd: 0.34, kick: 1.35, vol: 1.05, low: 0.6 } as const;
+/** How close to the dribbler's foot the ball is still his (m): an opponent then needs a tackle. */
+export const KEEP = 1.45;
+/** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
+export const TACKLE_SET = 0.12;
+
+export type EAction = 'pass' | 'shot' | 'skill';
+export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw';
+export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock';
+/** A body's state: free, a kick's wind-up and follow-through, a tackle's lunge, a slide, down on the ground, off balance, a skill move, a keeper's dive, a keeper holding the ball, celebrating. */
+export const ST = { free: 0, windup: 1, follow: 2, tackle: 3, slide: 4, down: 5, stun: 6, skill: 7, dive: 8, hold: 9, cheer: 10 } as const;
+export type StCode = typeof ST[keyof typeof ST];
+export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw'];
+export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock'];
+
+export type EPhase = 'kickoff' | 'play' | 'goal' | 'restart' | 'half' | 'over';
+export type EEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff';
+export interface EEvent { k: EEventKind; t: number; team?: 0 | 1; who?: number; to?: number; own?: boolean; d?: string; sc?: [number, number] }
+
+export interface EPlayer {
+  id: number; team: 0 | 1; keeper: boolean; human: boolean; slot: number;
+  /** Top speed (m/s) and skill (0–1: the AI's accuracy, a keeper's saves). */
+  pace: number; skill: number;
+  x: number; z: number; vx: number; vz: number; f: number;
+  /** The stick (length ≤ 1) and where it points (the facing when it is at rest). */
+  mx: number; mz: number; aim: number;
+  st: StCode; t: number; d: number;
+  /** The state's kind (a kick's, a skill's: index in KICK_KINDS / SKILL_KINDS), the foot used (1 right, −1 left), whether its contact happened. */
+  k: number; side: 1 | -1; hit: boolean;
+  /** A kick being wound up: power, direction (yaw), who it is for. */
+  kPow: number; kDir: number; kTo: number;
+  /** A lunge's or a skill's direction (unit), a dive's target (z across the goal, height). */
+  lx: number; lz: number; dz: number; dh: number;
+  /** An action waiting for the ball to come within reach (a first-time pass or shot). */
+  ask: { k: EAction; p: number; aim: number; until: number } | null;
+  /** The dribbling model's memory: the last touch (match s), the facing then, no touch before. */
+  touchAt: number; touchF: number; rest: number;
+  /** Until when: a burst of pace after a skill, wrong-footed by one (and which way he went), calling for the ball, cannot play the ball (beaten by a petit pont). */
+  boost: number; fooled: number; fooledDir: number; call: number; ghost: number; skillAt: number;
+  /** Seconds on the ball in a row. */
+  held: number;
+  /** The AI's own memory (src/multiplayer/campAi.ts). */
+  ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number };
+}
+export interface ESpec { id: number; team: 0 | 1; keeper?: boolean; human?: boolean; slot: number; pace?: number; skill?: number }
+export interface EOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; perSide?: number; level?: 0 | 1 | 2 }
+
+const TAU = Math.PI * 2;
+const hyp = Math.hypot;
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const wrap = (a: number) => a - TAU * Math.floor((a + Math.PI) / TAU);
+const PATH_N = 40, PATH_DT = 0.05;
+
+/** Outfield places in play (team frame: x toward the goal attacked, z across), by how many a side. The last one is the centre forward. */
+export const FORMATION: Record<number, readonly (readonly [number, number])[]> = {
+  1: [[-2, 0]],
+  2: [[-8, 0], [3, 0]],
+  3: [[-8, 0], [-1, -7], [3, 6]],
+  4: [[-9, -4], [-9, 4], [-1, -8], [4, 3]],
+  5: [[-9, -5], [-9, 5], [-2, -9], [-2, 9], [5, 0]],
+  6: [[-11, -6], [-11, 6], [-4, -10], [-4, 0], [-3, 10], [6, 0]],
+  7: [[-11, -7], [-12, 0], [-11, 7], [-3, -10], [-2, 0], [-3, 10], [6, 0]],
+};
+/** Kick-off places (the taker's is on the ball). */
+export function kickoffSpot(n: number, team: 0 | 1, slot: number, kicking: boolean, taker: boolean): { x: number; z: number; f: number } {
+  const d = team === 0 ? 1 : -1, shape = FORMATION[clamp(n, 1, 7)], s = shape[clamp(slot, 0, shape.length - 1)];
+  let x = Math.min(s[0] - 3, -1.4), z = s[1];
+  if (!kicking && hyp(x, z) < 4) x = -4.2;
+  if (taker) { x = -0.6; z = 0.2; }
+  return { x: x * d, z, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 };
+}
+
+export class CampEngine {
+  readonly ball: Ball = newBall();
+  readonly players: EPlayer[] = [];
+  readonly events: EEvent[] = [];
+  phase: EPhase = 'kickoff'; phaseT = 0;
+  t = 0; tick = 0; clock = 0; half: 1 | 2 = 1;
+  score: [number, number] = [0, 0];
+  readonly seconds: number; readonly goals: number; readonly firstKick: 0 | 1; readonly level: 0 | 1 | 2;
+  perSide: number;
+  /** The last to touch the ball, his team; who has the ball at the foot now (−1: nobody); a pass on its way. */
+  last = -1; lastTeam: 0 | 1 | null = null; owner = -1;
+  pass: { from: number; to: number; team: 0 | 1; t: number } | null = null;
+  /** The set piece: its team, taker, spot and kind. */
+  kickTeam: 0 | 1 = 0; taker = -1; spotX = 0; spotZ = 0; spotKind: 'centre' | 'kick-in' | 'corner' | 'goal-kick' = 'centre';
+  /** The goals so far (the scorer's id, −1 an own goal with nobody to name). */
+  readonly goalLog: { who: number; team: 0 | 1; clock: number; own: boolean }[] = [];
+  readonly stats = { touches: 0, passes: 0, completed: 0, shots: 0, saves: 0, tackles: 0, tacklesWon: 0, slides: 0, skills: 0, blocks: 0, steals: 0, kickoffs: 0, restarts: 0, whiffs: 0 };
+  /** The ball's path ahead (PATH_N samples PATH_DT apart: x, z, h), recomputed every tick: the AI and the keepers read it. */
+  readonly path = new Float64Array(PATH_N * 3);
+  readonly rand: () => number;
+  /** The ball is anybody's until then (a block, a tackle, a rebound). */
+  loose = 0;
+  private byId = new Map<number, EPlayer>();
+  private bev: BallEvent[] = [];
+  private tmp = newBall();
+  private pause = 0; private ending = false; private scorer = -1; private shotBy = -1; private shotAt = -9; private saveRoll = -1;
+  /** The AI (set by campAi.ts `attachAi`): asked once per tick per AI body, before the bodies move. */
+  brain: ((e: CampEngine, p: EPlayer) => void) | null = null;
+
+  constructor(o: EOptions = {}) {
+    this.rand = rng(o.seed ?? 1);
+    this.seconds = o.seconds ?? 240; this.goals = o.goals ?? 5; this.firstKick = o.kick ?? 0; this.level = o.level ?? 1;
+    this.perSide = o.perSide ?? 5;
+  }
+
+  // ------------------------------------------------------------------ roster
+  add(s: ESpec): EPlayer {
+    const r = this.rand, d = s.team === 0 ? 1 : -1;
+    const p: EPlayer = {
+      id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot,
+      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35),
+      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0,
+      st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
+      touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0,
+      ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
+    };
+    p.aim = p.f;
+    this.players.push(p); this.byId.set(p.id, p);
+    return p;
+  }
+  get(id: number) { return this.byId.get(id) ?? null; }
+  /** A person takes this body (or gives it back to the AI: a drop). */
+  setHuman(id: number, human: boolean) { const p = this.byId.get(id); if (p && !p.keeper) { p.human = human; p.mx = p.mz = 0; p.ask = null; } }
+  dir(team: 0 | 1) { return team === 0 ? 1 : -1; }
+  /** Starts the match: everyone in place, `firstKick` kicks off. */
+  start() { this.kickoff(this.firstKick); }
+
+  // ------------------------------------------------------------------ what players ask
+  /** The stick (pitch space, length ≤ 1). */
+  input(id: number, mx: number, mz: number) {
+    const p = this.byId.get(id); if (!p) return;
+    const m = hyp(mx, mz), k = m > 1 ? 1 / m : 1;
+    p.mx = mx * k; p.mz = mz * k;
+    if (m > 0.15) p.aim = Math.atan2(mx, mz);
+  }
+  /**
+   * An action. With the ball at the foot: a pass (toward the stick, to the best-placed teammate that way; a strong one is lofted into space), a shot
+   * (toward the stick, helped inside the posts; `power` 0…1), a skill move. Without it: « pass » calls for the ball, « skill » is a standing tackle,
+   * « shot » a slide; a pass or a shot asked for while the ball is on its way is struck first time.
+   */
+  ask(id: number, k: EAction, power = 0.6) {
+    const p = this.byId.get(id); if (!p || p.keeper) return;
+    if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
+    if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + 0.35 }; return; }
+    this.act(p, k, clamp(power, 0, 1), true);
+  }
+  private act(p: EPlayer, k: EAction, power: number, fresh: boolean) {
+    const can = this.canKick(p, k === 'shot');
+    if (k === 'skill') {
+      if (can && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
+      if (this.setPiece()) return;
+      if (this.ownerTeam() === p.team && this.owner !== p.id) return;         // a teammate has it: nothing to tackle
+      return this.tackle(p, false);
+    }
+    if (can) return this.windup(p, k, power);
+    if (!fresh) return;
+    const theirs = this.ownerTeam() === ((1 - p.team) as 0 | 1) && this.owner >= 0;
+    if (!theirs && this.incoming(p)) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.8 }; return; }
+    if (k === 'pass') { p.call = this.t + 1.6; return; }
+    if (this.setPiece()) return;
+    if (this.ownerTeam() !== p.team) this.tackle(p, true);
+  }
+  setPiece() { return this.phase === 'kickoff' || this.phase === 'restart'; }
+  /** The team that has the ball: the dribbler's, else the passer's while a pass is on its way; null: loose. */
+  ownerTeam(): 0 | 1 | null { const o = this.byId.get(this.owner); return o ? o.team : this.pass ? this.pass.team : null; }
+  /** The foot's contact point of a body. */
+  foot(p: EPlayer, out: { x: number; z: number }) { out.x = p.x + Math.sin(p.f) * FOOT.fwd; out.z = p.z + Math.cos(p.f) * FOOT.fwd; return out; }
+  /** Whether the ball is where `p` can strike it now. */
+  canKick(p: EPlayer, volley = false, extra = 0): boolean {
+    const b = this.ball;
+    if (b.net || b.h > (volley ? FOOT.vol : FOOT.low + 0.2)) return false;
+    if (this.setPiece() && this.taker !== p.id) return false;
+    const o = this.byId.get(this.owner);
+    if (o && o.team !== p.team && this.t >= this.loose) return false;        // the dribbler's ball: a tackle wins it, not a kick
+    const c = this.foot(p, V2);
+    return hyp(b.x - c.x, b.z - c.z) <= FOOT.kick + extra;
+  }
+  /** The ball is coming to `p`: a pass for him, or a ball that will be at his feet within the second. */
+  incoming(p: EPlayer): boolean {
+    if (this.pass && this.pass.to === p.id) return true;
+    const P = this.path;
+    for (let k = 1; k < 20; k++) if (P[k * 3 + 2] <= FOOT.vol && hyp(P[k * 3] - p.x, P[k * 3 + 1] - p.z) < 1.4) return hyp(this.ball.vx, this.ball.vz) > 2;
+    return false;
+  }
+
+  // ------------------------------------------------------------------ kicks
+  private windup(p: EPlayer, k: EAction, power: number) {
+    const b = this.ball;
+    let kind: KickKind = k === 'shot' ? 'shot' : 'pass', dir = p.aim, to = -1;
+    if (k === 'pass') {
+      const q = this.receiver(p, p.aim);
+      if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); if (power > 0.72 && hyp(q.x - b.x, q.z - b.z) > 9) kind = 'lob'; }
+      else if (power > 0.72) kind = 'lob';
+    } else {
+      const gx = this.dir(p.team) * PITCH.hx;
+      if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
+    }
+    p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to;
+    p.d = kind === 'shot' || kind === 'clear' ? 0.14 + 0.1 * power : kind === 'lob' ? 0.15 : 0.1;
+    // the foot nearer the ball's side
+    const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
+    p.side = lat >= 0 ? 1 : -1;
+    p.ask = null;
+  }
+  /** The teammate a pass along `aim` goes to: the best placed within the cone of the stick (wider when it is at rest); null: nobody that way. */
+  receiver(p: EPlayer, aim: number): EPlayer | null {
+    const b = this.ball, still = hyp(p.mx, p.mz) < 0.15, cone = still ? 1.5 : 0.85;
+    let best: EPlayer | null = null, score = Infinity;
+    for (const q of this.players) {
+      if (q === p || q.team !== p.team) continue;
+      const dx = q.x - b.x, dz = q.z - b.z, d = hyp(dx, dz);
+      if (d < 2 || d > 34) continue;
+      const ang = Math.abs(wrap(Math.atan2(dx, dz) - aim));
+      if (ang > cone) continue;
+      let open = 5;
+      for (const o of this.players) if (o.team !== p.team) open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
+      const sc = ang * (still ? 4 : 9) + d * 0.12 - open * 0.25 + (q.keeper ? 4 : 0) - (q.call > this.t ? 2.5 : 0);
+      if (sc < score) { score = sc; best = q; }
+    }
+    return best;
+  }
+  /** The wind-up is over: the foot meets the ball, if it is there. */
+  private strike(p: EPlayer) {
+    const b = this.ball, kind = KICK_KINDS[p.k], volley = kind === 'shot' || kind === 'clear';
+    p.hit = true;
+    if (!this.canKick(p, volley, 0.5) && kind !== 'throw') { this.stats.whiffs++; this.emit('whiff', { who: p.id, team: p.team, d: this.ball.net ? 'net' : this.ball.h > 0.8 ? 'high' : this.byId.get(this.owner) && this.byId.get(this.owner)!.team !== p.team ? 'theirs' : this.setPiece() ? 'set' : 'far' }); return; }
+    const pow = p.kPow, err = (s: number) => (this.rand() + this.rand() - 1) * s;
+    const run = hyp(p.vx, p.vz) / BODY.run, sloppy = 1.3 - p.skill, air = b.h > 0.3 ? 1 : 0;
+    let dir = p.kDir, speed: number, lift = 0, to = -1;
+    if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
+      const q = this.byId.get(p.kTo);
+      let D = 9 + 12 * pow;
+      if (q) {
+        // led into his run: where he will be when the ball gets there
+        const d0 = hyp(q.x - b.x, q.z - b.z), T = kind === 'lob' ? 0.55 + d0 * 0.04 : d0 / 13 + 0.12, lead = q.human ? 0.55 : 0.8;
+        const tx = clamp(q.x + q.vx * T * lead, -PITCH.hx + 0.8, PITCH.hx - 0.8), tz = clamp(q.z + q.vz * T * lead, -PITCH.hz + 0.8, PITCH.hz - 0.8);
+        dir = Math.atan2(tx - b.x, tz - b.z); D = hyp(tx - b.x, tz - b.z); to = q.id;
+      }
+      dir += err(0.035 * sloppy + 0.03 * air);
+      if (kind === 'lob') { const T = 0.55 + D * 0.04; speed = (D / T) * 1.07; lift = 4.9 * T; }
+      else { speed = clamp(passSpeed(D, 6.5 + 0.25 * D), 9.5, 21) * (kind === 'throw' ? 0.9 : 1); lift = kind === 'throw' ? 1.2 : 0; }
+      this.stats.passes++;
+      this.pass = to >= 0 ? { from: p.id, to, team: p.team, t: this.t } : null;
+      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: kind });
+    } else if (kind === 'shot') {
+      // toward the stick, helped inside the posts when it would go close
+      const gx = this.dir(p.team) * PITCH.hx, sx = Math.sin(dir), sz = Math.cos(dir);
+      if (sx * this.dir(p.team) > 0.05) {
+        const tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = PITCH.post - 0.42;
+        if (Math.abs(z) < PITCH.post + 5.5) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
+      }
+      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * 1.6);
+      speed = 13 + 13.5 * pow; lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
+      this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1;
+      this.emit('shot', { who: p.id, team: p.team });
+    } else {
+      dir += err(0.06 * sloppy); speed = 12 + 10 * pow; lift = 3 + 4 * pow; this.pass = null;
+      this.emit('pass', { who: p.id, team: p.team, d: 'clear' });
+    }
+    b.vx = Math.sin(dir) * speed; b.vz = Math.cos(dir) * speed; b.vh = lift;
+    if (kind === 'throw') b.h = Math.max(b.h, 1.1);
+    this.touched(p, false);
+    p.rest = this.t + 0.3;
+    if (this.setPiece() && this.taker === p.id) this.play();
+  }
+  /** `p` played the ball. `control`: a touch that keeps it (dribble, trap, skill) — he then has it. */
+  private touched(p: EPlayer, control: boolean) {
+    const prev = this.pass;
+    if (prev && p.id !== prev.from) { if (p.team === prev.team) this.stats.completed++; else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); } this.pass = null; }
+    if (this.lastTeam !== p.team) p.held = 0;
+    this.last = p.id; this.lastTeam = p.team; this.stats.touches++;
+    this.owner = control ? p.id : -1;
+    p.touchAt = this.t; p.touchF = p.f;
+  }
+
+  // ------------------------------------------------------------------ skill moves
+  private skill(p: EPlayer) {
+    if (this.t - p.skillAt < 0.55) return;
+    const b = this.ball, rel = hyp(p.mx, p.mz) > 0.3 ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
+    // the defender in front, if one is close
+    let opp: EPlayer | null = null, od = 2.7;
+    for (const o of this.players) {
+      if (o.team === p.team) continue;
+      const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
+      if (d < od && (dx * fx + dz * fz) / (d || 1) > 0.8) { od = d; opp = o; }
+    }
+    let kind: SkillKind;
+    if (Math.abs(rel) >= 2.1) kind = 'dragback';
+    else if (Math.abs(rel) >= 0.4) kind = 'stepover';
+    else kind = opp && !opp.keeper && od > 0.9 ? 'nutmeg' : 'knock';
+    p.skillAt = this.t; p.k = SKILL_KINDS.indexOf(kind); p.hit = false; p.ask = null;
+    const exit = kind === 'nutmeg' || kind === 'knock' ? p.f : p.aim;
+    p.lx = Math.sin(exit); p.lz = Math.cos(exit); p.side = rel >= 0 ? 1 : -1;
+    this.stats.skills++;
+    this.emit('skill', { who: p.id, team: p.team, d: kind });
+    if (kind === 'knock') {
+      // the ball knocked ahead to run onto
+      b.vx = fx * 8.6; b.vz = fz * 8.6; b.vh = 0; p.boost = this.t + 1.2; p.rest = this.t + 0.35;
+      this.touched(p, true);
+      return;
+    }
+    p.st = ST.skill; p.t = 0;
+    if (kind === 'stepover') {
+      p.d = 0.3;
+      // the ball rolls on gently under the leg that goes over it
+      const sp = Math.max(2.2, hyp(p.vx, p.vz) * 0.55);
+      b.vx = fx * sp; b.vz = fz * sp; b.vh = 0;
+      this.touched(p, true);
+      this.fool(p, exit, 3.6, 0.78);
+    } else if (kind === 'dragback') {
+      p.d = 0.36;
+      b.vx = -fx * 2.6; b.vz = -fz * 2.6; b.vh = 0;
+      this.touched(p, true);
+      this.fool(p, exit, 3, 0.6);
+    } else {
+      // petit pont: through his legs, round him on the side he is not going
+      p.d = 0.3;
+      const o = opp!, lat = (o.vx * fz - o.vz * fx), committed = hyp(o.vx, o.vz) > 1.2 || o.st === ST.tackle;
+      const fail = o.human ? (committed ? 0.1 : 0.45) : 0.16 + 0.3 * o.skill * (0.6 + 0.3 * this.level) - (committed ? 0.12 : 0);
+      const side = lat > 0.3 ? -1 : lat < -0.3 ? 1 : this.rand() < 0.5 ? 1 : -1;
+      p.side = side as 1 | -1; p.lx = fx; p.lz = fz;
+      b.vx = fx * 7.4; b.vz = fz * 7.4; b.vh = 0;
+      this.touched(p, true);
+      if (this.rand() >= fail) { o.ghost = this.t + 0.75; o.fooled = this.t + 0.5; o.fooledDir = 0; }
+      // a step to the side to go round him
+      p.vx += fz * side * 3.2; p.vz += -fx * side * 3.2;
+    }
+    p.boost = this.t + 1.0;
+  }
+  /** A feint: the AI's defenders close in front may go the wrong way for a moment. */
+  private fool(p: EPlayer, exit: number, within: number, odds: number) {
+    const fx = Math.sin(p.f), fz = Math.cos(p.f), side = wrap(exit - p.f) >= 0 ? 1 : -1;
+    for (const o of this.players) {
+      if (o.team === p.team || o.human || o.keeper || o.fooled > this.t) continue;
+      const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
+      if (d > within || dx * fx + dz * fz < 0) continue;
+      if (this.rand() < odds - 0.3 * o.skill * (0.5 + 0.35 * this.level)) { o.fooled = this.t + 0.5; o.fooledDir = -side; }
+    }
+  }
+
+  // ------------------------------------------------------------------ tackles
+  private tackle(p: EPlayer, slide: boolean) {
+    const b = this.ball, at = this.ballAt(slide ? 0.22 : 0.12, V3);
+    let dx = at.x - p.x, dz = at.z - p.z; const d = hyp(dx, dz);
+    if (d > (slide ? 5.5 : 3.4) || d < 1e-3 || b.h > 1.2) { dx = Math.sin(p.aim); dz = Math.cos(p.aim); } else { dx /= d; dz /= d; }
+    p.st = slide ? ST.slide : ST.tackle; p.t = 0; p.d = slide ? 0.62 : TACKLE_SET + 0.3; p.hit = false; p.lx = dx; p.lz = dz; p.ask = null;
+    p.f = Math.atan2(dx, dz);
+    const lat = (b.x - p.x) * dz - (b.z - p.z) * dx;
+    p.side = lat >= 0 ? 1 : -1;
+    if (slide) this.stats.slides++; else this.stats.tackles++;
+  }
+  /** A lunging foot this tick: on the ball (won), on the man first (both stumble), or nothing yet. */
+  private lunge(p: EPlayer) {
+    const b = this.ball, slide = p.st === ST.slide;
+    if (p.hit || p.t > (slide ? 0.5 : TACKLE_SET + 0.24) || (!slide && p.t < TACKLE_SET) || b.net) return;
+    const reach = slide ? 1.0 : 0.6, r = slide ? 0.62 : 0.5;
+    const cx = p.x + p.lx * reach, cz = p.z + p.lz * reach;
+    const o = this.byId.get(this.owner), mine = !!o && o.team !== p.team;
+    const onBall = b.h <= 0.7 && (hyp(b.x - cx, b.z - cz) < r || hyp(b.x - p.x - p.lx * reach * 0.5, b.z - p.z - p.lz * reach * 0.5) < r);
+    if (mine && o) {
+      // from behind, through the man: his body is met before the ball
+      const ox = o.x - p.x, oz = o.z - p.z, along = ox * p.lx + oz * p.lz, off = Math.abs(ox * p.lz - oz * p.lx);
+      const bAlong = (b.x - p.x) * p.lx + (b.z - p.z) * p.lz;
+      if (along > 0 && along < bAlong - 0.15 && off < 0.42 && hyp(ox, oz) < reach + 0.5) {
+        p.hit = true;
+        this.fall(o, slide ? 0.75 : 0.3, slide); this.fall(p, slide ? 0.5 : 0.55, false);
+        o.vx += p.lx * 2; o.vz += p.lz * 2;
+        this.loose = this.t + 0.5; this.owner = -1;
+        this.emit(slide ? 'slide' : 'tackle', { who: p.id, team: p.team, to: o.id, d: 'foul' });
+        return;
+      }
+    }
+    if (!onBall) return;
+    p.hit = true;
+    if (!slide && mine && o && o.st !== ST.stun && o.st !== ST.down) {
+      // the ball tight at his foot: a fifty-fifty — the tackler's clean win, or it squirts loose off both
+      const f = this.foot(o, V2), tight = hyp(b.x - f.x, b.z - f.z) < 0.6;
+      if (tight && this.rand() > 0.42 + 0.2 * (p.skill - o.skill)) {
+        const a = this.rand() * TAU, sp = 3 + this.rand() * 2.5;
+        b.vx = Math.sin(a) * sp + p.lx * 1.5; b.vz = Math.cos(a) * sp + p.lz * 1.5; b.vh = this.rand() < 0.4 ? 1.6 : 0;
+        this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.pass = null; this.loose = this.t + 0.5;
+        p.touchAt = o.touchAt = this.t; p.rest = o.rest = this.t + 0.22;
+        this.fall(o, 0.16, false); p.st = ST.stun; p.t = 0; p.d = 0.2;
+        this.emit('tackle', { who: p.id, team: p.team, to: o.id, d: 'clash' });
+        return;
+      }
+    }
+    if (slide) { b.vx = p.lx * 9.5 + (this.rand() - 0.5) * 2; b.vz = p.lz * 9.5 + (this.rand() - 0.5) * 2; b.vh = 1.2; }
+    else {
+      // poked toward where the tackler is going, on his side of the man
+      const d = this.dir(p.team), kx = p.lx * 0.7 + d * 0.3, kz = p.lz * 0.7, n = hyp(kx, kz) || 1;
+      b.vx = (kx / n) * 4.6; b.vz = (kz / n) * 4.6; b.vh = 0;
+    }
+    this.stats.tacklesWon++;
+    if (mine && o && hyp(o.x - b.x, o.z - b.z) < 2) { this.fall(o, slide ? 0.7 : 0.34, slide && hyp(o.x - cx, o.z - cz) < 0.8); o.rest = this.t + 0.5; }
+    this.touched(p, !slide);
+    this.loose = this.t + 0.3; p.rest = this.t + (slide ? 0.9 : 0.12);
+    if (!slide) { p.st = ST.free; p.t = 0; p.boost = this.t + 0.5; }
+    this.emit(slide ? 'slide' : 'tackle', { who: p.id, team: p.team, ...(mine && o ? { to: o.id } : {}), d: 'won' });
+  }
+  /** Off balance (`down`: on the ground) for `s` seconds. */
+  private fall(p: EPlayer, s: number, down: boolean) {
+    if (p.keeper) return;
+    p.st = down ? ST.down : ST.stun; p.t = 0; p.d = s; p.ask = null; p.hit = false;
+  }
+
+  // ------------------------------------------------------------------ the tick
+  step() {
+    if (this.phase === 'over') return;
+    const dt = ENGINE_DT, b = this.ball;
+    this.t += dt; this.tick++; this.phaseT += dt;
+    if (this.phase === 'play' || this.phase === 'restart') this.clock += dt;
+    ballPath(b, PATH_N, PATH_DT, this.path, this.tmp);
+    // the AI's sticks and actions, the waiting first-time kicks
+    for (const p of this.players) {
+      if (!p.human || p.keeper) this.brain?.(this, p);
+      if (p.ask && p.st === ST.free) {
+        if (this.t > p.ask.until) p.ask = null;
+        else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k, a.p, false); }
+      }
+    }
+    for (const p of this.players) this.move(p, dt);
+    this.separate();
+    this.places();
+    // the ball
+    const held = this.holder();
+    if (held) this.carry(held);
+    else {
+      const ev = this.bev; ev.length = 0;
+      stepBall(b, dt, ev);
+      for (const e of ev) this.ballEvent(e);
+      if (this.phase === 'play') { this.bodies(); this.keepers(); }
+    }
+    if (this.phase === 'play' && !held) this.checkOut();
+    // feet on the ball: lunges, kicks due, then the dribbling touches
+    for (const p of this.players) {
+      if (p.st === ST.tackle || p.st === ST.slide) this.lunge(p);
+      else if (p.st === ST.windup && !p.hit && p.t >= p.d) this.strike(p);
+      else if (p.st === ST.skill && !p.hit && p.t >= p.d * 0.6) this.cut(p);
+    }
+    if (this.phase === 'play' || this.setPiece()) this.control();
+    this.ownership(dt);
+    this.rules(dt);
+  }
+
+  /** The body: its state's motion, else the stick's. */
+  private move(p: EPlayer, dt: number) {
+    p.t += dt;
+    let top = p.pace, mx = p.mx, mz = p.mz;
+    switch (p.st) {
+      case ST.windup: top *= 0.92; if (p.t >= p.d && p.hit) { p.st = ST.follow; p.t = 0; p.d = KICK_KINDS[p.k] === 'shot' ? 0.3 : 0.18; } break;
+      case ST.follow: top *= 0.6; if (p.t >= p.d) this.release(p); break;
+      case ST.skill: top *= SKILL_KINDS[p.k] === 'nutmeg' ? 1 : p.hit ? 1.1 : 0.5; if (p.t >= p.d) this.release(p); break;
+      case ST.tackle: {
+        const v = p.t < TACKLE_SET ? 1.5 : p.t < TACKLE_SET + 0.17 ? 9.4 : 3;
+        p.vx = p.lx * v; p.vz = p.lz * v; p.x += p.vx * dt; p.z += p.vz * dt;
+        if (p.t >= p.d) { if (p.hit) this.release(p); else this.fall(p, 0.36, false); }
+        return this.curb(p);
+      }
+      case ST.slide: {
+        const v = Math.max(1.5, 10.8 * (1 - p.t / p.d));
+        p.vx = p.lx * v; p.vz = p.lz * v; p.x += p.vx * dt; p.z += p.vz * dt;
+        if (p.t >= p.d) this.fall(p, p.hit ? 0.5 : 0.85, true);
+        return this.curb(p);
+      }
+      case ST.down: case ST.stun: case ST.dive: case ST.cheer: {
+        // sliding to a stop (a dive carries the keeper across)
+        const v = hyp(p.vx, p.vz), dec = (p.st === ST.dive ? 6 : 16) * dt;
+        if (v <= dec) p.vx = p.vz = 0; else { p.vx *= (v - dec) / v; p.vz *= (v - dec) / v; }
+        p.x += p.vx * dt; p.z += p.vz * dt;
+        if (p.st === ST.cheer) { if (this.phase !== 'goal') this.release(p); } else if (p.t >= p.d) this.release(p);
+        return this.curb(p);
+      }
+      case ST.hold: mx = mz = 0; break;
+    }
+    if (p.fooled > this.t && !p.human) {
+      // wrong-footed: he goes the way the feint sent him (or stands, legs open)
+      const o = this.byId.get(this.last), fx = o ? Math.sin(o.f) : 0, fz = o ? Math.cos(o.f) : 1;
+      mx = fz * p.fooledDir; mz = -fx * p.fooledDir;
+    }
+    if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run));
+    if (p.boost > this.t) top *= 1.14;
+    const m = hyp(mx, mz), wx = mx * top, wz = mz * top;
+    let ax = wx - p.vx, az = wz - p.vz;
+    const a = hyp(ax, az), v0 = hyp(p.vx, p.vz);
+    // braking and cutting (the stick well off the run) are sharper than getting going
+    const cutting = m * top < v0 || (v0 > 1 && (wx * p.vx + wz * p.vz) < 0.5 * v0 * m * top);
+    const lim = (cutting ? BODY.dec : BODY.acc) * (p.boost > this.t ? 1.25 : 1) * dt;
+    if (a > lim) { ax *= lim / a; az *= lim / a; }
+    p.vx += ax; p.vz += az;
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    this.curb(p);
+    // the facing: a kick's way while winding up, else the stick's (the run's)
+    const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
+    const turn = (p.st === ST.windup ? 24 : BODY.turn) * dt, df = wrap(want - p.f);
+    p.f = wrap(p.f + clamp(df, -turn, turn));
+  }
+  private release(p: EPlayer) { p.st = ST.free; p.t = 0; p.hit = false; }
+  private curb(p: EPlayer) {
+    const X = PITCH.ex - 0.3, Z = PITCH.ez - 0.3;
+    if (Math.abs(p.x) > X) { p.x = Math.sign(p.x) * X; p.vx = 0; }
+    if (Math.abs(p.z) > Z) { p.z = Math.sign(p.z) * Z; p.vz = 0; }
+  }
+  /** Nobody runs through anybody: shoulders push apart (a body on the ground is stepped round). */
+  private separate() {
+    const L = this.players, R = BODY.radius * 2;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], c = L[j], dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz);
+      if (d >= R) continue;
+      const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, push = (R - d) / 2;
+      const wa = a.st === ST.tackle || a.st === ST.slide || a.st === ST.dive ? 0.3 : 1, wc = c.st === ST.tackle || c.st === ST.slide || c.st === ST.dive ? 0.3 : 1;
+      a.x -= ux * push * wa; a.z -= uz * push * wa; c.x += ux * push * wc; c.z += uz * push * wc;
+      // a shoulder: the closing speed is taken out of both
+      const vn = (c.vx - a.vx) * ux + (c.vz - a.vz) * uz;
+      if (vn < 0) { a.vx += ux * vn * 0.5 * wa; a.vz += uz * vn * 0.5 * wa; c.vx -= ux * vn * 0.5 * wc; c.vz -= uz * vn * 0.5 * wc; }
+    }
+  }
+  /** A set piece's places: own half and out of the circle at a kick-off, 3.5 m from the ball at a restart. */
+  private places() {
+    if (!this.setPiece()) return;
+    for (const p of this.players) {
+      const d = this.dir(p.team);
+      if (this.phase === 'kickoff') {
+        if (p.id !== this.taker && p.x * d > -0.25) { p.x = -0.25 * d; if (p.vx * d > 0) p.vx = 0; }
+        if (p.team !== this.kickTeam) pushOut(p, 0, 0, 3.6, -d);
+      } else if (p.team !== this.kickTeam && !p.keeper) pushOut(p, this.spotX, this.spotZ, 3.5, -d);
+    }
+  }
+
+  // ------------------------------------------------------------------ the ball and the bodies
+  /** The ball `t` s from now (on the path computed this tick). */
+  ballAt(t: number, out: { x: number; z: number; h: number }) {
+    const f = clamp(t / PATH_DT, 0, PATH_N - 1), k = Math.min(PATH_N - 2, Math.floor(f)), u = f - k, P = this.path;
+    out.x = P[k * 3] + (P[k * 3 + 3] - P[k * 3]) * u; out.z = P[k * 3 + 1] + (P[k * 3 + 4] - P[k * 3 + 1]) * u; out.h = P[k * 3 + 2] + (P[k * 3 + 5] - P[k * 3 + 2]) * u;
+    return out;
+  }
+  /** A fast ball that meets a body comes off it: a block, a deflection (the kicker's own body is not in its way). */
+  private bodies() {
+    const b = this.ball;
+    if (b.net || b.h > 1.75) return;
+    for (const p of this.players) {
+      if (p.keeper || p.ghost > this.t || (p.id === this.last && this.t - p.touchAt < 0.4)) continue;
+      const low = p.st === ST.down || p.st === ST.slide;
+      if (b.h > (low ? 0.6 : 1.75)) continue;
+      const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz), R = 0.3 + BALL_R;
+      if (d >= R || d < 1e-4) continue;
+      const nx = dx / d, nz = dz / d, vn = (b.vx - p.vx) * nx + (b.vz - p.vz) * nz;
+      if (vn > -4 || (p.team === this.lastTeam && b.h < 0.7 && p.st === ST.free)) continue;                                                // a ball at dribbling pace is played with the feet, not blocked
+      b.x = p.x + nx * R; b.z = p.z + nz * R;
+      b.vx -= 1.42 * vn * nx; b.vz -= 1.42 * vn * nz; b.vx *= 0.8; b.vz *= 0.8;
+      if (b.h > 0.5) b.vh = Math.max(b.vh, 1.5);
+      this.stats.blocks++;
+      if (this.pass && p.team !== this.pass.team) this.pass = null;
+      this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.loose = this.t + 0.45;
+      p.touchAt = this.t;
+      this.emit('block', { who: p.id, team: p.team });
+    }
+  }
+  /** The keepers' hands: a shot saved (caught or pushed away), a ball in the area picked up. */
+  private keepers() {
+    const b = this.ball;
+    if (b.net) return;
+    for (const p of this.players) {
+      if (!p.keeper || p.st === ST.hold || p.st === ST.down) continue;
+      const own = -this.dir(p.team) * PITCH.hx;
+      if (Math.abs(b.x - own) > 7.5 || Math.abs(b.z) > 8.5 || b.h > 2.6) continue;
+      const sp = hyp(b.vx, b.vz, b.vh), diving = p.st === ST.dive;
+      // the hands: in front of the chest, or where the dive takes them
+      const hx = p.x + Math.sin(p.f) * 0.3, hz = diving ? p.z + clamp(p.dz - p.z, -1.1, 1.1) : p.z + Math.cos(p.f) * 0.3;
+      const d = hyp(b.x - hx, b.z - hz), reach = diving ? 0.85 : 0.72;
+      if (d > reach || (this.last === p.id && this.t - p.touchAt < 0.6)) continue;
+      const mate = this.lastTeam === p.team && sp < 9;
+      if (sp > 7 && !mate) {
+        // a shot: one roll per shot decides whether he gets a hand to it
+        if (this.saveRoll < 0) this.saveRoll = this.rand();
+        const odds = 0.86 + 0.1 * p.skill - 0.016 * Math.max(0, sp - 12) - (diving ? 0.1 : 0) - 0.06 * (2 - this.levelFor(p.team));
+        if (this.saveRoll > odds) continue;
+        this.stats.saves++;
+        const hard = sp > 15 || diving || b.h > 1.5;
+        if (hard) {
+          // pushed away, out to the side
+          const s = b.z >= p.z ? 1 : -1, d2 = this.dir(p.team);
+          b.vx = d2 * (2.5 + this.rand() * 3); b.vz = s * (4 + this.rand() * 3.5); b.vh = 2 + this.rand() * 2;
+          this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.pass = null; this.loose = this.t + 0.5; p.touchAt = this.t;
+          this.emit('save', { who: p.id, team: p.team, d: 'parry' });
+          continue;
+        }
+        this.emit('save', { who: p.id, team: p.team, d: 'catch' });
+      } else if (b.h > 0.5 && sp < 2 && !mate) { /* a dropping ball: taken */ }
+      else if (sp > 7) continue;
+      else {
+        // a loose ball at his feet in his area: only when no opponent has it
+        const o = this.byId.get(this.owner);
+        if (o && o.team !== p.team) continue;
+        if (o && o.team === p.team) continue;
+        if (d > 0.6) continue;
+        this.emit('catch', { who: p.id, team: p.team });
+      }
+      this.take(p);
+    }
+  }
+  /** The AI's level a team's keeper and defenders play at: the level of the match for a side with nobody playing in it, else the middle one. */
+  levelFor(team: 0 | 1) { return this.players.some(p => p.team === team && p.human) ? 1 : this.level; }
+  /** The keeper has the ball in his hands. */
+  private take(p: EPlayer) {
+    if (this.pass && this.pass.team !== p.team) { this.stats.steals++; }
+    this.pass = null;
+    p.st = ST.hold; p.t = 0; p.d = 0.9 + this.rand() * 0.7; p.hit = false; p.vx *= 0.3; p.vz *= 0.3;
+    this.last = p.id; this.lastTeam = p.team; this.owner = p.id; p.touchAt = this.t;
+    this.carry(p);
+  }
+  private holder(): EPlayer | null { for (const p of this.players) if (p.keeper && p.st === ST.hold) return p; return null; }
+  private carry(p: EPlayer) {
+    const b = this.ball;
+    b.x = p.x + Math.sin(p.f) * 0.32; b.z = p.z + Math.cos(p.f) * 0.32; b.h = 1.05; b.vx = p.vx; b.vz = p.vz; b.vh = 0; b.net = 0;
+    this.owner = p.id;
+  }
+  /** The keeper lets it go (campAi.ts): thrown to `to`, or kicked long. */
+  release2(p: EPlayer, to: number, long: boolean) {
+    if (p.st !== ST.hold) return;
+    p.st = ST.windup; p.t = 0; p.d = 0.16; p.hit = false; p.k = KICK_KINDS.indexOf(long ? 'clear' : 'throw'); p.kPow = 0.75; p.kTo = to;
+    const q = this.byId.get(to);
+    p.kDir = q ? Math.atan2(q.x - p.x, q.z - p.z) : this.dir(p.team) > 0 ? Math.PI / 2 : -Math.PI / 2;
+    if (long) this.ball.h = 0.5;
+  }
+
+  /** A skill move's second beat: the cut away with the ball. */
+  private cut(p: EPlayer) {
+    p.hit = true;
+    const b = this.ball, kind = SKILL_KINDS[p.k];
+    if (kind === 'nutmeg') return;                                             // the ball is already through: he only goes round
+    if (b.net || b.h > FOOT.low || hyp(b.x - p.x, b.z - p.z) > 1.9 || (this.last !== p.id)) return;
+    const sp = Math.max(5, hyp(p.vx, p.vz) + 2.2);
+    b.vx = p.lx * sp; b.vz = p.lz * sp; b.vh = 0;
+    p.vx = p.lx * Math.max(3.5, hyp(p.vx, p.vz)); p.vz = p.lz * Math.max(3.5, hyp(p.vx, p.vz));
+    p.f = Math.atan2(p.lx, p.lz);
+    this.touched(p, true);
+    p.rest = this.t + 0.22;
+  }
+
+  /** The dribbling touches and traps: the nearest foot first; the dribbler's ball is his while it is close (KEEP). */
+  private control() {
+    const b = this.ball;
+    if (b.net || b.h > FOOT.low) return;
+    const o = this.byId.get(this.owner), free = this.t < this.loose || !o || o.keeper;
+    const of = o ? this.foot(o, V2) : null, kept = !!of && hyp(b.x - of.x, b.z - of.z) < KEEP && !free;
+    let best: EPlayer | null = null, bd = Infinity;
+    const pass = this.pass, fast = hyp(b.vx, b.vz) > 5;
+    for (const p of this.players) {
+      if (p.keeper || p.st !== ST.free || this.t < p.rest || p.ghost > this.t) continue;
+      if (this.setPiece() && p.id !== this.taker) continue;
+      if (kept && o && p.team !== o.team) continue;
+      const c = this.foot(p, V3), raw = hyp(b.x - c.x, b.z - c.z);
+      // a pass at pace is cut out only by a foot right on its line; the man it is for has the first claim on it
+      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || ((fast || this.t - pass.t < 0.6) && raw > 0.6))) continue;
+      const d = raw - (p.id === this.owner ? 0.25 : pass && pass.to === p.id ? 0.45 : 0);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return;
+    const p = best;
+    const plan = planTouch({ x: p.x, z: p.z, facing: p.f, vx: p.vx, vz: p.vz }, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)));
+    if (!plan) return;
+    const first = this.owner !== p.id;
+    let speed = plan.speed;
+    // a first touch on a fast ball is heavier for a lesser player
+    if (first && plan.kind === 'trap') speed *= 1 + (1 - p.skill) * 0.8;
+    b.vx = plan.dx * speed; b.vz = plan.dz * speed; b.vh = 0;
+    this.touched(p, true);
+    if (this.setPiece() && this.taker === p.id) this.play();
+  }
+  private ownership(dt: number) {
+    const o = this.byId.get(this.owner), b = this.ball;
+    if (!o) return;
+    if (o.keeper && o.st === ST.hold) return;
+    const d = hyp(b.x - o.x, b.z - o.z);
+    if (d > 3.4 || b.h > 1.3 || b.net || o.st === ST.down) { this.owner = -1; return; }
+    o.held += dt;
+  }
+
+  // ------------------------------------------------------------------ the laws
+  private ballEvent(e: BallEvent) {
+    if (e.kind === 'post' || e.kind === 'bar') this.emit('post', {});
+    if (e.kind !== 'goal' || this.phase !== 'play') return;
+    const team: 0 | 1 = e.end === 1 ? 0 : 1;
+    this.score[team]++;
+    const own = this.lastTeam !== team;
+    let who = own ? -1 : this.last;
+    // a shot pushed in by its own keeper is the striker's
+    if (own && this.shotBy >= 0 && this.t - this.shotAt < 3 && this.byId.get(this.shotBy)?.team === team) who = this.shotBy;
+    const real = who >= 0 && this.byId.get(who)?.team === team;
+    this.scorer = real ? who : -1;
+    this.goalLog.push({ who: real ? who : this.last, team, clock: Math.round(this.clock * 10) / 10, own: !real });
+    this.pass = null; this.owner = -1;
+    for (const p of this.players) { p.ask = null; if (p.st === ST.windup) this.release(p); if (p.team === team && !p.keeper && p.st === ST.free) { p.st = ST.cheer; p.t = 0; p.d = 9; } }
+    this.emit('goal', { team, ...(real ? { who } : {}), ...(real ? {} : { own: true }), sc: [this.score[0], this.score[1]] });
+    this.ending = this.score[team] >= this.goals;
+    this.phase = 'goal'; this.phaseT = 0; this.pause = this.ending ? 3 : 3.6;
+    this.kickTeam = (1 - team) as 0 | 1;
+  }
+  /** Over a line: a kick-in, a corner, or the keeper's ball. */
+  private checkOut() {
+    const b = this.ball, P = PITCH, R = BALL_R;
+    if (b.net) return;
+    let team: 0 | 1, kind: CampEngine['spotKind'], sx: number, sz: number;
+    if (Math.abs(b.z) > P.hz + R) {
+      team = this.lastTeam === null ? 0 : (1 - this.lastTeam) as 0 | 1; kind = 'kick-in';
+      sx = clamp(b.x, -P.hx + 1, P.hx - 1); sz = Math.sign(b.z) * (P.hz - 0.3);
+    } else if (Math.abs(b.x) > P.hx + R) {
+      const end = Math.sign(b.x), def: 0 | 1 = end > 0 ? 1 : 0;
+      if (this.lastTeam === def) { team = (1 - def) as 0 | 1; kind = 'corner'; sx = end * (P.hx - 0.4); sz = (b.z >= 0 ? 1 : -1) * (P.hz - 0.4); }
+      else { team = def; kind = 'goal-kick'; sx = end * (P.hx - 2.2); sz = 0; }
+    } else return;
+    this.pass = null; this.owner = -1;
+    for (const p of this.players) { p.ask = null; if (p.st === ST.windup) this.release(p); }
+    this.kickTeam = team; this.spotKind = kind; this.spotX = sx; this.spotZ = sz;
+    this.emit('out', { team, d: kind });
+    this.stats.restarts++;
+    this.phase = 'restart'; this.phaseT = 0; this.pause = 0.55;
+    this.taker = -1;
+  }
+  private play() { if (this.phase === 'kickoff') this.stats.kickoffs++; this.phase = 'play'; this.phaseT = 0; this.taker = -1; }
+  /** A kick-off: the ball on the spot, everyone in place (a cut, as on television), the centre forward on the ball. */
+  kickoff(team: 0 | 1) {
+    Object.assign(this.ball, newBall());
+    this.kickTeam = team; this.spotX = 0; this.spotZ = 0; this.spotKind = 'centre';
+    this.last = -1; this.lastTeam = null; this.owner = -1; this.pass = null; this.scorer = -1; this.loose = 0;
+    let taker: EPlayer | null = null;
+    for (const p of this.players) if (p.team === team && !p.keeper && (!taker || p.slot > taker.slot)) taker = p;
+    this.taker = taker?.id ?? -1;
+    for (const p of this.players) {
+      const d = this.dir(p.team);
+      const k = p.keeper ? { x: -d * (PITCH.hx - 0.9), z: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 } : kickoffSpot(this.perSide, p.team, p.slot, p.team === team, p === taker);
+      p.x = k.x; p.z = k.z; p.f = k.f; p.aim = k.f; p.vx = p.vz = 0; p.mx = p.mz = 0;
+      p.st = ST.free; p.t = 0; p.hit = false; p.ask = null; p.rest = this.t + 0.15; p.boost = 0; p.fooled = 0; p.ghost = 0; p.held = 0; p.ai.think = 0.25 + this.rand() * 0.3; p.ai.spot = 0;
+    }
+    this.phase = 'kickoff'; this.phaseT = 0;
+    this.emit('kickoff', { team, sc: [this.score[0], this.score[1]] });
+  }
+  private rules(dt: number) {
+    if (this.phase === 'goal') {
+      this.pause -= dt;
+      if (this.pause <= 0) { if (this.ending) this.end(); else this.kickoff(this.kickTeam); }
+      return;
+    }
+    if (this.phase === 'half') {
+      this.pause -= dt;
+      if (this.pause <= 0) { this.half = 2; this.kickoff((1 - this.firstKick) as 0 | 1); }
+      return;
+    }
+    if (this.phase === 'restart' && this.taker < 0) {
+      // a breath, then the ball is on its spot: the keeper's hands for a goal clearance, else the nearest of the team
+      this.pause -= dt;
+      if (this.pause > 0) return;
+      const b = this.ball;
+      Object.assign(b, newBall(this.spotX, this.spotZ));
+      if (this.spotKind === 'goal-kick') {
+        const k = this.players.find(p => p.keeper && p.team === this.kickTeam);
+        if (k) { k.st = ST.free; this.take(k); this.play(); return; }
+      }
+      let best: EPlayer | null = null, bd = Infinity;
+      for (const p of this.players) if (p.team === this.kickTeam && !p.keeper) { const d = hyp(p.x - b.x, p.z - b.z) - (p.human ? 2 : 0); if (d < bd) { bd = d; best = p; } }
+      this.taker = best?.id ?? -1;
+      if (!best) this.play();
+      return;
+    }
+    if (this.setPiece() && this.phaseT > 7) {
+      // a taker who waits too long: the ball is played for him
+      const p = this.byId.get(this.taker), b = this.ball;
+      if (p && !p.human) { /* the AI takes it itself (campAi.ts) */ }
+      const d = this.dir(this.kickTeam);
+      const mate = p ? this.receiver(p, d > 0 ? -Math.PI / 2 : Math.PI / 2) ?? this.receiver(p, p.f) : null;
+      const dirY = mate ? Math.atan2(mate.x - b.x, mate.z - b.z) : d > 0 ? -Math.PI / 2 : Math.PI / 2, D = mate ? hyp(mate.x - b.x, mate.z - b.z) : 6;
+      b.vx = Math.sin(dirY) * passSpeed(D, 3); b.vz = Math.cos(dirY) * passSpeed(D, 3);
+      if (p) { this.touched(p, false); if (mate) this.pass = { from: p.id, to: mate.id, team: p.team, t: this.t }; }
+      this.play();
+    }
+    if (this.ending) return;
+    if (this.half === 1 && this.clock >= this.seconds / 2 && this.phase === 'play' && !this.pass && this.ball.h < 0.5) {
+      this.phase = 'half'; this.phaseT = 0; this.pause = 4; this.owner = -1;
+      for (const p of this.players) { p.ask = null; if (p.st !== ST.free) this.release(p); }
+      this.emit('half', { sc: [this.score[0], this.score[1]] });
+    } else if (this.clock >= this.seconds && (this.phase !== 'play' || this.t - this.shotAt > 1.5)) this.end();
+  }
+  end() {
+    if (this.phase === 'over') return;
+    this.phase = 'over'; this.phaseT = 0;
+    this.emit('full', { sc: [this.score[0], this.score[1]] });
+  }
+  get winner(): 0 | 1 | null { const s = this.score; return s[0] > s[1] ? 0 : s[1] > s[0] ? 1 : null; }
+  /** The goal's scorer while it is celebrated (−1: none). */
+  get celebrating() { return this.phase === 'goal' ? this.scorer : -1; }
+  /** A keeper dives (campAi.ts): toward `z` across his goal at height `h`, for `d` seconds. */
+  dive(p: EPlayer, z: number, h: number, d: number) {
+    if (!p.keeper || p.st !== ST.free) return;
+    const need = z - p.z, v = clamp(need / Math.max(0.12, d), -7.5, 7.5);
+    p.st = ST.dive; p.t = 0; p.d = Math.max(0.55, d + 0.35); p.dz = z; p.dh = h; p.side = need >= 0 ? 1 : -1; p.hit = false;
+    p.vx = 0; p.vz = v;
+  }
+  private emit(k: EEventKind, o: Partial<EEvent>) { this.events.push({ k, t: this.t, ...o }); }
+}
+
+const V2 = { x: 0, z: 0 }, V3 = { x: 0, z: 0, h: 0 };
+function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number) {
+  const dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz);
+  if (d >= r) return;
+  const ux = d > 1e-3 ? dx / d : away, uz = d > 1e-3 ? dz / d : 0;
+  p.x = cx + ux * r; p.z = cz + uz * r;
+}

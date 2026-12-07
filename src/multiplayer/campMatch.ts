@@ -1,278 +1,160 @@
-import { Match, newBall, PITCH, type Phase } from '../game/footballSim';
+import { CampEngine, ENGINE_HZ, type EEvent, type EPlayer } from './campEngine';
+import { attachAi } from './campAi';
 import {
-  CAMP_BODY, CAMP_CURB, CAMP_MATCH, CAMP_TICK_HZ, campKickoffSpot, stepBody, wrapAngle,
-  type CampAction, type CampBody, type CampEvent, type CampEventKind, type CampPhase, type CampSnapshot,
+  CAMP_MATCH, CAMP_TICK_HZ, wrapAngle,
+  type CampAction, type CampEvent, type CampEventKind, type CampPhase, type CampSnapshot,
 } from './campProtocol';
 
 /**
- * 1.0.1 Grand Camp: the match itself on the server, every player human (server/camp.ts runs one per match at CAMP_TICK_HZ). Pure and deterministic:
- * the same seats, sticks and ticks give the same match (tests/campMatch.test.ts plays whole matches with scripted players).
+ * Grand Camp 2: one match, wherever it is played — on the server (server/camp.ts runs one per match at CAMP_TICK_HZ) or on the device for a solo
+ * match (src/online/campLocal.ts). Pure and deterministic: the same seats, sticks and ticks give the same match.
  *
- * - The ball and every touch of it are src/game/footballSim.ts `Match`'s, unchanged: each player is a `human` of the sim (`setHuman` from the body,
- *   `humanAsk` for a pass, a shot, or a push — « Dribbler »). Nobody else touches the ball; the server never moves it except to put it on a spot.
- * - The bodies are the server's: each is stepped from its player's last stick frame (`stepBody`: the speed cap, the curb), kept apart from the others,
- *   and kept where the laws want it at a set piece (own half and out of the centre circle at a kick-off, 3 m from the ball at a restart).
- * - What the sim leaves to its NPCs is done here: the kick-off line-up (`campKickoffSpot`), the ball put on the centre spot after a goal and on the
- *   spot of a kick-in, a corner or a goal clearance, the taker (the nearest player of that team; another one if they wait CAMP_MATCH.takerWait s), and
- *   the taker's first touch, whatever it is, starts play. The nearest player to the ball has the first touch of a tick.
- * - The clock: CAMP_MATCH.seconds of play, a half time at the middle (a pause; the other team kicks off), full time at the end of the clock or a goal
- *   pause after a team reaches CAMP_MATCH.goals.
- * - A dropped player leaves the pitch (their team plays one short) and comes back to their own half in the same team (`back`); a player who left for
- *   good (`gone`) stays on the roster and on the result.
+ * - The football is src/multiplayer/campEngine.ts (one engine step is 1/60 s; a tick here is CAMP_SUB of them) and its AI, campAi.ts.
+ * - The teams: `perSide` outfield players and an AI keeper each. The people take the forward places of their team; the AI fills every place nobody
+ *   holds (pitch numbers from CAMP_AI_SID), so a match can be one person against the AI, friends together against it, or people on both sides.
+ * - A person who drops is not taken off: the AI plays their body until they are back (`back`), or to the end if they left for good (`gone`). They
+ *   stay on the roster and on the result either way.
+ * - The clock: `seconds` of play in two halves, the match over when a team reaches `goals` or at the end of the clock.
  */
 export interface CampSeatIn { sid: number; team: 0 | 1 }
-interface Seat {
-  sid: number; team: 0 | 1; slot: number;
-  /** On the pitch (connected); left for good. */
-  on: boolean; gone: boolean;
-  body: CampBody;
-  /** The last stick frame applied (its counter), the stick held now, an action for the next tick. */
-  seq: number; mx: number; mz: number; f: number; act: { k: CampAction; p: number } | null;
-}
-export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number }
+interface Seat { sid: number; team: 0 | 1; on: boolean; gone: boolean; seq: number }
+export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2 }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
+/** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
+export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
+export const isAiSid = (sid: number) => sid >= CAMP_AI_SID;
 
-const hyp = Math.hypot;
 const EVENTS_KEPT = 600;
+const ACTION: Record<CampAction, 'pass' | 'shot' | 'skill'> = { pass: 'pass', shot: 'shot', dribble: 'skill' };
 
 export class CampMatch {
-  readonly sim: Match;
-  readonly hz: number; readonly dt: number;
+  readonly sim: CampEngine;
+  readonly hz: number; readonly sub: number;
   readonly seconds: number; readonly goals: number; readonly firstKick: 0 | 1; readonly perSide: number;
   readonly seats = new Map<number, Seat>();
-  tick = 0; clock = 0; half: 1 | 2 = 1;
-  stage: 'play' | 'half' | 'over' = 'play';
+  /** Everyone on the pitch, people and AI: pitch numbers to teams. */
+  readonly cast: { sid: number; team: 0 | 1; keeper: boolean; ai: boolean }[] = [];
+  tick = 0;
   readonly goalLog: CampGoal[] = [];
   /** The match's events (the last EVENTS_KEPT: what a player back from a drop is sent). */
   readonly events: CampEvent[] = [];
-  /** Counts for the checks: stick frames applied, shortened (beyond the full stick: never, they are refused upstream), touches, passes, shots. */
-  readonly stats = { inputs: 0, touches: 0, passes: 0, shots: 0, kickoffs: 0, restarts: 0, retakers: 0 };
-  private n = 0; private pause = 0; private takerT = 0; private ending = false; private lastPhase: Phase = 'kickoff';
-  private fresh: CampEvent[] = [];
+  readonly stats = { inputs: 0 };
+  private n = 0; private fresh: CampEvent[] = [];
 
   constructor(seats: readonly CampSeatIn[], o: CampMatchOptions = {}) {
-    this.hz = o.hz ?? CAMP_TICK_HZ; this.dt = 1 / this.hz;
+    this.hz = o.hz ?? CAMP_TICK_HZ; this.sub = Math.max(1, Math.round(ENGINE_HZ / this.hz));
     this.seconds = o.seconds ?? CAMP_MATCH.seconds; this.goals = o.goals ?? CAMP_MATCH.goals; this.firstKick = o.kick ?? 0;
-    this.sim = new Match(o.seed ?? 1);
-    const sorted = [...seats].sort((a, b) => a.sid - b.sid), slots = [0, 0];
-    this.perSide = Math.max(1, Math.ceil(seats.length / 2));
-    for (const s of sorted) {
-      const slot = slots[s.team]++;
-      const k = campKickoffSpot(this.perSide, s.team, slot, s.team === this.firstKick);
-      const seat: Seat = { sid: s.sid, team: s.team, slot, on: true, gone: false, body: { x: k.x, z: k.z, vx: 0, vz: 0, f: k.f }, seq: 0, mx: 0, mz: 0, f: k.f, act: null };
-      this.seats.set(s.sid, seat);
-      this.sim.add({ id: s.sid, team: s.team, human: true, x: k.x, z: k.z, yaw: k.f, foot: 1, pace: CAMP_BODY.run, skill: 1 });
+    const count = [0, 0];
+    for (const s of seats) count[s.team]++;
+    this.perSide = Math.max(1, Math.min(7, o.perSide ?? Math.max(count[0], count[1], 1)));
+    const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1 });
+    let ai = CAMP_AI_SID;
+    for (const t of [0, 1] as const) {
+      // people forward (the last places of the shape), the AI behind them
+      const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
+      const free = this.perSide - people.length;
+      for (let slot = 0; slot < free; slot++) { const sid = ai++; e.add({ id: sid, team: t, slot }); this.cast.push({ sid, team: t, keeper: false, ai: true }); }
+      people.forEach((s, i) => {
+        e.add({ id: s.sid, team: t, slot: free + i, human: true });
+        this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0 });
+        this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false });
+      });
+      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true });
+      this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true });
     }
-    this.sim.reset(this.firstKick);
-    this.kickoff(this.firstKick);
+    attachAi(e);
+    e.start();
+    this.pump();
   }
 
   // ------------------------------------------------------------------ the players' side
   /** A stick frame (already validated: src/multiplayer/campProtocol.ts parseInput). Older than the last one applied: ignored. */
   input(sid: number, s: number, mx: number, mz: number, f: number, act?: CampAction, p = 0.6) {
     const seat = this.seats.get(sid); if (!seat || !seat.on || s < seat.seq) return;
-    seat.seq = s; seat.mx = mx; seat.mz = mz; seat.f = f;
-    if (act) seat.act = { k: act, p };
+    seat.seq = s;
+    const b = this.sim.get(sid); if (!b) return;
+    this.sim.input(sid, mx, mz);
+    if (Math.hypot(mx, mz) <= 0.15) b.aim = wrapAngle(f);
+    if (act) this.sim.ask(sid, ACTION[act], p);
     this.stats.inputs++;
   }
-  /** The player's connection dropped: off the pitch (their team plays one short) until `back`. */
+  /** The player's connection dropped: the AI plays their body until `back`. */
   drop(sid: number) {
     const seat = this.seats.get(sid); if (!seat || !seat.on) return;
-    seat.on = false; seat.mx = seat.mz = 0; seat.act = null;
-    this.sim.remove(sid);
+    seat.on = false; this.sim.setHuman(sid, false);
     this.emit('drop', { who: sid, team: seat.team });
   }
-  /**
-   * A new connection for this seat (server/camp.ts, every socket it accepts for the player): a reloaded page is a new client whose stick counter starts
-   * at 1 again, so the counter starts over here too (else every frame of it would be older than the last one applied, and dropped, for as long as the
-   * player had played); the old stick is let go.
-   */
-  rebase(sid: number) {
-    const seat = this.seats.get(sid); if (!seat) return;
-    seat.seq = 0; seat.mx = seat.mz = 0; seat.act = null;
-  }
-  /** Back in time: on the pitch again in their own half, same team (its stick counter from 0: see `rebase`). */
+  /** A new connection for this seat: a reloaded page's stick counter starts at 1 again, so it starts over here too. */
+  rebase(sid: number) { const seat = this.seats.get(sid); if (seat) { seat.seq = 0; this.sim.input(sid, 0, 0); } }
+  /** Back in time: their body is theirs again. */
   back(sid: number) {
     const seat = this.seats.get(sid); if (!seat || seat.on || seat.gone || this.stage === 'over') return;
-    const k = campKickoffSpot(this.perSide, seat.team, seat.slot, false);
-    seat.on = true; seat.body = { x: k.x, z: k.z, vx: 0, vz: 0, f: k.f }; seat.mx = seat.mz = 0; seat.f = k.f; seat.seq = 0; seat.act = null;
-    this.sim.add({ id: sid, team: seat.team, human: true, x: k.x, z: k.z, yaw: k.f, foot: 1, pace: CAMP_BODY.run, skill: 1 });
+    seat.on = true; seat.seq = 0; this.sim.setHuman(sid, true);
     this.emit('back', { who: sid, team: seat.team });
   }
-  /** Left for good (or not back in time): off the pitch for the rest of the match, still on the roster. */
+  /** Left for good (or not back in time): the AI keeps their body to the end; they stay on the roster. */
   gone(sid: number) {
     const seat = this.seats.get(sid); if (!seat || seat.gone) return;
-    if (seat.on) { seat.on = false; this.sim.remove(sid); }
-    seat.gone = true; seat.act = null;
+    if (seat.on) { seat.on = false; this.sim.setHuman(sid, false); }
+    seat.gone = true;
     this.emit('gone', { who: sid, team: seat.team });
   }
+  /** People playing now. */
   get onPitch() { let n = 0; for (const s of this.seats.values()) if (s.on) n++; return n; }
 
-  // ------------------------------------------------------------------ one tick
-  /** Advances the match by one tick; returns the events since the last step: this tick's, and a drop, a return or a departure in between (all kept in `events` too). */
+  // ------------------------------------------------------------------ time
+  /** One tick (`sub` engine steps); returns the events since the last call. */
   step(): CampEvent[] {
-    if (this.stage === 'over') return this.flush();
-    const dt = this.dt, sim = this.sim;
-    this.tick++;
-    this.moveBodies(dt);
-    if (this.stage === 'half') {
-      this.pause -= dt;
-      if (this.pause <= 0) { this.stage = 'play'; this.half = 2; this.kickoff((1 - this.firstKick) as 0 | 1); }
-      return this.flush();
-    }
-    for (const s of this.seats.values()) {
-      if (!s.on) continue;
-      const b = s.body;
-      sim.setHuman(s.sid, b.x, b.z, b.vx, b.vz, b.f);
-      if (s.act) { sim.humanAsk(s.sid, s.act.k === 'dribble' ? 'push' : s.act.k, s.act.p); s.act = null; }
-    }
-    // the first touch of a tick is the nearest player's
-    const ball = sim.ball;
-    sim.players.sort((a, b) => hyp(a.x - ball.x, a.z - ball.z) - hyp(b.x - ball.x, b.z - ball.z));
-    const setPiece = sim.phase === 'kickoff' || sim.phase === 'restart', taker = sim.taker;
-    sim.step(dt);
-    this.clock += dt;
-    for (const e of sim.events.splice(0)) {
-      if (e.kind === 'contact' && e.rec) {
-        this.stats.touches++;
-        if (setPiece && e.who === taker && (sim.phase === 'kickoff' || sim.phase === 'restart')) { sim.phase = 'play'; sim.phaseT = 0; }
-        if (e.rec.kind === 'pass') { this.stats.passes++; this.emit('pass', { who: e.rec.who, team: e.rec.team, ...(e.rec.to >= 0 ? { to: e.rec.to } : {}) }); }
-        if (e.rec.kind === 'shot') { this.stats.shots++; this.emit('shot', { who: e.rec.who, team: e.rec.team }); }
-      } else if (e.kind === 'goal' && e.team !== undefined) {
-        const own = e.detail === 'own';
-        this.goalLog.push({ sid: e.who ?? -1, team: e.team, clock: Math.round(this.clock * 10) / 10, own });
-        this.emit('goal', { team: e.team, ...(e.who !== undefined && e.who >= 0 ? { who: e.who } : {}), ...(own ? { own: true as const } : {}), sc: [sim.score[0], sim.score[1]] });
-        this.pause = sim.score[e.team] >= this.goals ? CAMP_MATCH.endPause : CAMP_MATCH.goalPause;
-        if (sim.score[e.team] >= this.goals) this.ending = true;
-      } else if (e.kind === 'post' || e.kind === 'bar') this.emit('post', {});
-      else if (e.kind === 'out' && e.team !== undefined) this.emit('out', { team: e.team, ...(e.detail ? { d: e.detail } : {}) });
-    }
-    if (sim.phase === 'restart' && this.lastPhase !== 'restart') this.restart();
-    if (sim.phase === 'goal' || sim.phase === 'fetch') {
-      this.pause -= dt;
-      if (this.pause <= 0) { if (this.ending) this.end(); else this.kickoff(sim.kickTeam); }
-    }
-    if (this.stage === 'play' && (sim.phase === 'kickoff' || sim.phase === 'restart')) {
-      this.takerT += dt;
-      const t = this.seats.get(sim.taker);
-      if (!t || !t.on || this.takerT > CAMP_MATCH.takerWait) this.pickTaker(!!t && t.on && this.takerT > CAMP_MATCH.takerWait);
-    }
-    if (this.stage === 'play' && !this.ending) {
-      if (this.half === 1 && this.clock >= this.seconds / 2) { this.stage = 'half'; this.pause = CAMP_MATCH.halfPause; this.emit('half', { sc: [sim.score[0], sim.score[1]] }); }
-      else if (this.clock >= this.seconds) this.end();
-    }
-    this.lastPhase = sim.phase;
+    if (this.stage !== 'over') { this.tick++; for (let i = 0; i < this.sub; i++) this.sim.step(); }
+    this.pump();
     return this.flush();
   }
-  /** The events not handed over yet, once. */
+  /** One engine step (a solo match on the device runs at the engine's own rate). */
+  stepOnce(): CampEvent[] { if (this.stage !== 'over') { this.sim.step(); this.tick = Math.floor(this.sim.tick / this.sub); } this.pump(); return this.flush(); }
   private flush() { const out = this.fresh; this.fresh = []; return out; }
-
-  /** Every body on the pitch, one step from its stick; the set piece's places; nobody through anybody; the curb. */
-  private moveBodies(dt: number) {
-    const sim = this.sim, phase = this.stage === 'half' ? 'half' : sim.phase, list: Seat[] = [];
-    for (const s of this.seats.values()) if (s.on) { stepBody(s.body, s.mx, s.mz, s.f, dt); list.push(s); }
-    if (this.stage === 'play' && (phase === 'kickoff' || phase === 'restart')) {
-      for (const s of list) {
-        const b = s.body, d = s.team === 0 ? 1 : -1;
-        if (phase === 'kickoff') {
-          if (s.sid !== sim.taker && b.x * d > -0.2) { b.x = -0.2 * d; if (b.vx * d > 0) b.vx = 0; }
-          if (s.team !== sim.kickTeam) pushOut(b, 0, 0, 3.2, -d);
-        } else if (s.team !== sim.kickTeam) pushOut(b, sim.spotX, sim.spotZ, 3, -d);
-      }
-    }
-    const R = CAMP_BODY.radius * 2;
-    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-      const a = list[i].body, b = list[j].body, dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz);
-      if (d >= R) continue;
-      const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, push = (R - d) / 2;
-      a.x -= ux * push; a.z -= uz * push; b.x += ux * push; b.z += uz * push;
-    }
-    for (const s of list) { const b = s.body; b.x = clamp(b.x, -CAMP_CURB.x, CAMP_CURB.x); b.z = clamp(b.z, -CAMP_CURB.z, CAMP_CURB.z); }
+  private pump() {
+    for (const e of this.sim.events.splice(0)) this.relay(e);
+    const g = this.sim.goalLog;
+    while (this.goalLog.length < g.length) { const x = g[this.goalLog.length]; this.goalLog.push({ sid: x.who, team: x.team, clock: x.clock, own: x.own }); }
   }
-
-  /** A kick-off by `team` (the other one if it has nobody on the pitch): the ball on the centre spot, everyone in line, the centre forward to take it. */
-  private kickoff(team: 0 | 1) {
-    const sim = this.sim;
-    if (!this.teamOn(team) && this.teamOn((1 - team) as 0 | 1)) team = (1 - team) as 0 | 1;
-    sim.kickoff(team);
-    Object.assign(sim.ball, newBall());
-    sim.last = -1; sim.lastTeam = null; sim.pass = null; sim.scorer = -1; sim.fetcher = -1;
-    let taker = -1;
-    for (const t of [0, 1] as const) {
-      const on = [...this.seats.values()].filter(s => s.on && s.team === t).sort((a, b) => a.slot - b.slot);
-      on.forEach((s, i) => {
-        const last = i === on.length - 1, slot = last ? this.perSide - 1 : Math.min(s.slot, this.perSide - 2);
-        const k = campKickoffSpot(this.perSide, t, slot, t === team);
-        s.body = { x: k.x, z: k.z, vx: 0, vz: 0, f: k.f }; s.mx = s.mz = 0; s.act = null;
-        const p = sim.get(s.sid);
-        if (p) { sim.setHuman(s.sid, k.x, k.z, 0, 0, k.f); p.ask = null; p.kick = null; p.restUntil = sim.t; }
-        if (last && t === team) taker = s.sid;
-      });
-    }
-    sim.taker = taker; this.takerT = 0; this.pause = 0; this.lastPhase = 'kickoff';
-    this.stats.kickoffs++;
-    this.emit('kickoff', { team, sc: [sim.score[0], sim.score[1]] });
-  }
-  /** Out of play: the ball on its spot, at rest; the nearest player of the team to take it (the other team's if it has nobody on). */
-  private restart() {
-    const sim = this.sim;
-    if (!this.teamOn(sim.kickTeam) && this.teamOn((1 - sim.kickTeam) as 0 | 1)) sim.kickTeam = (1 - sim.kickTeam) as 0 | 1;
-    Object.assign(sim.ball, newBall(clamp(sim.spotX, -PITCH.hx + 0.3, PITCH.hx - 0.3), clamp(sim.spotZ, -PITCH.hz + 0.25, PITCH.hz - 0.25)));
-    sim.pass = null;
-    this.stats.restarts++;
-    this.pickTaker(false);
-  }
-  /** The set piece's taker: the nearest player of the kicking team (`other`: someone else than the one who waited too long, when there is one). */
-  private pickTaker(other: boolean): void {
-    const sim = this.sim, b = sim.ball;
-    let best = -1, bd = Infinity;
-    for (const s of this.seats.values()) {
-      if (!s.on || s.team !== sim.kickTeam || (other && s.sid === sim.taker)) continue;
-      const d = hyp(s.body.x - b.x, s.body.z - b.z);
-      if (d < bd) { bd = d; best = s.sid; }
-    }
-    if (best < 0 && other) best = sim.taker;
-    if (best < 0) {                                                     // nobody of that team on the pitch: the other team's ball
-      const t = (1 - sim.kickTeam) as 0 | 1;
-      if (this.teamOn(t)) { sim.kickTeam = t; return this.pickTaker(false); }
-    }
-    if (other) this.stats.retakers++;
-    sim.taker = best; this.takerT = 0;
-  }
-  private teamOn(t: 0 | 1) { for (const s of this.seats.values()) if (s.on && s.team === t) return true; return false; }
-  private end() {
-    if (this.stage === 'over') return;
-    this.stage = 'over';
-    this.emit('full', { sc: [this.sim.score[0], this.sim.score[1]] });
+  private relay(e: EEvent) {
+    const o: Partial<CampEvent> = {};
+    if (e.team !== undefined) o.team = e.team;
+    if (e.who !== undefined && e.who >= 0) o.who = e.who;
+    if (e.to !== undefined && e.to >= 0) o.to = e.to;
+    if (e.own) o.own = true;
+    if (e.d) o.d = e.d;
+    if (e.sc) o.sc = [e.sc[0], e.sc[1]];
+    this.emit(e.k as CampEventKind, o);
   }
   /** The server stops the match (nobody left, a fault): over now, no `full` result is drawn from it. */
-  stop() { this.stage = 'over'; }
-
+  stop() { this.sim.phase = 'over'; }
   private emit(k: CampEventKind, o: Partial<CampEvent>) {
-    const e: CampEvent = { n: ++this.n, k, c: Math.round(this.clock * 10), ...o };
+    const e: CampEvent = { n: ++this.n, k, c: Math.round(this.sim.clock * 10), ...o };
     this.events.push(e); this.fresh.push(e);
     if (this.events.length > EVENTS_KEPT) this.events.splice(0, this.events.length - EVENTS_KEPT);
   }
 
   // ------------------------------------------------------------------ what it shows
+  get clock() { return this.sim.clock; }
+  get half() { return this.sim.half; }
+  get stage(): 'play' | 'half' | 'over' { return this.sim.phase === 'over' ? 'over' : this.sim.phase === 'half' ? 'half' : 'play'; }
   get score(): [number, number] { return [this.sim.score[0], this.sim.score[1]]; }
-  get phase(): CampPhase { return this.stage === 'over' ? 'over' : this.stage === 'half' ? 'half' : this.sim.phase === 'fetch' ? 'goal' : this.sim.phase; }
+  get phase(): CampPhase { return this.sim.phase; }
   /** The winning team at the end (null: a draw). */
-  get winner(): 0 | 1 | null { const s = this.sim.score; return s[0] > s[1] ? 0 : s[1] > s[0] ? 1 : null; }
+  get winner(): 0 | 1 | null { return this.sim.winner; }
   snapshot(): CampSnapshot {
-    const sim = this.sim, b = sim.ball, players: CampSnapshot['players'] = [];
-    for (const s of this.seats.values()) if (s.on) players.push({ sid: s.sid, x: s.body.x, z: s.body.z, vx: s.body.vx, vz: s.body.vz, f: s.body.f, seq: s.seq });
-    const own = sim.last >= 0 && sim.humanHas(sim.last) ? sim.last : -1;
-    const ownTeam: -1 | 0 | 1 = own >= 0 ? this.seats.get(own)?.team ?? -1 : sim.pass ? sim.pass.team : -1;
-    const set = this.stage === 'play' && (sim.phase === 'kickoff' || sim.phase === 'restart');
-    return { k: this.tick, clock: this.clock, half: this.half, phase: this.phase, score: this.score, ball: { x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, vh: b.vh }, players, own, ownTeam, taker: set ? sim.taker : -1 };
+    const sim = this.sim, b = sim.ball;
+    const players: CampSnapshot['players'] = sim.players.map(p => row(p, this.seats.get(p.id)?.seq ?? 0));
+    const own = sim.owner, ot = sim.ownerTeam();
+    return { k: this.tick, clock: sim.clock, half: sim.half, phase: this.phase, score: this.score, ball: { x: b.x, z: b.z, h: b.h, vx: b.vx, vz: b.vz, vh: b.vh }, players, own, ownTeam: ot ?? -1, taker: sim.setPiece() ? sim.taker : -1 };
   }
 }
+const row = (p: EPlayer, seq: number): CampSnapshot['players'][number] => ({ sid: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, f: p.f, seq, st: p.st, t: p.t, d: p.d, k: p.k, side: p.side, hit: p.hit, lx: p.lx, lz: p.lz });
 
 /**
- * « Un seul gagnant » (the owner has not confirmed the rule; GRAND-CAMP-RULES-1.0.1.md « Points that need the owner's word » 1): the top scorer of the
- * winning team takes the pool; level scorers: the one who scored first. Own goals count for the team, never for a player. A winning team whose goals
- * were all own goals: the first of its players to have joined (`order`: its pitch numbers in joining order). One function, so the rule is easy to change.
+ * « Un seul gagnant »: the top scorer among the PEOPLE of the winning team takes the pool; level scorers: the one who scored first. Own goals and the
+ * AI's goals count for the team, never for a player. Nobody of the team scored: the first of its people to have joined (`order`).
  */
 export function campSingleWinner(goals: readonly CampGoal[], team: 0 | 1, order: readonly number[]): number {
   const count = new Map<number, { n: number; first: number }>();
@@ -284,14 +166,5 @@ export function campSingleWinner(goals: readonly CampGoal[], team: 0 | 1, order:
   let best = -1, bn = 0, bf = Infinity;
   for (const [sid, c] of count) if (c.n > bn || (c.n === bn && c.first < bf)) { best = sid; bn = c.n; bf = c.first; }
   return best >= 0 ? best : order[0] ?? -1;
-}
-
-const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-/** Keeps a body `r` m from (cx, cz) (out along the line from it; one standing on the point goes toward `away` along x: its own half). */
-function pushOut(b: CampBody, cx: number, cz: number, r: number, away: number) {
-  const dx = b.x - cx, dz = b.z - cz, d = hyp(dx, dz);
-  if (d >= r) return;
-  const ux = d > 1e-3 ? dx / d : away, uz = d > 1e-3 ? dz / d : 0;
-  b.x = cx + ux * r; b.z = cz + uz * r;
 }
 export { wrapAngle };
