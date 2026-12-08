@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH, SURFACE, newBall, stepBall, passSpeed } from '../src/game/footballSim';
-import { CampEngine, MANUAL, NEUTRAL, PROFILES, attrOf, roleOf, type EEvent } from '../src/multiplayer/campEngine';
+import { CampEngine, MANUAL, NEUTRAL, PROFILES, attrOf, passPick, roleOf, type EEvent } from '../src/multiplayer/campEngine';
 import { CampMatch } from '../src/multiplayer/campMatch';
 import { campSurface } from '../src/multiplayer/campProtocol';
 import { giveBall, putBall, run, scene, type SceneBody } from './helpers/campWatch';
@@ -164,5 +164,37 @@ describe('Grand Camp: passing assistance', () => {
     giveBall(e, 1); e.input(1, 0, -1); e.ask(1, 'pass', 0.4, MANUAL);
     run(e, 0.4);
     expect(e.ball.vz).toBeLessThan(-3); expect(e.pass).toBeNull();
+  });
+});
+
+describe('Grand Camp: restarts and a string of passes', () => {
+  it('at a kick-in the taker is put on the ball at once, facing the play — a person can pass the moment it is placed; the man the guide shows gets it', () => {
+    const e = scene([A({ x: -5, z: 12 }), A({ id: 2, slot: 1, x: 0, z: 6 }), D({ x: 8, z: -6 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })]);
+    putBall(e, -2, PITCH.hz + 1, { vz: 3 }, 11);
+    run(e, 1.2);
+    expect(e.phase).toBe('restart'); expect(e.spotKind).toBe('kick-in'); expect(e.taker).toBe(1);
+    const p = e.get(1)!;
+    expect(Math.hypot(p.x - e.ball.x, p.z - e.ball.z)).toBeLessThan(0.7); expect(Math.cos(p.f)).toBeLessThan(0);   // facing infield (−z)
+    e.input(1, 0.3, -1); e.ask(1, 'pass', 0.5, 2);
+    run(e, 2);
+    expect(e.phase).toBe('play'); expect(e.owner === 2 || e.last === 2).toBe(true);
+  });
+  it('ten passes in a row between four teammates, nobody in the way, each to the man the guide (passPick) shows: every one received', () => {
+    const e = scene([A({ x: -10, z: -6 }), A({ id: 2, slot: 1, x: -10, z: 6 }), A({ id: 3, slot: 2, x: 0, z: 6 }), A({ id: 4, slot: 3, x: 0, z: -6 }), D({ x: 18, z: 14 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })]);
+    giveBall(e, 1);
+    const order = [2, 3, 4, 1];
+    let got = 0;
+    for (let i = 0; i < 10; i++) {
+      const from = e.owner, to = order[(order.indexOf(from) + 1) % 4];
+      const p = e.get(from)!, q = e.get(to)!, aim = Math.atan2(q.x - e.ball.x, q.z - e.ball.z);
+      const pick = passPick(e.players.map(b => ({ id: b.id, team: b.team, x: b.x, z: b.z, keeper: b.keeper })), from, 0, e.ball.x, e.ball.z, aim, false);
+      expect(pick).toBe(to);
+      e.input(from, Math.sin(aim), Math.cos(aim)); p.aim = aim; e.ask(from, 'pass', 0.5, pick);
+      run(e, 0.3); e.input(from, 0, 0);
+      run(e, 3, x => x.owner === to);
+      if (e.owner === to) got++;
+      e.input(to, 0, 0); run(e, 0.4);
+    }
+    expect(got).toBe(10);
   });
 });

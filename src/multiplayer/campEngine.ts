@@ -993,7 +993,7 @@ export class CampEngine {
     for (const p of this.players) {
       if (p.keeper || p.st !== ST.free || this.t < p.rest || p.ghost > this.t) continue;
       if (b.h > FOOT.low && p.id !== chest) continue;
-      if (this.setPiece() && p.id !== this.taker) continue;
+      if (this.setPiece() && (p.id !== this.taker || this.phase === 'restart')) continue;   // a restart is taken with a kick (a pass, a cross), not dribbled
       // a pass or a shot is not run down and trapped by the one who struck it (his stick still points where he sent it)
       if (fast && ((pass && pass.from === p.id && this.t - pass.t < 1.2) || (this.shotBy === p.id && this.t - this.shotAt < 1.2))) continue;
       // a pass is its man's: a teammate it runs past lets it go to him (an opponent may still cut it out)
@@ -1136,7 +1136,13 @@ export class CampEngine {
       let best: EPlayer | null = null, bd = Infinity;
       for (const p of this.players) if (p.team === this.kickTeam && !p.keeper) { const d = hyp(p.x - b.x, p.z - b.z) - (p.human ? 2 : 0); if (d < bd) { bd = d; best = p; } }
       this.taker = best?.id ?? -1;
-      if (!best) this.play();
+      if (!best) { this.play(); return; }
+      // the taker on the ball at once (a cut, as on television): just behind it, facing the play — infield and up from a kick-in, at the box from
+      // a corner, at the goal from a free kick. The pass is his the moment he wants it (✕ to the man the guide shows, ○ a cross).
+      const d = this.dir(best.team), k = this.spotKind;
+      const tx = k === 'corner' ? d * (PITCH.hx - 6) : k === 'kick-in' ? b.x + d * 5 : d * PITCH.hx, tz = k === 'kick-in' ? b.z * 0.3 : 0;
+      const ux0 = tx - b.x, uz0 = tz - b.z, un = hyp(ux0, uz0) || 1, ux = ux0 / un, uz = uz0 / un;
+      best.x = b.x - ux * 0.5; best.z = b.z - uz * 0.5; best.vx = best.vz = 0; best.f = best.aim = Math.atan2(ux, uz); best.st = ST.free; best.t = 0; best.rest = this.t + 0.12;
       return;
     }
     if (this.setPiece() && this.phaseT > 7) {

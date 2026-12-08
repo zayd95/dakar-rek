@@ -72,6 +72,7 @@ import { online, onlineHooks, setOnline } from './online/api';
 import { campSession } from './online/campSession';
 import { POUCE_COUNTERS, pouceWanted, setPouceOn } from './economy/pouce';
 import { grandCamp } from './game/grandCamp';
+import { FramePace } from './core/framePace';
 import { visitDeps } from './online/visit';
 import { fakeOnlineRequested, installFakeOnline } from './online/fake';
 import { openConversation, startMessageNotices, withdrawReceived } from './ui/phone/apps/messages';
@@ -1793,13 +1794,19 @@ const prof = new Map<string, number>();
 const profMark = (name: string, t0: number) => { const v = performance.now() - t0; const o = prof.get(name); prof.set(name, o === undefined ? v : o * 0.92 + v * 0.08); };
 /** ?debug: the game paused, advanced frame by frame by `__dakar.step` (scripts/check-gait.mjs). */
 let stepping = false;
+/** A Grand Camp match: a steady 30 images/s on a phone that cannot hold 60 (src/core/framePace.ts); the game's own work of the last frame drawn. */
+const pace = new FramePace();
+let workMs = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (!stepping && !pace.vsync(now, grandCamp.playing, workMs)) return;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const w0 = performance.now();
   if (!stepping) frameStep(now, dt);
+  workMs = performance.now() - w0;
   if (frameStats.enabled && world) {                        // « Mesure de fluidité » (src/core/frameStats.ts): this frame filed under where the player is
     if (!frameStats.gpu) frameStats.gpu = gpuName(renderer.getContext());
-    frameStats.tick(now, `${(HUB_NAMES[world.id] ?? world.id).split(' · ')[0]} · ${inside ? 'dans un logement' : document.body.classList.contains('ridepad') ? 'au volant' : 'à pied'}`, renderer.info.render.calls, renderer.info.render.triangles);
+    frameStats.tick(now, `${(HUB_NAMES[world.id] ?? world.id).split(' · ')[0]} · ${grandCamp.playing ? `Grand Camp${pace.capped ? ' (repli 30 img/s)' : ''}` : inside ? 'dans un logement' : document.body.classList.contains('ridepad') ? 'au volant' : 'à pied'}`, renderer.info.render.calls, renderer.info.render.triangles);
   }
   updateFrameMeter(now);
   textureSweep.tick(scene, now);                            // (every 20 s: what the scene draws with, for the sweep at the next district change)
