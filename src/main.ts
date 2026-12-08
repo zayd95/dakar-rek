@@ -1992,12 +1992,15 @@ resize(); applyQuality();
 /** The modules are initialised and the first hub is loaded (the debug API's trips wait for it). */
 let started = false, markStarted = () => {};
 const whenStarted = new Promise<void>(r => { markStarted = r; });
-// The preview's host serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as they are fetched.
+// The preview on the Claude host, which serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as
+// they are fetched — when the plain .glb is not there (a static host such as Vercel serves it as it is).
 if (import.meta.env.VITE_CAMP_PREVIEW === '1') {
   const plain = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!/\.glb(\?|$)/.test(u)) return plain(input, init);
+    const r0 = await plain(input, init).catch(() => null);
+    if (r0 && r0.ok && !(r0.headers.get('content-type') ?? '').includes('text/html')) return r0;
     const r = await plain(u.replace(/\.glb(\?|$)/, '.glb.json$1'), init);
     if (!r.ok) return r;
     const j = await r.json() as { b64: string }, raw = atob(j.b64), bin = new Uint8Array(raw.length);
