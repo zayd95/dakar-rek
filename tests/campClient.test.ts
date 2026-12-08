@@ -261,7 +261,8 @@ describe('Grand Camp client: the match', () => {
     // the same sticks without the ball, a teammate on it: the first eight at the easy run, the sprinted ones at the full run
     clock += 50; ws.recv(encodeSnap(snap(11, 3, 0, { own: 9, ownTeam: 1 })));
     expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run, 6);
-    // SPRINT held in defence is the server's pressing help: its body is followed, not predicted
+    // ✕ held in defence (contain) is the server's help: its body is followed, not predicted
+    for (let i = 0; i < 2; i++) { clock += 50; c.input(0, 1, 0, undefined, 0.6, 5); }
     clock += 50; ws.recv(encodeSnap(snap(12, 3, 0, { own: 1, ownTeam: 0 })));
     expect(c.predict()).toEqual({ x: 3, z: 1, vx: 0, vz: 0, f: 0 });
     // SPRINT let go: predicted again, and no faster than the easy run

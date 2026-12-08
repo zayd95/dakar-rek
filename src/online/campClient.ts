@@ -243,7 +243,7 @@ export class CampClient {
     const sub = Math.max(1, Math.round(60 / this.hz)), ball = s!.own === sid;
     // (SPRINT held without the ball in defence is the server's pressing help: not predicted, the server's body is followed)
     const mine = this.state.roster?.find(r => r.sid === this.state.sid)?.team ?? -1;
-    if (this.stick.h & 1 && !ball && s!.ownTeam !== mine) return b;
+    if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
     for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : 0.84); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top); }
     return b;
   }

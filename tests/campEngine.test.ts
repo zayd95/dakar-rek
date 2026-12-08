@@ -349,14 +349,14 @@ describe('Grand Camp engine: tackles and slides', () => {
   it('a slide knocks the ball away and puts the slider on the ground; he gets up again', () => {
     const N = 20;
     const tries = seeds(N).map(seed => {
-      // Grand Camp 3: the tackle is picked for the person — a slide when the ball is out of a standing tackle's reach and the man comes at pace
+      // Grand Camp 4: « ○ » without the ball is a slide, always (« □ » a standing tackle): the man coming at pace, the ball out of a standing tackle's reach
       const e = scene([A(), D({ x: 1, z: 0.5, f: -Math.PI / 2 })], { seed });
       giveBall(e, 1); e.input(1, 1, 0, 1);
       run(e, 0.3);
-      e.ask(11, seed % 2 ? 'shot' : 'tackle');                                         // « tir » without the ball, or « tacle »: the same
-      const states: number[] = []; let knocked = 0, top = 0;
-      const ev = run(e, 2.4, x => { const p = x.get(11)!; if (states[states.length - 1] !== p.st) states.push(p.st); top = Math.max(top, Math.hypot(p.vx, p.vz)); if (x.last === 11) knocked = Math.max(knocked, ballSpeed(x)); });
-      return { e, ev, states, knocked, top };
+      e.ask(11, 'slide');
+      const states: number[] = []; let knocked = 0, top = 0, after = -1, kept = false;
+      const ev = run(e, 2.4, x => { const p = x.get(11)!; if (states[states.length - 1] !== p.st) states.push(p.st); top = Math.max(top, Math.hypot(p.vx, p.vz)); if (x.last === 11) knocked = Math.max(knocked, ballSpeed(x)); if (knocked > 6 && after < 0) after = x.t; if (after >= 0 && x.t - after < 0.4 && x.owner === 1) kept = true; });
+      return { e, ev, states, knocked, top, kept };
     });
     const won = tries.filter(r => of(r.ev, 'slide')[0]?.d === 'won');
     expect(won.length).toBeGreaterThan(N * 0.7);
@@ -368,7 +368,7 @@ describe('Grand Camp engine: tackles and slides', () => {
     }
     for (const r of won) {
       expect(r.knocked).toBeGreaterThan(6);                                            // knocked away, not kept
-      expect(r.e.owner).not.toBe(1);
+      expect(r.kept).toBe(false);                                                        // (he may run onto it again later: his to chase)
     }
     // the same ask with the ball within a standing tackle's reach: the foot goes in, he stays on his feet
     for (const k of ['shot', 'tackle'] as const) {
@@ -389,7 +389,7 @@ describe('Grand Camp engine: tackles and slides', () => {
     expect(waited).toBeGreaterThan(0.3 + 0.05);                                        // (not at once: when the ball came within reach)
     // a body on the ground does not play the ball
     const g = scene([D()], { seed: 1 });
-    putBall(g, 4, 0.2, { vx: 3.5 }); g.input(11, 1, 0); run(g, 1 / 60); g.ask(11, 'shot');                // (a loose ball running away from him, out of a standing tackle's reach: a slide)
+    putBall(g, 4, 0.2, { vx: 3.5 }); g.input(11, 1, 0); run(g, 1 / 60); g.ask(11, 'slide');               // (a loose ball running away from him, out of a standing tackle's reach: a slide)
     expect(g.get(11)!.st).toBe(ST.slide);
     run(g, 2, x => x.get(11)!.st === ST.down);
     expect(g.get(11)!.st).toBe(ST.down);

@@ -31,7 +31,7 @@ export const RUN_EASY = 0.84;
 /** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
 export const TACKLE_SET = 0.12;
 
-export type EAction = 'pass' | 'through' | 'shot' | 'skill' | 'tackle';
+export type EAction = 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide';
 export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw' | 'through';
 export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock';
 /** A body's state: free, a kick's wind-up and follow-through, a tackle's lunge, a slide, down on the ground, off balance, a skill move, a keeper's dive, a keeper holding the ball, celebrating. */
@@ -58,7 +58,7 @@ export interface EPlayer {
   /** The stick (length ≤ 1) and where it points (the facing when it is at rest). */
   mx: number; mz: number; aim: number;
   /** A person's own stick as given (`mx`, `mz` are what moves the body: the stick, or the pressing help while SPRINT is held in defence); SPRINT held; a tackle wanted until then (struck as soon as the ball is in reach). */
-  ix: number; iz: number; sprint: boolean; tkl: number;
+  ix: number; iz: number; sprint: boolean; contain: boolean; tkl: number; tklSlide: boolean; giveGo: number;
   st: StCode; t: number; d: number;
   /** The state's kind (a kick's, a skill's: index in KICK_KINDS / SKILL_KINDS), the foot used (1 right, −1 left), whether its contact happened. */
   k: number; side: 1 | -1; hit: boolean;
@@ -151,7 +151,7 @@ export class CampEngine {
     const p: EPlayer = {
       id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot,
       pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35),
-      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, tkl: 0,
+      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, tkl: 0, tklSlide: false, giveGo: 0,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
@@ -162,7 +162,7 @@ export class CampEngine {
   }
   get(id: number) { return this.byId.get(id) ?? null; }
   /** A person takes this body (or gives it back to the AI: a drop). */
-  setHuman(id: number, human: boolean) { const p = this.byId.get(id); if (p && !p.keeper) { p.human = human; p.mx = p.mz = p.ix = p.iz = 0; p.sprint = false; p.tkl = 0; p.ask = null; } }
+  setHuman(id: number, human: boolean) { const p = this.byId.get(id); if (p && !p.keeper) { p.human = human; p.mx = p.mz = p.ix = p.iz = 0; p.sprint = p.contain = false; p.tkl = 0; p.ask = null; } }
   dir(team: 0 | 1) { return team === 0 ? 1 : -1; }
   /** Starts the match: everyone in place, `firstKick` kicks off. */
   start() { this.kickoff(this.firstKick); }
@@ -173,7 +173,7 @@ export class CampEngine {
     const p = this.byId.get(id); if (!p) return;
     const m = hyp(mx, mz), k = m > 1 ? 1 / m : 1;
     p.ix = p.mx = mx * k; p.iz = p.mz = mz * k;
-    p.sprint = (hold & 1) !== 0;
+    p.sprint = (hold & 1) !== 0; p.contain = (hold & 4) !== 0;
     if (hold & 2) this.rushUntil[p.team] = this.t + 0.3;
     if (m > 0.15) p.aim = Math.atan2(mx, mz);
   }
@@ -190,7 +190,12 @@ export class CampEngine {
   }
   private act(p: EPlayer, k: EAction, power: number, fresh: boolean) {
     // « Tacle » is only ever a tackle: asked a moment after the ball was won, it does nothing (never a kick)
-    if (k === 'tackle') { if (this.phase === 'play' && this.ownerTeam() !== p.team && fresh && !this.defend(p)) p.tkl = this.t + 0.5; return; }
+    // « □ » is a standing tackle and « ○ » a slide, only ever (never a kick); asked a step early, it waits half a second for the ball
+    if (k === 'tackle' || k === 'slide') {
+      p.tklSlide = k === 'slide';
+      if (this.phase === 'play' && this.ownerTeam() !== p.team && fresh && !this.defend(p)) p.tkl = this.t + 0.5;
+      return;
+    }
     const can = this.canKick(p, k === 'shot');
     if (k === 'skill') {
       if (can && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
@@ -202,7 +207,7 @@ export class CampEngine {
     if (!fresh) return;
     const theirs = this.ownerTeam() === ((1 - p.team) as 0 | 1) && this.owner >= 0;
     if (!theirs && this.incoming(p)) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.8 }; return; }
-    if (k === 'pass' || k === 'through') { p.call = this.t + 1.6; return; }
+    if (k === 'pass' || k === 'through' || k === 'lob') { p.call = this.t + 1.6; return; }
     if (this.setPiece()) return;
     // « Tacle »: the foot goes in as soon as the ball is in reach (asked a step early, it waits half a second for it)
     if (this.ownerTeam() !== p.team && !this.defend(p)) p.tkl = this.t + 0.5;
@@ -214,6 +219,8 @@ export class CampEngine {
   private defend(p: EPlayer): boolean {
     const at = this.ballAt(0.12, V3), d = hyp(at.x - p.x, at.z - p.z), o = this.byId.get(this.owner);
     if (this.ball.h > 1.2 || this.ball.net) return false;
+    if (p.human && !p.tklSlide) { if (d <= 3.1) { this.tackle(p, false); return true; } return false; }
+    if (p.human && p.tklSlide) { if (d <= 5.4) { this.tackle(p, true); return true; } return false; }
     if (d <= 3.1) { this.tackle(p, false); return true; }
     if (d > 5.4) return false;
     const away = !!o && o.team !== p.team && ((o.x - p.x) * -this.dir(p.team) > 0.4 || hyp(o.vx, o.vz) > 5.5);
@@ -251,6 +258,11 @@ export class CampEngine {
       // into the space ahead of the teammate best placed to run onto it (the furthest up that way)
       const q = this.runner(p, p.aim);
       kind = 'through';
+      if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
+    } else if (k === 'lob') {
+      // « ○ »: a lofted pass or a cross, to the teammate best placed that way (into the box when the ball is out wide near their goal)
+      const q = this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
+      kind = 'lob';
       if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
     } else if (k === 'pass') {
       // a person's pass always finds someone: nobody where the stick points, the best placed teammate anywhere
@@ -349,6 +361,7 @@ export class CampEngine {
       if (lofted) { const T = 0.5 + D * 0.04; speed = (D / T) * 1.05; lift = 4.9 * T; } else { speed = clamp(passSpeed(D, 3.2), 8, 20); lift = 0; }
       this.stats.passes++;
       this.pass = to >= 0 ? this.newPass(p, to) : null;
+      if (p.human && to >= 0) p.giveGo = this.t + 1.8;             // a person's pass: he goes on, for the one-two
       this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: 'through' });
     } else if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
       const q = this.byId.get(p.kTo);
@@ -364,6 +377,7 @@ export class CampEngine {
       else { speed = clamp(passSpeed(D, 6.5 + 0.25 * D), 9.5, 21) * (kind === 'throw' ? 0.9 : 1); lift = kind === 'throw' ? 1.2 : 0; }
       this.stats.passes++;
       this.pass = to >= 0 ? this.newPass(p, to) : null;
+      if (p.human && to >= 0) p.giveGo = this.t + 1.8;             // a person's pass: he goes on, for the one-two
       this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: kind });
     } else if (kind === 'shot') {
       // toward the stick, helped inside the posts when it would go close
@@ -551,9 +565,11 @@ export class CampEngine {
       else {
         p.mx = p.ix; p.mz = p.iz;
         if (this.owner === p.id && p.st === ST.free) this.closeControl(p);
+        // the pass coming to him, the stick let go: he goes to meet it (the first touch is his to make)
+        else if (this.pass && this.pass.to === p.id && p.st === ST.free && this.assist && hyp(p.ix, p.iz) < 0.3) this.assist(this, p);
         const ot = this.ownerTeam();
-        // SPRINT held without the ball: taken to the man on it (or onto the loose ball); the stick pushed the other way has the last word
-        if (p.sprint && this.assist && this.phase === 'play' && p.st === ST.free && ot !== p.team && this.owner !== p.id) {
+        // « ✕ » held without the ball (contain): taken to the man on it (or onto the loose ball); the stick pushed the other way has the last word
+        if (p.contain && this.assist && this.phase === 'play' && p.st === ST.free && ot !== p.team && this.owner !== p.id) {
           this.assist(this, p);
           if (hyp(p.ix, p.iz) > 0.6 && p.ix * p.mx + p.iz * p.mz < -0.2 * hyp(p.mx, p.mz)) { p.mx = p.ix; p.mz = p.iz; }
         }
@@ -759,7 +775,7 @@ export class CampEngine {
           // called out (« Sortie gardien »): he goes down at the man's feet — he gets it, or he is beaten and on the ground
           if (this.rushUntil[p.team] <= this.t || d > 0.75) continue;
           if (this.rand() > 0.45 + 0.35 * p.skill) { p.st = ST.down; p.t = 0; p.d = 0.8; this.rushUntil[p.team] = 0; continue; }
-          this.emit('save', { who: p.id, team: p.team, d: 'smother' });
+          this.stats.saves++; this.emit('save', { who: p.id, team: p.team, d: 'smother' });
           this.take(p); continue;
         }
         if (o && o.team === p.team) continue;
@@ -816,7 +832,8 @@ export class CampEngine {
     const b = this.ball, m = hyp(p.ix, p.iz);
     if (m < 0.2 || b.net || b.h > FOOT.low) return;
     const dx = p.ix / m, dz = p.iz / m, rx = b.x + b.vx * 0.12 - p.x, rz = b.z + b.vz * 0.12 - p.z, dist = hyp(rx, rz);
-    if (dist > 3 || (rx * dx + rz * dz) > 0.35 + 0.1 * dist) return;              // the ball is ahead on the new line: run on
+    const ahead = rx * dx + rz * dz, lat = Math.abs(rx * dz - rz * dx);
+    if (dist > 3 || (ahead > 0.1 && lat < Math.max(0.7, ahead * 1.2))) return;   // the ball is ahead on the new line (or about to be touched): run on
     const tx = rx - dx * 0.42, tz = rz - dz * 0.42, t = hyp(tx, tz) || 1, k = Math.min(m, 0.4 + t * 0.6);
     p.mx = (tx / t) * k; p.mz = (tz / t) * k;
   }

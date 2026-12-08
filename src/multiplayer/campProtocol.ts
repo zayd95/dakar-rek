@@ -19,7 +19,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 3;
+export const CAMP_VERSION = 4;
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 
@@ -132,7 +132,7 @@ export interface CampListing {
 export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over'] as const;
 export type CampPhase = typeof CAMP_PHASES[number];
 /** PASSE · PROFONDEUR (a through ball) · TIR (without the ball: a tackle) · the technique of a SPRINT tap (a skill move) · CHANGER (another teammate's body). */
-export type CampAction = 'pass' | 'through' | 'shot' | 'dribble' | 'switch' | 'tackle';
+export type CampAction = 'pass' | 'through' | 'lob' | 'shot' | 'dribble' | 'switch' | 'tackle' | 'slide';
 export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone'
   /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
   | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff';
@@ -292,11 +292,11 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
   const k = m > 1 ? 1 / m : 1;
   const out: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s: v.s, mx: v.mx * k, mz: v.mz * k, f: wrapAngle(v.f) };
   if (v.a !== undefined) {
-    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble' && v.a !== 'through' && v.a !== 'switch' && v.a !== 'tackle') return null;
+    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble' && v.a !== 'through' && v.a !== 'switch' && v.a !== 'tackle' && v.a !== 'lob' && v.a !== 'slide') return null;
     if (v.p !== undefined && (!fin(v.p) || v.p < 0 || v.p > 1)) return null;
     out.a = v.a; out.p = v.p === undefined ? 0.6 : v.p;
   } else if (v.p !== undefined) return null;
-  if (v.h !== undefined) { if (!whole(v.h) || v.h < 0 || v.h > 3) return null; if (v.h) out.h = v.h; }
+  if (v.h !== undefined) { if (!whole(v.h) || v.h < 0 || v.h > 7) return null; if (v.h) out.h = v.h; }
   return out;
 }
 

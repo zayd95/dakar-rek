@@ -29,7 +29,7 @@ export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
 export const isAiSid = (sid: number) => sid >= CAMP_AI_SID;
 
 const EVENTS_KEPT = 600;
-const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'shot' | 'skill' | 'tackle'> = { pass: 'pass', through: 'through', shot: 'shot', dribble: 'skill', tackle: 'tackle' };
+const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide'> = { pass: 'pass', through: 'through', lob: 'lob', shot: 'shot', dribble: 'skill', tackle: 'tackle', slide: 'slide' };
 /** Changing body: not twice within this long by itself (s); CHANGER pressed again within `again` s goes on to the next best. */
 const SWITCH = { auto: 0.9, again: 2.5 } as const;
 const hyp = Math.hypot;
@@ -89,8 +89,6 @@ export class CampMatch {
     const b = e.get(seat.body); if (!b) return;
     e.input(seat.body, mx, mz, hold);
     if (Math.hypot(mx, mz) <= 0.15) b.aim = wrapAngle(f);
-    // PASSE without the ball while the other team has it is CHANGER (the same button, the same place)
-    if (act === 'pass' && e.phase === 'play' && e.owner !== seat.body && e.ownerTeam() === ((1 - seat.team) as 0 | 1)) { this.change(seat, true); act = undefined; }
     if (act) e.ask(seat.body, ACTION[act], p);
     this.stats.inputs++;
   }

@@ -145,11 +145,11 @@ describe('Grand Camp control: CHANGER', () => {
     send(m, 1, 'switch');
     expect(m.bodyOf(1)).toBe(mates[0]);
   });
-  it('PASSE without the ball while the opponents have it is CHANGER too — not a call for the ball; with my team on the ball it is a call, and my body stays mine', () => {
+  it('Grand Camp 4: « ✕ » without the ball while the opponents have it is no change of player (CHANGER is its own button: ✕ held is contain); with my team on the ball it is a call, and my body stays mine', () => {
     const { m, e, mates, opp } = defending();
     send(m, 1, 'pass');
-    expect(m.bodyOf(1)).toBe(mates[0]);
-    expect(e.get(mates[0])!.call).toBeLessThanOrEqual(e.t); expect(e.get(1)!.call).toBeLessThanOrEqual(e.t);
+    expect(m.bodyOf(1)).toBe(1); expect(m.bodyOf(1)).not.toBe(mates[0]);
+    expect(e.get(mates[0])!.call).toBeLessThanOrEqual(e.t);
     // my team's ball (a teammate of another person... here: a pass of ours on its way to nobody of mine): « pass » calls for it
     const n = match([{ sid: 1, team: 0 }, { sid: 2, team: 0 }], { perSide: 3 });
     put(n, 1, -8, 6); put(n, 2, 0, 0, Math.PI / 2); for (const id of ais(n, 1)) put(n, id, 15, 10);
@@ -173,7 +173,7 @@ describe('Grand Camp control: CHANGER', () => {
     put(m, 2, -6.5, 0.3); put(m, a, 6, 6); put(m, 1, 12, -8);
     giveBall(e, opp[0], 0.4); m.step();
     const mine: number[] = [];
-    for (let i = 0; i < 8; i++) { send(m, 1, i % 3 === 2 ? 'pass' : 'switch'); mine.push(m.bodyOf(1)); expect(m.bodyOf(2)).toBe(2); expect(e.get(2)!.human).toBe(true); sound(m, `press ${i + 1}`); }
+    for (let i = 0; i < 8; i++) { send(m, 1, 'switch'); mine.push(m.bodyOf(1)); expect(m.bodyOf(2)).toBe(2); expect(e.get(2)!.human).toBe(true); sound(m, `press ${i + 1}`); }
     expect(mine).toEqual([a, 1, a, 1, a, 1, a, 1]);                                     // the one free teammate and my own body, turn about
     // and she cannot take mine
     for (let i = 0; i < 4; i++) { send(m, 2, 'switch'); expect(m.bodyOf(2)).not.toBe(m.bodyOf(1)); sound(m, `her press ${i + 1}`); }
@@ -412,7 +412,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
 
 describe('Grand Camp control: on the wire', () => {
   it('a real match’s `ctl` survives the wire as it changes; the client accepts the frame; version 3', () => {
-    expect(CAMP_VERSION).toBe(3);
+    expect(CAMP_VERSION).toBe(4);
     const m = match([{ sid: 1, team: 0 }, { sid: 7, team: 1 }]), e = m.sim, [a] = ais(m, 0), opp = ais(m, 1);
     put(m, 1, 12, -8); put(m, a, -6.5, 0.4); put(m, opp[0], -5, 0, -Math.PI / 2); put(m, 7, 15, 10);
     giveBall(e, opp[0], 0.4); m.step();
@@ -428,16 +428,16 @@ describe('Grand Camp control: on the wire', () => {
   });
   it('the frames of the pad: every action and the hold bits are accepted as sent; an action the protocol does not know is refused whole', () => {
     const ok = (v: unknown) => { const r = parseCampClient(v); return r.ok ? r.msg : null; };
-    const acts: CampAction[] = ['pass', 'through', 'shot', 'dribble', 'switch', 'tackle'];
-    for (const a of acts) for (const h of [0, 1, 2, 3]) {
+    const acts: CampAction[] = ['pass', 'through', 'lob', 'shot', 'dribble', 'switch', 'tackle', 'slide'];
+    for (const a of acts) for (const h of [0, 1, 2, 3, 4, 5, 7]) {
       const sent = { type: 'in', s: 3, mx: 0.6, mz: -0.8, f: 1, a, p: 0.5, ...(h ? { h } : {}) };
       expect(ok(JSON.parse(JSON.stringify(sent))), `${a} ${h}`).toEqual(sent);
     }
     expect(ok({ type: 'in', s: 3, mx: 0, mz: 0, f: 0, h: 1 })).toEqual({ type: 'in', s: 3, mx: 0, mz: 0, f: 0, h: 1 });
-    for (const a of ['slide', 'skill', 'sprint', 'change', 'SWITCH', 'through ', '', 5, null, {}, ['switch']]) {
+    for (const a of ['cross', 'skill', 'sprint', 'change', 'SWITCH', 'through ', '', 5, null, {}, ['switch']]) {
       const r = parseCampClient({ type: 'in', s: 3, mx: 0, mz: 0, f: 0, a });
       expect(r, JSON.stringify(a)).toEqual({ ok: false, reason: 'invalid' });
     }
-    for (const h of [4, 8, -1, 0.5, '1', null]) expect(ok({ type: 'in', s: 3, mx: 0, mz: 0, f: 0, h }), JSON.stringify(h)).toBeNull();
+    for (const h of [8, 16, -1, 0.5, '1', null]) expect(ok({ type: 'in', s: 3, mx: 0, mz: 0, f: 0, h }), JSON.stringify(h)).toBeNull();
   });
 });

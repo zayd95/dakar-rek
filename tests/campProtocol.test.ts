@@ -114,15 +114,15 @@ describe('Grand Camp protocol: client frames', () => {
     expect((ok({ type: 'in', s: 1, mx: 0, mz: 0, f: 7 }) as { f: number }).f).toBeCloseTo(wrapAngle(7), 9);
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'shot', p: 0.8 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'shot', p: 0.8 });
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'dribble' })).toMatchObject({ a: 'dribble', p: 0.6 });
-    // Grand Camp 3: the pad's actions — PASSE, PROFONDEUR, TIR, the skill move, CHANGER, the tackle — and nothing else
-    for (const a of ['pass', 'through', 'shot', 'dribble', 'switch', 'tackle']) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), a).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a, p: 0.6 });
-    for (const a of ['slide', 'skill', 'sprint', 'lob', 'Pass', '', 'pass ', 0, 1, null, true, ['pass'], { a: 'pass' }]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), JSON.stringify(a)).toBeNull();
-    // the buttons held (`h`: 1 SPRINT, 2 « Sortie gardien »): a whole number 0…3, left out of the frame when nothing is held
+    // Grand Camp 4: the pad's actions — ✕ pass, △ through ball, ○ lob or slide, □ shot or standing tackle, GESTE, CHANGER — and nothing else
+    for (const a of ['pass', 'through', 'lob', 'shot', 'dribble', 'switch', 'tackle', 'slide']) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), a).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a, p: 0.6 });
+    for (const a of ['cross', 'skill', 'sprint', 'contain', 'Pass', '', 'pass ', 0, 1, null, true, ['pass'], { a: 'pass' }]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a }), JSON.stringify(a)).toBeNull();
+    // the buttons held (`h`: 1 SPRINT, 2 the keeper comes out, 4 contain): a whole number 0…7, left out of the frame when nothing is held
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 1 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 1 });
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'through', p: 0.4, h: 3 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, a: 'through', p: 0.4, h: 3 });
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 2 })).toMatchObject({ h: 2 });
     expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h: 0 })).toEqual({ type: 'in', s: 1, mx: 0, mz: 1, f: 0 });
-    for (const h of [4, -1, 1.5, NaN, '1', true, null, [1]]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h }), JSON.stringify(h)).toBeNull();
+    for (const h of [8, -1, 1.5, NaN, '1', true, null, [1]]) expect(ok({ type: 'in', s: 1, mx: 0, mz: 1, f: 0, h }), JSON.stringify(h)).toBeNull();
     // every frame the parser accepts survives the wire as it is
     for (const m of [{ type: 'in', s: 4, mx: 0.6, mz: -0.8, f: 1, a: 'switch', p: 0.6, h: 1 }, { type: 'in', s: 5, mx: 0, mz: 0, f: -2, h: 3 }, { type: 'in', s: 6, mx: 0, mz: 1, f: 0, a: 'tackle', p: 1 }])
       expect(ok(JSON.parse(JSON.stringify(ok(m))))).toEqual(m);
@@ -156,7 +156,7 @@ describe('Grand Camp protocol: the match on the wire', () => {
     own: 1, ownTeam: 0, taker: -1, ctl: [[1, 100], [7, 7]],
   };
   it('a snapshot round-trips to the centimetre — the bodies’ states with it — and the client accepts what the server sends', () => {
-    expect(CAMP_VERSION).toBe(3);
+    expect(CAMP_VERSION).toBe(4);
     const w = encodeSnap(snap), back = decodeSnap(w);
     expect(back.k).toBe(1234); expect(back.clock).toBeCloseTo(61.3, 5); expect(back.phase).toBe('play'); expect(back.score).toEqual([2, 1]);
     expect(Math.abs(back.ball.x - 3.456)).toBeLessThan(0.006); expect(Math.abs(back.players[0].f - 1.5708)).toBeLessThan(0.006);
