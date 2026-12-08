@@ -15,8 +15,9 @@ import { giveBall, putBall, run, scene, type SceneBody } from './helpers/campWat
  */
 const of = <E extends { k: string }>(ev: readonly E[], k: string) => ev.filter(e => e.k === k);
 /** A match in open play, everyone standing; `still`: the AI thinks nothing (its bodies stand where they are put). */
-function match(seats: CampSeatIn[], o: { perSide?: number; seed?: number; still?: boolean } = {}) {
-  const m = new CampMatch(seats, { seed: o.seed ?? 1, perSide: o.perSide ?? 5, hz: 60 }), e = m.sim;
+/** A match for a test of the pad (`auto`: the change of player by itself in defence; off unless asked, so CHANGER is looked at alone). */
+function match(seats: CampSeatIn[], o: { perSide?: number; seed?: number; still?: boolean; auto?: boolean } = {}) {
+  const m = new CampMatch(seats, { seed: o.seed ?? 1, perSide: o.perSide ?? 5, hz: 60, autoSwitch: o.auto ?? false }), e = m.sim;
   if (o.still !== false) e.brain = null;
   e.phase = 'play'; e.phaseT = 0; e.taker = -1;
   for (const p of e.players) { p.vx = p.vz = 0; p.rest = 0; }
@@ -135,6 +136,32 @@ describe('Grand Camp control: CHANGER', () => {
     // a man goal-side before a nearer one caught upfield; the far one last; my own body is not offered back before the others were; then round again
     expect(seen).toEqual([mates[0], mates[2], mates[1], mates[3], mates[0]]);
     expect(m.sim.stats.passes).toBe(0); expect(e.owner).toBe(ais(m, 1)[0]);            // (nothing was played: only the body changed)
+  });
+  it('by itself in defence: far from their man on the ball, I am given the teammate best placed to stop him — no CHANGER needed', () => {
+    const m = match([{ sid: 1, team: 0 }], { auto: true }), e = m.sim, mates = ais(m, 0), opp = ais(m, 1);
+    put(m, 1, 12, -8); put(m, mates[0], -7, 0.5); put(m, mates[1], -2, 0); put(m, mates[2], -10, 2); put(m, mates[3], 10, 8);
+    put(m, opp[0], -5, 0, -Math.PI / 2); opp.slice(1).forEach((id, i) => put(m, id, 14, -10 + i * 5));
+    giveBall(e, opp[0], 0.4);
+    m.step();
+    expect(m.bodyOf(1)).toBe(mates[0]);                                                // goal-side of the ball, 2 m from it
+  });
+  it('by itself, never while I close their man down myself (within 3 m of him)', () => {
+    const m = match([{ sid: 1, team: 0 }], { auto: true }), e = m.sim, mates = ais(m, 0), opp = ais(m, 1);
+    put(m, 1, -2.6, 0.5); put(m, mates[0], -7, 0.5); mates.slice(1).forEach((id, i) => put(m, id, 10, -8 + i * 6));
+    put(m, opp[0], -5, 0, -Math.PI / 2); opp.slice(1).forEach((id, i) => put(m, id, 14, -10 + i * 5));
+    giveBall(e, opp[0], 0.4);
+    play(m, 2);
+    expect(m.bodyOf(1)).toBe(1);
+  });
+  it('by itself on their pass: as it is struck, I am given the teammate best placed to get to the man it is for', () => {
+    const m = match([{ sid: 1, team: 0 }], { auto: true }), e = m.sim, mates = ais(m, 0), opp = ais(m, 1);
+    put(m, 1, -3, -2); put(m, mates[0], 6, 9); mates.slice(1).forEach((id, i) => put(m, id, -14, -8 + i * 6));
+    put(m, opp[0], -1, -1, -Math.PI / 2); put(m, opp[1], 7, 11); opp.slice(2).forEach((id, i) => put(m, id, 16, -10 + i * 5));
+    giveBall(e, opp[0], 0.4);
+    const o = e.get(opp[0])!; o.aim = Math.atan2(7 - o.x, 11 - o.z);
+    e.ask(opp[0], 'pass', 0.5, opp[1]);
+    play(m, 0.4);
+    expect(m.bodyOf(1)).toBe(mates[0]);
   });
   it('« switch » long after the last one starts from the best placed again (not the next in the round)', () => {
     const { m, mates } = defending();

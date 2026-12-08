@@ -164,7 +164,8 @@ describe('Grand Camp match: bodies and set pieces', () => {
   });
   it('the taker waits too long: after a wait of some seconds the ball is played for him, and the match goes on', () => {
     // one person a side, the rest the AI's: the person is the centre forward, so the first kick-off is hers — and she does nothing
-    const m = new CampMatch([{ sid: 1, team: 0 }, { sid: 2, team: 1 }], { seed: 2, perSide: 3 });
+    // (both people do nothing at all here: the change of player by itself would hand them the AI's pressers — off, so the AI plays on round them)
+    const m = new CampMatch([{ sid: 1, team: 0 }, { sid: 2, team: 1 }], { seed: 2, perSide: 3, autoSwitch: false });
     expect(m.snapshot().taker).toBe(1);
     const early = play(m, CAMP_MATCH.takerWait - 1.5);
     expect(m.phase).toBe('kickoff'); expect(kinds(early)).toEqual(['kickoff']); expect(m.snapshot().ball).toMatchObject({ x: 0, z: 0 });

@@ -283,6 +283,7 @@ class GrandCamp implements GameModule {
     if (!this.live || !this.pitch || !feed) return null;
     this.stickMag = Math.hypot(move.x, move.z);
     if (this.stickMag > 0.12) this.face = Math.atan2(move.x, move.z);
+    this.autoSprint(move, _dt);
     const a = this.act; this.act = null;
     feed.input(move.x, move.z, this.face, a?.a, a?.p, this.holdBits(), a?.to);
     if (a) this.log.sent[a.a]++;
@@ -726,8 +727,33 @@ class GrandCamp implements GameModule {
     const p = SHOT_TAP + (1 - SHOT_TAP) * clamp(this.hold / SHOT_FULL, 0, 1); this.hold = -1;
     if (this.live) this.act = { a: 'shot', p };
   }
-  /** The buttons held, as the match reads them: 1 sprint, 2 the keeper comes out, 4 contain. */
-  private holdBits() { return (this.sprintBy.size ? 1 : 0) | (this.keeperBy.size ? 2 : 0) | (this.containBy.size ? 4 : 0); }
+  /**
+   * The run picks its own pace (no button needed): with the ball, the stick pushed right out and open grass ahead, he lets it out at full pace
+   * after a stride; a man in front of him, a turn, the stick eased — back to close control at once. Without it, far from the ball, he runs it
+   * down. SPRINT held is still a sprint, always. Sent as the sprint bit (the server's word on the run; the prediction the same).
+   */
+  private autoSprint(move: { x: number; z: number }, dt: number) {
+    const v = this.view, sid = this.feed?.me() ?? -1, team = this.myTeam(), me = v?.me;
+    let go = false, now = false;
+    if (v && me && team !== null && v.phase === 'play' && this.stickMag > 0.8) {
+      const ux = move.x / this.stickMag, uz = move.z / this.stickMag, sp = Math.hypot(me.vx, me.vz);
+      if (v.own === sid) {
+        let open = true;
+        for (const q of v.players) {
+          if ((q.team ?? this.cast.get(q.sid)?.team) === team || q.sid >= CAMP_KEEPER_SID) continue;
+          const rx = q.x - me.x, rz = q.z - me.z, d = Math.hypot(rx, rz);
+          if (d < 4.5 && (rx * ux + rz * uz) / (d || 1) > 0.25) { open = false; break; }
+        }
+        const straight = sp < 2 || (me.vx * ux + me.vz * uz) / sp > 0.75;
+        go = open && straight;
+      } else if (Math.hypot(v.ball.x - me.x, v.ball.z - me.z) > 7) { go = true; now = true; }
+    }
+    this.autoT = go ? this.autoT + dt : 0;
+    this.autoSpr = go && (now || this.autoT > 0.25);
+  }
+  private autoT = 0; private autoSpr = false;
+  /** The buttons held, as the match reads them: 1 sprint (held, or the run's own), 2 the keeper comes out, 4 contain. */
+  private holdBits() { return (this.sprintBy.size || this.autoSpr ? 1 : 0) | (this.keeperBy.size ? 2 : 0) | (this.containBy.size ? 4 : 0); }
   /** A controller, the football games' way: A/✕ pass, X/□ shoot, B/○ lob, Y/△ through ball; RT sprint, LB changer, RB geste. */
   private gamepad() {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null, g = pads ? [...pads].find(p => !!p && p.connected) : null;
@@ -774,7 +800,7 @@ class GrandCamp implements GameModule {
     // the look never changes; only the shot's dose fills □, and a held button shows held
     const sq = pad.querySelector<HTMLElement>('.cp-sq');
     if (sq) { const pct = this.hold >= 0 ? Math.round(clamp(this.hold / SHOT_FULL, 0, 1) * 20) * 5 : 0; sq.style.setProperty('--p', `${pct}%`); sq.classList.toggle('charge', this.hold >= 0); }
-    pad.querySelector('.cp-sprint')?.classList.toggle('held', this.sprintBy.size > 0);
+    pad.querySelector('.cp-sprint')?.classList.toggle('held', this.sprintBy.size > 0 || this.autoSpr);
     const mode = this.mode();
     if (mode === this.padKey) return;
     // the ball changed hands: what was held for the other side lets go (a shot being dosed, contain, the keeper)
@@ -841,7 +867,7 @@ class GrandCamp implements GameModule {
             me: v?.me && pt ? { x: +(pt.x + v.me.x).toFixed(2), z: +(pt.z + v.me.z).toFixed(2) } : null, pos: this.ctx ? { x: +this.ctx.player.pos.x.toFixed(2), z: +this.ctx.player.pos.z.toFixed(2) } : null,
             ball: v && pt ? { x: +(pt.x + v.ball.x).toFixed(2), z: +(pt.z + v.ball.z).toFixed(2), own: v.own } : null, pitch: pt, hub: this.hub,
             players: v?.players.length ?? 0, bodies: this.bodies.size, full: foreign.filter(f => f.full).length, figures: foreign.filter(f => !f.full).length,
-            pad: this.padShown, padMode: this.padKey, band: typeof document !== 'undefined' ? (document.querySelector<HTMLElement>('.chud.on')?.innerText ?? null) : null, atPitch: this.atPitch(NEAR_M), hold: +this.hold.toFixed(2),
+            pad: this.padShown, padMode: this.padKey, band: typeof document !== 'undefined' ? (document.querySelector<HTMLElement>('.chud.on')?.innerText ?? null) : null, atPitch: this.atPitch(NEAR_M), hold: +this.hold.toFixed(2), autoSprint: this.autoSpr,
             log: { ...this.log, sent: { ...this.log.sent }, taps: { ...this.log.taps }, moments: [...this.log.moments], gaps: this.log.gaps.slice(-20) }, sounds: { ...this.sound.played },
             wire: c ? Object.fromEntries(Object.entries(c.wire).map(([k, w]) => [k, { ...w }])) : {}, events: s?.events.length ?? 0,
           };

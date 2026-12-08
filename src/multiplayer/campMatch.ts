@@ -23,7 +23,7 @@ interface Seat {
   /** The body this person steers now (their own at kick-off: `sid`), when they last changed it (engine s), the bodies CHANGER offered lately (so a second press goes on to the next). */
   body: number; at: number; tried: number[];
 }
-export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2; surface?: Surface }
+export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; autoSwitch?: boolean }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
@@ -32,7 +32,7 @@ export const isAiSid = (sid: number) => sid >= CAMP_AI_SID;
 const EVENTS_KEPT = 600;
 const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide'> = { pass: 'pass', through: 'through', lob: 'lob', shot: 'shot', dribble: 'skill', tackle: 'tackle', slide: 'slide' };
 /** Changing body: not twice within this long by itself (s); CHANGER pressed again within `again` s goes on to the next best. */
-const SWITCH = { auto: 0.9, again: 2.5 } as const;
+const SWITCH = { auto: 0.9, again: 2.5, margin: 0.4 } as const;
 const hyp = Math.hypot;
 
 export class CampMatch {
@@ -48,8 +48,11 @@ export class CampMatch {
   readonly events: CampEvent[] = [];
   readonly stats = { inputs: 0 };
   private n = 0; private fresh: CampEvent[] = [];
+  /** The change of player by itself in defence (their pass, their dribbler past mine): on unless a test turns it off to look at CHANGER alone. */
+  readonly autoSwitch: boolean;
 
   constructor(seats: readonly CampSeatIn[], o: CampMatchOptions = {}) {
+    this.autoSwitch = o.autoSwitch ?? true;
     this.hz = o.hz ?? CAMP_TICK_HZ; this.sub = Math.max(1, Math.round(ENGINE_HZ / this.hz));
     this.seconds = o.seconds ?? CAMP_MATCH.seconds; this.goals = o.goals ?? CAMP_MATCH.goals; this.firstKick = o.kick ?? 0;
     const count = [0, 0];
@@ -112,10 +115,10 @@ export class CampMatch {
    * CHANGER (`asked`), or the help at a loose ball: the teammate best placed for the ball — the soonest on it, a man goal-side of it first while
    * the other team has it. Pressed again soon after, it goes on to the next one.
    */
-  private change(seat: Seat, asked: boolean): boolean {
+  private change(seat: Seat, asked: boolean, to?: { x: number; z: number }, margin = 0.55): boolean {
     const e = this.sim, b = e.ball, d = e.dir(seat.team), own = -d * 20;
     if (e.t - seat.at > SWITCH.again) seat.tried = [];
-    const at = e.ballAt(0.35, { x: 0, z: 0, h: 0 }), theirs = e.ownerTeam() === ((1 - seat.team) as 0 | 1);
+    const at = to ?? e.ballAt(0.35, { x: 0, z: 0, h: 0 }), theirs = e.ownerTeam() === ((1 - seat.team) as 0 | 1);
     let best = -1, bs = Infinity;
     for (const q of e.players) {
       if (q.team !== seat.team || q.keeper || q.id === seat.body || this.holder(q.id) || (asked && seat.tried.includes(q.id))) continue;
@@ -128,7 +131,11 @@ export class CampMatch {
     if (!asked) {
       // by itself only when clearly better placed than the body they have
       const me = e.get(seat.body);
-      if (me && hyp(at.x - me.x, at.z - me.z) / me.pace < bs + 0.55) return false;
+      if (me) {
+        // (my man beaten — the ball goal-side of him while they have it — counts him late, as for the others)
+        const beaten = theirs && Math.abs(me.x - own) > Math.abs(b.x - own) + 1 ? 0.7 : 0;
+        if (hyp(at.x - me.x, at.z - me.z) / me.pace + beaten < bs + margin) return false;
+      }
     }
     seat.tried.push(seat.body);
     return this.give(seat, best);
@@ -137,9 +144,16 @@ export class CampMatch {
   private follow(ev: readonly EEvent[]) {
     const e = this.sim;
     for (const x of ev) {
-      if (x.k !== 'pass' || x.who === undefined || x.to === undefined || x.d === 'throw') continue;
+      if (x.k !== 'pass' || x.who === undefined || x.to === undefined) continue;
       const seat = this.holder(x.who);
-      if (seat) this.give(seat, x.to);
+      if (seat && x.d !== 'throw') this.give(seat, x.to);
+      // their pass: each person defending is given, as it is struck, the teammate best placed to get to the man it is for (unless theirs already is)
+      const q = e.get(x.to);
+      if (q && e.phase === 'play' && this.autoSwitch) for (const s2 of this.seats.values()) {
+        if (!s2.on || s2.team === q.team || e.t - s2.at < 0.3) continue;
+        const me = e.get(s2.body); if (!me || me.st !== 0 || hyp(me.x - q.x, me.z - q.z) < 4) continue;
+        this.change(s2, false, { x: q.x, z: q.z }, SWITCH.margin);
+      }
     }
     const o = e.get(e.owner);
     for (const seat of this.seats.values()) {
@@ -150,6 +164,9 @@ export class CampMatch {
         let near = seat, nd = hyp(me.x - o.x, me.z - o.z);
         for (const s2 of this.seats.values()) { if (s2 === seat || !s2.on || s2.team !== seat.team) continue; const b2 = e.get(s2.body); if (b2 && hyp(b2.x - o.x, b2.z - o.z) < nd) { nd = hyp(b2.x - o.x, b2.z - o.z); near = s2; } }
         if (near === seat) this.give(seat, o.id);
+      } else if (this.autoSwitch && o && o.team !== seat.team && !o.keeper && e.t - seat.at > SWITCH.auto && me.st === 0 && hyp(me.x - o.x, me.z - o.z) > 3) {
+        // their man on the ball: the teammate best placed to stop him, by itself — when mine is beaten or clearly further (never while I close him down)
+        this.change(seat, false, undefined, SWITCH.margin);
       } else if (!o && !e.pass && e.t - seat.at > SWITCH.auto && me.st === 0 && e.t >= e.loose && !(this.struck && this.struck.sid === seat.sid && e.t - this.struck.t < 1.6)) this.change(seat, false);
     }
   }
