@@ -87,7 +87,7 @@ class GrandCamp implements GameModule {
   private offEvent: (() => void) | null = null; private boundFeed: CampFeed | null = null;
   private wasPlay = false; private resultShown: string | null = null; private awayT = 0; private unreadyAsked = false; private overAt = 0; private localOverT = 0;
   private cam = { x: 0, z: 0, d: 18, ok: false, shake: 0, close: false, cx: 0, cy: 8, cz: 0 };
-  /** After a goal: whose celebration the camera goes close to, until when (ms). */
+  /** After a goal: whose celebration the camera goes close to, until when (the module's clock, s). */
   private goalCam: { who: number; team: 0 | 1; until: number } | null = null;
   private near0 = -1;
   private camP = { dist: 19, el: 33, fov: 38, follow: 0.6, edge: 7 };
@@ -204,6 +204,7 @@ class GrandCamp implements GameModule {
 
   // ------------------------------------------------------------------ the frame
   update(ctx: GameCtx, dt: number) {
+    this.clock += dt; this.hud?.tick();                                         // (the screen's timers run on the game's time: a paused game pauses them)
     const c = campSession.enabled ? campSession.client : null;
     const l = c?.state.lobby ?? null, mine = !!c && !!campSession.mine && c.state.match === campSession.mine;
     const here = !!this.pitch && ctx.space() === 'street' && ctx.mode() !== 'scene';
@@ -230,7 +231,6 @@ class GrandCamp implements GameModule {
       if (ctx.mode() === 'play' || this.local.over) this.local.step(dt);          // (a menu, the phone: the solo match waits)
       if (this.local.over) { this.localOverT += dt; if (this.localOverT > 3.2 && ctx.mode() === 'play') this.soloResult(); }
     }
-    this.clock += dt;
     this.gamepad();
     const v = this.feed.view();
     this.view = v;
@@ -281,7 +281,7 @@ class GrandCamp implements GameModule {
     cam.shake = Math.max(0, cam.shake - dt);
     const sh = cam.shake > 0 ? Math.sin(cam.shake * 60) * 0.1 * cam.shake : 0;
     // a goal: close on the scorer while the match celebrates (skippable)
-    const g = this.goalCam, scorer = g && v.phase === 'goal' && performance.now() < g.until ? v.players.find(q => q.sid === g.who) : null;
+    const g = this.goalCam, scorer = g && v.phase === 'goal' && this.clock < g.until ? v.players.find(q => q.sid === g.who) : null;
     if (scorer) {
       const d = this.dirOf(g!.team), k = 1 - Math.exp(-dt * 4);
       const tx = scorer.x - d * 2.2, tz = scorer.z + side * 4.6;
@@ -545,7 +545,7 @@ class GrandCamp implements GameModule {
       case 'tackle': case 'slide': case 'block': S.tackle(); break;
       case 'post': S.post(); break;
       case 'save': S.tackle(); break;
-      case 'goal': S.net(); S.crowd('goal'); this.cam.shake = 0.5; if (this.view && this.live) this.netHit(this.view); if (e.who !== undefined && e.team !== undefined) this.goalCam = { who: e.who, team: e.team, until: performance.now() + 3200 }; break;
+      case 'goal': S.net(); S.crowd('goal'); this.cam.shake = 0.5; if (this.view && this.live) this.netHit(this.view); if (e.who !== undefined && e.team !== undefined) this.goalCam = { who: e.who, team: e.team, until: this.clock + 3.2 }; break;
       case 'out': S.whistle(1); break;
       case 'half': S.whistle(2); break;
       case 'full': S.whistle(3); break;
@@ -716,7 +716,7 @@ class GrandCamp implements GameModule {
   }
   /** The scoreboard (src/game/campHud.ts): a match being played here, or the end of mine (its result shown a few seconds). */
   private drawBand(playing: boolean, l: CampLobbyView | null) {
-    if (!this.hud && typeof document !== 'undefined' && document.getElementById('ui')) this.hud = new CampHud(document.getElementById('ui'), { onQuit: () => this.quitSolo() });
+    if (!this.hud && typeof document !== 'undefined' && document.getElementById('ui')) this.hud = new CampHud(document.getElementById('ui'), { onQuit: () => this.quitSolo(), now: () => this.clock * 1000 });
     const hud = this.hud; if (!hud) return;
     const c = campSession.client, v = this.view, feed = this.feed;
     const period = (vv: CampView | null) => !vv ? 'Coup d’envoi' : vv.phase === 'over' ? 'Terminé' : vv.phase === 'half' ? 'Mi-temps' : vv.half === 1 ? '1re mi-temps' : '2e mi-temps';

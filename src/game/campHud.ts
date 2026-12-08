@@ -125,12 +125,24 @@ export class CampHud {
   // the banner
   private bq = new BannerQueue();
   private bannerEl: HTMLElement | null = null;
-  private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The HUD's own timers, on the clock it is given (`now`): `tick()` runs those due (the match's time, not the wall's: a paused match pauses them). */
+  private timers: { id: number; at: number; fn: () => void }[] = []; private timerId = 0;
+  private after(fn: () => void, ms: number): number { const id = ++this.timerId; this.timers.push({ id, at: this.now() + ms, fn }); return id; }
+  private cancel(id: number | null) { if (id !== null) this.timers = this.timers.filter(t => t.id !== id); }
+  /** Every frame: the timers that are due. */
+  tick() {
+    if (!this.timers.length) return;
+    const now = this.now(), due = this.timers.filter(t => t.at <= now);
+    if (!due.length) return;
+    this.timers = this.timers.filter(t => t.at > now);
+    for (const t of due) t.fn();
+  }
+  private bannerTimer: number | null = null;
   // the goal card, the result plate
   private goalEl: HTMLElement | null = null;
-  private goalTimers: ReturnType<typeof setTimeout>[] = [];
+  private goalTimers: number[] = [];
   private resultEl: HTMLElement | null = null;
-  private resultTimer: ReturnType<typeof setTimeout> | null = null;
+  private resultTimer: number | null = null;
   // the minimap
   private miniWrap: HTMLElement | null = null;
   private mini: HTMLCanvasElement | null = null;
@@ -207,10 +219,10 @@ export class CampHud {
     this.armBanner();
   }
   private armBanner() {
-    if (this.bannerTimer) { clearTimeout(this.bannerTimer); this.bannerTimer = null; }
+    if (this.bannerTimer) { this.cancel(this.bannerTimer); this.bannerTimer = null; }
     const at = this.bq.nextAt();
     if (at === Infinity) return;
-    this.bannerTimer = setTimeout(() => {
+    this.bannerTimer = this.after(() => {
       this.bannerTimer = null;
       if (this.bq.step(this.now())) this.drawBanner();
       this.armBanner();
@@ -264,17 +276,17 @@ export class CampHud {
     this.el.appendChild(g);
     this.goalEl = g;
     this.el.classList.add('goal');
-    this.goalTimers.push(setTimeout(() => { done = true; this.leaveGoal(g); }, GOAL_MS - GOAL_OUT_MS));
+    this.goalTimers.push(this.after(() => { done = true; this.leaveGoal(g); }, GOAL_MS - GOAL_OUT_MS));
   }
   private leaveGoal(g: HTMLElement) {
     if (g.classList.contains('out')) return;
     g.classList.add('out');
     this.el?.classList.remove('goal');
-    this.goalTimers.push(setTimeout(() => { g.remove(); if (this.goalEl === g) this.goalEl = null; }, GOAL_OUT_MS));
+    this.goalTimers.push(this.after(() => { g.remove(); if (this.goalEl === g) this.goalEl = null; }, GOAL_OUT_MS));
   }
   /** Takes the goal card away now (a restart, the match left). */
   endGoal() {
-    for (const t of this.goalTimers) clearTimeout(t);
+    for (const t of this.goalTimers) this.cancel(t);
     this.goalTimers = [];
     this.goalEl?.remove(); this.goalEl = null;
     this.el?.classList.remove('goal');
@@ -283,7 +295,7 @@ export class CampHud {
 
   // ------------------------------------------------------------ the result
   result(v: ResultView) {
-    if (this.resultTimer) clearTimeout(this.resultTimer);
+    if (this.resultTimer) this.cancel(this.resultTimer);
     this.resultEl?.remove();
     if (!this.el) return;
     this.endGoal();
@@ -295,9 +307,9 @@ export class CampHud {
     r.querySelector('.chud-line')!.textContent = v.line;
     this.el.appendChild(r);
     this.resultEl = r;
-    this.resultTimer = setTimeout(() => {
+    this.resultTimer = this.after(() => {
       r.classList.add('out');
-      this.resultTimer = setTimeout(() => { r.remove(); if (this.resultEl === r) this.resultEl = null; this.resultTimer = null; }, GOAL_OUT_MS);
+      this.resultTimer = this.after(() => { r.remove(); if (this.resultEl === r) this.resultEl = null; this.resultTimer = null; }, GOAL_OUT_MS);
     }, RESULT_MS - GOAL_OUT_MS);
   }
 
@@ -347,8 +359,8 @@ export class CampHud {
 
   dispose() {
     this.endGoal();
-    if (this.bannerTimer) clearTimeout(this.bannerTimer);
-    if (this.resultTimer) clearTimeout(this.resultTimer);
+    if (this.bannerTimer) this.cancel(this.bannerTimer);
+    if (this.resultTimer) this.cancel(this.resultTimer);
     this.bannerTimer = this.resultTimer = null;
     this.el?.remove();
     this.sb = this.bannerEl = this.resultEl = this.miniWrap = null; this.mini = null;
