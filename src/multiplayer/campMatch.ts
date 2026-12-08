@@ -1,4 +1,4 @@
-import { BODY, CampEngine, ENGINE_HZ, type EEvent, type EPlayer } from './campEngine';
+import { BODY, CampEngine, ENGINE_HZ, LINEUP, type Archetype, type EEvent, type EPlayer, type Role } from './campEngine';
 import { attachAi } from './campAi';
 import type { Surface } from '../game/footballSim';
 import {
@@ -17,7 +17,8 @@ import {
  *   stay on the roster and on the result either way.
  * - The clock: `seconds` of play in two halves, the match over when a team reaches `goals` or at the end of the clock.
  */
-export interface CampSeatIn { sid: number; team: 0 | 1 }
+/** A person in the match: their pitch number, their side, and the kind of footballer they chose (none: the place the side gives them). */
+export interface CampSeatIn { sid: number; team: 0 | 1; arch?: Archetype }
 interface Seat {
   sid: number; team: 0 | 1; on: boolean; gone: boolean; seq: number;
   /** The body this person steers now (their own at kick-off: `sid`), when they last changed it (engine s), the bodies CHANGER offered lately (so a second press goes on to the next). */
@@ -41,7 +42,7 @@ export class CampMatch {
   readonly seconds: number; readonly goals: number; readonly firstKick: 0 | 1; readonly perSide: number;
   readonly seats = new Map<number, Seat>();
   /** Everyone on the pitch, people and AI: pitch numbers to teams. */
-  readonly cast: { sid: number; team: 0 | 1; keeper: boolean; ai: boolean }[] = [];
+  readonly cast: { sid: number; team: 0 | 1; keeper: boolean; ai: boolean; role: Role }[] = [];
   tick = 0;
   readonly goalLog: CampGoal[] = [];
   /** The match's events (the last EVENTS_KEPT: what a player back from a drop is sent). */
@@ -63,17 +64,28 @@ export class CampMatch {
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them
       const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
-      const free = this.perSide - people.length;
       // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
       const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * (mates ? 0.98 : [0.86, 0.9, 0.95][lv]), skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];
-      for (let slot = 0; slot < free; slot++) { const sid = ai++; e.add({ id: sid, team: t, slot, pace: pace * (0.97 + 0.03 * ((sid * 7) % 3) / 2), skill: skill + 0.08 * (((sid * 5) % 3) - 1) }); this.cast.push({ sid, team: t, keeper: false, ai: true }); }
-      people.forEach((s, i) => {
-        e.add({ id: s.sid, team: t, slot: free + i, human: true });
+      // the places: a person who chose a kind of footballer takes the place of that kind (or, if the side has none, the most forward free one,
+      // playing it his way); the others take the most forward free places (in their order); the AI the rest — each side keeps one of every kind it has
+      const L = LINEUP[this.perSide] ?? LINEUP[5], taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();
+      const take = (i: number, sid: number, as: Archetype) => { taken[i] = as; place.set(sid, i); };
+      const fwd = () => { for (let i = L.length - 1; i >= 0; i--) if (!taken[i]) return i; return -1; };
+      for (const s of people) if (s.arch) { const i = L.findIndex((r, k) => r === s.arch && !taken[k]); take(i >= 0 ? i : fwd(), s.sid, s.arch); }
+      const rest = people.filter(s => !place.has(s.sid)), open = L.map((_, i) => i).filter(i => !taken[i]).slice(-rest.length || L.length);
+      rest.forEach((s, k) => take(open[k], s.sid, L[open[k]]));
+      for (let slot = 0; slot < L.length; slot++) {
+        if (taken[slot]) continue;
+        const sid = ai++; e.add({ id: sid, team: t, slot, role: L[slot], pace: pace * (0.97 + 0.03 * ((sid * 7) % 3) / 2), skill: skill + 0.08 * (((sid * 5) % 3) - 1) }); this.cast.push({ sid, team: t, keeper: false, ai: true, role: L[slot] });
+      }
+      people.forEach(s => {
+        const slot = place.get(s.sid)!, role = taken[slot]!;
+        e.add({ id: s.sid, team: t, slot, human: true, role });
         this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0, body: s.sid, at: -9, tried: [] });
-        this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false });
+        this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false, role });
       });
       e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.18, 0.42][lv] });
-      this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true });
+      this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true, role: 'keeper' });
     }
     attachAi(e);
     e.start();

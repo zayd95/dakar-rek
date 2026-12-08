@@ -1,5 +1,5 @@
 import { rng } from '../core/rng';
-import { BALL_R, PITCH, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
+import { ATTR_K, BALL_R, PITCH, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
 
 /**
  * Grand Camp 2: the street-football match itself, in pure numbers (no DOM, no Three.js, no Workers API). ONE engine for every way to play: a solo
@@ -39,29 +39,48 @@ export const TACKLE_SET = 0.12;
 export interface Attr { spd: number; acc: number; agi: number; str: number; bal: number; ctl: number; pas: number; fin: number; def: number }
 export type Role = 'defender' | 'winger' | 'playmaker' | 'striker' | 'keeper';
 export const PROFILES: Record<Role, Attr> = {
-  defender: { spd: 0.5, acc: 0.48, agi: 0.42, str: 0.82, bal: 0.76, ctl: 0.52, pas: 0.58, fin: 0.36, def: 0.86 },
-  winger: { spd: 0.86, acc: 0.82, agi: 0.86, str: 0.36, bal: 0.52, ctl: 0.72, pas: 0.6, fin: 0.56, def: 0.4 },
-  playmaker: { spd: 0.6, acc: 0.66, agi: 0.72, str: 0.5, bal: 0.66, ctl: 0.84, pas: 0.88, fin: 0.56, def: 0.56 },
-  striker: { spd: 0.72, acc: 0.8, agi: 0.66, str: 0.72, bal: 0.66, ctl: 0.7, pas: 0.56, fin: 0.88, def: 0.36 },
+  // (the sums are equal: 5.6 each — strengths paid for by weaknesses, no footballer better than the others)
+  defender: { spd: 0.54, acc: 0.54, agi: 0.42, str: 0.88, bal: 0.82, ctl: 0.54, pas: 0.64, fin: 0.34, def: 0.88 },
+  winger: { spd: 0.88, acc: 0.82, agi: 0.88, str: 0.34, bal: 0.48, ctl: 0.72, pas: 0.6, fin: 0.52, def: 0.36 },
+  playmaker: { spd: 0.56, acc: 0.58, agi: 0.72, str: 0.32, bal: 0.64, ctl: 0.84, pas: 0.9, fin: 0.52, def: 0.5 },
+  striker: { spd: 0.72, acc: 0.76, agi: 0.6, str: 0.66, bal: 0.56, ctl: 0.58, pas: 0.48, fin: 0.9, def: 0.34 },
   keeper: { spd: 0.5, acc: 0.6, agi: 0.6, str: 0.6, bal: 0.6, ctl: 0.5, pas: 0.55, fin: 0.3, def: 0.5 },
 };
 /** Everything at 0.6: no player above or below the rest (the attributes then change nothing). */
 export const NEUTRAL: Attr = { spd: 0.6, acc: 0.6, agi: 0.6, str: 0.6, bal: 0.6, ctl: 0.75, pas: 0.6, fin: 0.6, def: 0.6 };
-/** The role of a place in the shape (FORMATION): the back line, the wide men, the centre forward (the last place), the one in the middle. */
+/** The four kinds of footballer a person can be (the keeper is the fifth role, never chosen). Each is strong somewhere and weak somewhere:
+ *  the winger is quick and turns on a coin but is knocked off the ball and does not defend; the playmaker passes and controls best but is
+ *  neither quick nor strong; the defender wins duels and stays on his feet but is slow to turn and heavy on the ball; the striker finishes
+ *  and accelerates but passes and defends poorly. */
+export const ARCHETYPES = ['winger', 'playmaker', 'defender', 'striker'] as const;
+export type Archetype = typeof ARCHETYPES[number];
+export const isArchetype = (v: unknown): v is Archetype => typeof v === 'string' && (ARCHETYPES as readonly string[]).includes(v);
+/** The roles of a side's places (FORMATION's order, back to front): every side has its defender and its striker, a creative midfielder from three
+ *  a side, a winger from four. */
+export const LINEUP: Record<number, readonly Archetype[]> = {
+  1: ['striker'],
+  2: ['defender', 'striker'],
+  3: ['defender', 'playmaker', 'striker'],
+  4: ['defender', 'playmaker', 'winger', 'striker'],
+  5: ['defender', 'defender', 'winger', 'playmaker', 'striker'],
+  6: ['defender', 'defender', 'winger', 'playmaker', 'winger', 'striker'],
+  7: ['defender', 'defender', 'defender', 'winger', 'playmaker', 'winger', 'striker'],
+};
+/** The role of a place in the shape (LINEUP). */
 export function roleOf(perSide: number, slot: number, keeper = false): Role {
   if (keeper) return 'keeper';
-  const f = FORMATION[clamp(perSide, 1, 7)], i = clamp(slot, 0, f.length - 1), s = f[i];
-  if (i === f.length - 1 && f.length > 1) return 'striker';
-  if (s[0] <= -7) return 'defender';
-  return Math.abs(s[1]) >= 6 ? 'winger' : 'playmaker';
+  const L = LINEUP[clamp(perSide, 1, 7)];
+  return L[clamp(slot, 0, L.length - 1)];
 }
-/** A player's attributes: his role's profile, a little of his own (from his number: the same on every device). */
-export function attrOf(perSide: number, slot: number, id: number, keeper = false): Attr {
-  const b = PROFILES[roleOf(perSide, slot, keeper)], o = {} as Attr;
+/** A footballer's attributes: his role's profile, a little of his own (from his number: the same on every device). */
+export function attrFor(role: Role, id: number): Attr {
+  const b = PROFILES[role], o = {} as Attr;
   let h = (id * 2654435761) >>> 0;
-  for (const k of Object.keys(b) as (keyof Attr)[]) { h = (h ^ (h >>> 13)) * 1274126177 >>> 0; o[k] = clamp(b[k] + ((h % 1000) / 1000 - 0.5) * 0.12, 0.2, 0.95); }
+  for (const k of Object.keys(b) as (keyof Attr)[]) { h = (h ^ (h >>> 13)) * 1274126177 >>> 0; o[k] = clamp(b[k] + ((h % 1000) / 1000 - 0.5) * 0.08, 0.2, 0.95); }
   return o;
 }
+/** A player's attributes from his place in the shape (`roleOf`). */
+export function attrOf(perSide: number, slot: number, id: number, keeper = false): Attr { return attrFor(roleOf(perSide, slot, keeper), id); }
 
 /** A pass's `to` that asks for no help at all (passing assistance « Manuelle »): struck along the stick, as hard as the button was held. */
 export const MANUAL = 9999;
@@ -91,8 +110,8 @@ export interface EPlayer {
   id: number; team: 0 | 1; keeper: boolean; human: boolean; slot: number;
   /** Top speed (m/s) and skill (0–1: the AI's accuracy, a keeper's saves). */
   pace: number; skill: number;
-  /** The attributes (`attrOf`). */
-  at: Attr;
+  /** The kind of footballer (`LINEUP`, or the one a person chose) and the attributes (`attrFor`). */
+  role: Role; at: Attr;
   x: number; z: number; vx: number; vz: number; f: number;
   /** The stick (length ≤ 1) and where it points (the facing when it is at rest). */
   mx: number; mz: number; aim: number;
@@ -118,7 +137,7 @@ export interface EPlayer {
   /** The AI's own memory (src/multiplayer/campAi.ts). */
   ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number };
 }
-export interface ESpec { id: number; team: 0 | 1; keeper?: boolean; human?: boolean; slot: number; pace?: number; skill?: number; at?: Attr }
+export interface ESpec { id: number; team: 0 | 1; keeper?: boolean; human?: boolean; slot: number; pace?: number; skill?: number; at?: Attr; role?: Role }
 export interface EOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; offside?: boolean }
 
 const TAU = Math.PI * 2;
@@ -204,8 +223,8 @@ export class CampEngine {
   add(s: ESpec): EPlayer {
     const r = this.rand, d = s.team === 0 ? 1 : -1;
     const p: EPlayer = {
-      id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot,
-      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrOf(this.perSide, s.slot, s.id, !!s.keeper),
+      id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot, role: s.role ?? roleOf(this.perSide, s.slot, !!s.keeper),
+      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? roleOf(this.perSide, s.slot, !!s.keeper), s.id),
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
@@ -428,7 +447,7 @@ export class CampEngine {
     const pow = p.kPow, err = (s: number) => (this.rand() + this.rand() - 1) * s, at = p.at;
     const run = hyp(p.vx, p.vz) / BODY.run, air = b.h > 0.3 ? 1 : 0;
     // the passer's (the finisher's) own touch on top of the AI's level
-    const sloppy = (1.6 - 1.2 * p.skill) * (kind === 'shot' ? 1.5 - 0.8 * at.fin : 1.5 - 0.8 * at.pas);
+    const sloppy = (1.6 - 1.2 * p.skill) * (kind === 'shot' ? 1.75 - 1.4 * at.fin : 1.75 - 1.4 * at.pas);
     let dir = p.kDir, speed: number, lift = 0, to = -1, spin = 0, top = 0;
     if (kind === 'through') {
       const q = this.byId.get(p.kTo), d = this.dir(p.team);
@@ -491,7 +510,7 @@ export class CampEngine {
       }
       dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * 1.6);
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
-      speed = 13 + 13.5 * pow + 2.5 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
+      speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
       // a placed shot from range is curled: opened out past the post, it bends back in
       if (pow < 0.78 && D > 8 && D < 26 && !air) { const k = this.bend(dir, D, speed, (2.5 + 4 * at.fin) * (1 - pow * 0.8), b, gx, 0, true); dir = k.dir; spin = k.spin; }
@@ -651,7 +670,7 @@ export class CampEngine {
   private lunge(p: EPlayer) {
     const b = this.ball, slide = p.st === ST.slide;
     if (p.hit || p.t > (slide ? 0.5 : TACKLE_SET + 0.24) || (!slide && p.t < TACKLE_SET) || b.net) return;
-    const reach = slide ? 1.0 : 0.6, r = slide ? 0.62 : 0.5;
+    const reach = (slide ? 1.0 : 0.6) * (1 + 0.3 * (p.at.def - 0.6)), r = slide ? 0.62 : 0.5;
     const cx = p.x + p.lx * reach, cz = p.z + p.lz * reach;
     const o = this.byId.get(this.owner), mine = !!o && o.team !== p.team;
     const onBall = b.h <= 0.7 && (hyp(b.x - cx, b.z - cz) < r || hyp(b.x - p.x - p.lx * reach * 0.5, b.z - p.z - p.lz * reach * 0.5) < r);
@@ -673,7 +692,7 @@ export class CampEngine {
     if (!slide && mine && o && o.st !== ST.stun && o.st !== ST.down) {
       // the ball tight at his foot: a fifty-fifty — the tackler's clean win, or it squirts loose off both
       const f = this.foot(o, V2), tight = hyp(b.x - f.x, b.z - f.z) < 0.6;
-      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.3 * (p.at.def - 0.5 * (o.at.bal + o.at.str));
+      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str));
       if (tight && roll > win + 0.3) {
         // he rides it: the ball stays his, the tackler goes past
         this.fall(p, 0.4, false);
@@ -807,7 +826,7 @@ export class CampEngine {
     if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run) * (p.human && !p.sprint ? RUN_EASY : 1));
     if (p.boost > this.t) top *= 1.14;
     const at = p.at, v0 = hyp(p.vx, p.vz);
-    top *= 1 + 0.12 * (at.spd - 0.6);
+    top *= 1 + ATTR_K.spd * (at.spd - 0.6);
     const m = hyp(mx, mz);
     let wx = mx * top, wz = mz * top;
     // the weight: at pace, a stick turned back behind the run is a stop first (plant the foot, then go) — not a turn on the spot
@@ -816,8 +835,8 @@ export class CampEngine {
     const a = hyp(ax, az);
     // braking and cutting (the stick well off the run) are sharper than getting going; getting going is quick, the last of the pace slower
     const cutting = m * top < v0 || (v0 > 1 && (wx * p.vx + wz * p.vz) < 0.5 * v0 * m * top);
-    const go = BODY.acc * (1 + 0.5 * (at.acc - 0.6)) * (1 - 0.45 * clamp(v0 / Math.max(top, 1), 0, 1));
-    const lim = (cutting ? BODY.dec * (1 + 0.5 * (at.agi - 0.6)) : go) * (p.boost > this.t ? 1.25 : 1) * dt;
+    const go = BODY.acc * (1 + ATTR_K.acc * (at.acc - 0.6)) * (1 - 0.45 * clamp(v0 / Math.max(top, 1), 0, 1));
+    const lim = (cutting ? BODY.dec * (1 + ATTR_K.dec * (at.agi - 0.6)) : go) * (p.boost > this.t ? 1.25 : 1) * dt;
     if (a > lim) { ax *= lim / a; az *= lim / a; }
     p.vx += ax; p.vz += az;
     p.x += p.vx * dt; p.z += p.vz * dt;
@@ -825,7 +844,7 @@ export class CampEngine {
     // the facing: a kick's way while winding up, else the stick's (the run's)
     const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.id === this.thrower ? p.aim : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
     // the turn: sharp when slow, wider at pace (the agile ones turn quicker)
-    const turn = (p.st === ST.windup ? 24 : BODY.turn * (1 + 0.6 * (at.agi - 0.6)) * (1 - 0.5 * clamp((v0 - 2.5) / 4.5, 0, 1))) * dt, df = wrap(want - p.f);
+    const turn = (p.st === ST.windup ? 24 : BODY.turn * (1 + ATTR_K.agi * (at.agi - 0.6)) * (1 - 0.5 * clamp((v0 - 2.5) / 4.5, 0, 1))) * dt, df = wrap(want - p.f);
     p.f = wrap(p.f + clamp(df, -turn, turn));
   }
   private release(p: EPlayer) { p.st = ST.free; p.t = 0; p.hit = false; }
@@ -847,6 +866,11 @@ export class CampEngine {
       // a shoulder: the closing speed is taken out of both
       const vn = (c.vx - a.vx) * ux + (c.vz - a.vz) * uz;
       if (vn < 0) { a.vx += ux * vn * 0.5 * wa; a.vz += uz * vn * 0.5 * wa; c.vx -= ux * vn * 0.5 * wc; c.vz -= uz * vn * 0.5 * wc; }
+      // a ball carrier shouldered hard by an opponent: his balance against the other's strength — a light winger is knocked off his stride
+      if (vn < -1.2 && a.team !== c.team && (a.id === this.owner || c.id === this.owner)) {
+        const k = a.id === this.owner ? a : c, o = k === a ? c : a, hit = clamp(0.15 + 0.6 * (o.at.str - k.at.bal), 0, 0.45);
+        k.vx *= 1 - hit; k.vz *= 1 - hit;
+      }
     }
   }
   /** A set piece's places: own half and out of the circle at a kick-off, 3.5 m from the ball at a restart. */

@@ -25,6 +25,8 @@ import { campKit, dressKit } from './campKit';
 import { CampHud } from './campHud';
 import { CampFx } from './campFx';
 import { CampCommentary } from './campVoices';
+import { ARCH_TEXT, ARCHETYPES, type Archetype } from './campArchetypes';
+import { isArchetype } from '../multiplayer/campEngine';
 import { fovFor } from '../core/view';
 import './grandCamp.css';
 
@@ -117,15 +119,15 @@ class GrandCamp implements GameModule {
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
    *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
    *  hard as it was held). Whatever is chosen, the man a pass runs to is helped to it. */
-  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2 };
+  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype };
   /** Checks: what this device sent and saw. */
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
   init(ctx: GameCtx) {
     this.ctx = ctx;
     try {
-      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number } | null;
-      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; }
+      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string } | null;
+      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; }
     } catch { /* defaults */ }
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
@@ -230,6 +232,7 @@ class GrandCamp implements GameModule {
       { icon: '⚽', label: 'Match solo', detail: `${P.side} contre ${P.side} avec l’IA · niveau ${LEVELS[P.level]} · premier à 5 buts, 4 minutes`, onPick: () => { done(); this.wide(); this.startSolo(); } },
       { icon: '🎚️', label: `Niveau : ${LEVELS[P.level]}`, detail: 'Changer la force des adversaires', onPick: () => { P.level = ((P.level + 1) % 3) as 0 | 1 | 2; save(); this.offer(); } },
       { icon: '👥', label: `Format : ${P.side} contre ${P.side}`, detail: P.side === 5 ? 'Passer à 3 contre 3, plus de ballons' : 'Passer à 5 contre 5', onPick: () => { P.side = P.side === 5 ? 3 : 5; save(); this.offer(); } },
+      { icon: '🧍', label: `Ton joueur : ${ARCH_TEXT[P.arch].name}`, detail: `${ARCH_TEXT[P.arch].plus} · ${ARCH_TEXT[P.arch].minus}`, onPick: () => { P.arch = ARCHETYPES[(ARCHETYPES.indexOf(P.arch) + 1) % ARCHETYPES.length]; save(); this.offer(); } },
       { icon: '➰', label: `Guide de passe : ${P.guide ? 'Oui' : 'Non'}`, detail: 'La ligne discrète vers le coéquipier visé', onPick: () => { P.guide = !P.guide; save(); this.offer(); } },
       { icon: '🎯', label: `Aide à la passe : ${ASSIST[P.assist]}`, detail: ASSIST_DETAIL[P.assist], onPick: () => { P.assist = ((P.assist + 1) % 3) as 0 | 1 | 2; save(); this.offer(); } },
     ];
@@ -238,11 +241,11 @@ class GrandCamp implements GameModule {
     ctx.menu(`Grand Camp · ${placeName(this.hub)}`, 'Le foot du quartier : toi, tes coéquipiers, un ballon.', items);
   }
   /** A solo match on this pitch, now: me and the AI. */
-  startSolo(o: Partial<{ level: 0 | 1 | 2; side: 3 | 5 | 7; seed: number; seconds: number; goals: number }> = {}): boolean {
+  startSolo(o: Partial<{ level: 0 | 1 | 2; side: 3 | 5 | 7; seed: number; seconds: number; goals: number; arch: Archetype }> = {}): boolean {
     const ctx = this.ctx;
     if (!this.pitch || !this.hub || this.live || this.local || (campSession.mine && campSession.playing())) return false;
     const prof = campSession.profile();
-    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: o.side ?? this.prefs.side, level: o.level ?? this.prefs.level, team: 0, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
+    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: o.side ?? this.prefs.side, level: o.level ?? this.prefs.level, team: 0, arch: o.arch ?? this.prefs.arch, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
       ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.seconds !== undefined ? { seconds: o.seconds } : {}), ...(o.goals !== undefined ? { goals: o.goals } : {}) });
     this.localOverT = 0; this.log.solo++;
     if (ctx.player.seated()) ctx.player.standUp(true);

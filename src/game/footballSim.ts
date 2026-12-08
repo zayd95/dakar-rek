@@ -1266,3 +1266,7 @@ const TOUCH_T = [0.2, 0.28, 0.36, 0.46, 0.58, 0.72, 0.9];
 const TRAP_T = [0.22, 0.3, 0.4, 0.52, 0.66, 0.82, 1.0, 1.2];
 const PASS_T = [0.32, 0.4, 0.5, 0.62, 0.76];
 const SHOT_T = [0.42, 0.5, 0.6, 0.72, 0.86];
+
+/** How much a footballer's attributes move the body (src/multiplayer/campEngine.ts Attr; the client's prediction steps with the same): a top
+ *  speed's share per unit of speed, the push of acceleration, the turn and the cut of agility. At 0.6 every one is nil. */
+export const ATTR_K = { spd: 0.24, acc: 0.8, agi: 0.9, dec: 0.8 } as const;

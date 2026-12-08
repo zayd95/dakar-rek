@@ -1,5 +1,5 @@
 import type { HubId } from '../core/types';
-import { PITCH, type Surface } from '../game/footballSim';
+import { ATTR_K, PITCH, type Surface } from '../game/footballSim';
 import { isHub } from './protocol';
 import { isOpId, isTag, type Tag } from '../online/protocol';
 
@@ -19,7 +19,9 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 5;
+export const CAMP_VERSION = 6;
+/** The kinds of footballer (src/multiplayer/campEngine.ts ARCHETYPES). */
+const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker'];
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 
@@ -168,7 +170,8 @@ export interface CampSnapWire {
   o: number; ot: -1 | 0 | 1; tk: number; ct: [number, number][];
 }
 /** The roster at kick-off (and to a player back from a drop): pitch numbers to players. */
-export interface CampRosterEntry { sid: number; tag: Tag | ''; team: 0 | 1; ai?: true; keeper?: true }
+/** `role`: the kind of footballer (src/multiplayer/campEngine.ts LINEUP / ARCHETYPES), from version 6: the client's prediction steps with its attributes. */
+export interface CampRosterEntry { sid: number; tag: Tag | ''; team: 0 | 1; ai?: true; keeper?: true; role?: string }
 
 // ------------------------------------------------------------------ client → match
 
@@ -176,7 +179,9 @@ export type CampClientMessage =
   /** Opens the match (on a new match id, `newMatchId`) with the organizer's terms; the organizer takes the first place. */
   | { type: 'create'; id: string; terms: CampTerms }
   /** Takes a place (in a team, if it has room). */
-  | { type: 'join'; id: string; team?: 0 | 1 }
+  | { type: 'join'; id: string; team?: 0 | 1; arch?: string }
+  /** The kind of footballer I will be (src/multiplayer/campEngine.ts ARCHETYPES), until kick-off. */
+  | { type: 'arch'; id: string; arch: string }
   /** Leaves: before kick-off the place is freed and the fee returned; after it, the player abandons (still on the team's result). */
   | { type: 'leave'; id: string }
   | { type: 'team'; id: string; team: 0 | 1 }
@@ -303,7 +308,7 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
 }
 
 const FIELDS: Record<CampClientMessage['type'], readonly string[]> = {
-  create: ['id', 'terms'], join: ['id', 'team'], leave: ['id'], team: ['id', 'team'], rename: ['id', 'team', 'name'], ready: ['id', 'fund'],
+  create: ['id', 'terms'], join: ['id', 'team', 'arch'], arch: ['id', 'arch'], leave: ['id'], team: ['id', 'team'], rename: ['id', 'team', 'name'], ready: ['id', 'fund'],
   unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p', 'h', 't'],
 };
 export type CampParsed = { ok: true; msg: CampClientMessage } | { ok: false; id?: string; reason: 'invalid' };
@@ -318,7 +323,8 @@ export function parseCampClient(v: unknown): CampParsed {
   const team = (x: unknown): x is 0 | 1 => x === 0 || x === 1;
   switch (type) {
     case 'create': { const terms = parseTerms(v.terms); return terms ? { ok: true, msg: { type, id, terms } } : bad(); }
-    case 'join': return v.team === undefined || team(v.team) ? { ok: true, msg: { type, id, ...(v.team !== undefined ? { team: v.team as 0 | 1 } : {}) } } : bad();
+    case 'join': return (v.team === undefined || team(v.team)) && (v.arch === undefined || ARCHS.includes(v.arch as string)) ? { ok: true, msg: { type, id, ...(v.team !== undefined ? { team: v.team as 0 | 1 } : {}), ...(v.arch !== undefined ? { arch: v.arch as string } : {}) } } : bad();
+    case 'arch': return ARCHS.includes(v.arch as string) ? { ok: true, msg: { type, id, arch: v.arch as string } } : bad();
     case 'team': return team(v.team) ? { ok: true, msg: { type, id, team: v.team } } : bad();
     case 'rename': { const name = campTeamName(v.name); return team(v.team) && name ? { ok: true, msg: { type, id, team: v.team, name } } : bad(); }
     case 'ready': return v.fund === undefined || (whole(v.fund) && v.fund >= 0 && v.fund <= CAMP_FEE_MAX) ? { ok: true, msg: { type, id, ...(v.fund ? { fund: v.fund as number } : {}) } } : bad();
@@ -404,7 +410,7 @@ export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: num
   let m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; m = 1; }
   const v0 = Math.hypot(b.vx, b.vz);
-  top *= 1 + 0.12 * (at.spd - 0.6);
+  top *= 1 + ATTR_K.spd * (at.spd - 0.6);
   let wx = mx * top, wz = mz * top;
   // the weight (src/multiplayer/campEngine.ts `move`, an average player's numbers): at pace a stick pulled back behind the run is a stop first;
   // getting going is quick, the last of the pace slower; braking and cutting are sharper; the turn is wider at pace
@@ -412,13 +418,13 @@ export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: num
   let ax = wx - b.vx, az = wz - b.vz;
   const a = Math.hypot(ax, az);
   const cutting = m * top < v0 || (v0 > 1 && wx * b.vx + wz * b.vz < 0.5 * v0 * m * top);
-  const lim = (cutting ? B.dec * (1 + 0.5 * (at.agi - 0.6)) : B.acc * (1 + 0.5 * (at.acc - 0.6)) * (1 - 0.45 * Math.min(1, Math.max(0, v0 / Math.max(top, 1))))) * dt;
+  const lim = (cutting ? B.dec * (1 + ATTR_K.dec * (at.agi - 0.6)) : B.acc * (1 + ATTR_K.acc * (at.acc - 0.6)) * (1 - 0.45 * Math.min(1, Math.max(0, v0 / Math.max(top, 1))))) * dt;
   if (a > lim) { ax *= lim / a; az *= lim / a; }
   b.vx += ax; b.vz += az;
   b.x += b.vx * dt; b.z += b.vz * dt;
   if (Math.abs(b.x) > CAMP_CURB.x) { b.x = Math.sign(b.x) * CAMP_CURB.x; b.vx = 0; }
   if (Math.abs(b.z) > CAMP_CURB.z) { b.z = Math.sign(b.z) * CAMP_CURB.z; b.vz = 0; }
-  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 + 0.6 * (at.agi - 0.6)) * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
+  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 + ATTR_K.agi * (at.agi - 0.6)) * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
   b.f = wrapAngle(b.f + (d > t ? t : d < -t ? -t : d));
 }
 

@@ -35,6 +35,8 @@ export interface CampManifest {
 
 /** Seconds between two shouts, whoever shouts. */
 export const CALL_GAP = 0.9;
+/** Synthetic speech (the espeak shouts, the voice bank's placeholders) only with `?voices=placeholder`: players hear no robot voices. */
+export const SPEECH_DRAFT = typeof location !== 'undefined' && /[?&]voices=placeholder/.test(location.search);
 /** The lines of each kind when the manifest has none (ids of manifest.lines). */
 export const DEFAULT_LINES: Record<CallKind, string[]> = {
   pass: ['pass-passe', 'pass-icipasse', 'pass-joxmako'], here: ['here-ici', 'here-seul', 'here-yow'], shoot: ['shoot-tire', 'shoot-frappe', 'shoot-vasy'],
@@ -172,7 +174,7 @@ export class CampSound {
   /** The voice bank (commentator, teammates, touchline: public/assets/audio/voices/grandcamp/, built offline; src/audio/voiceBank.ts). Its
    *  placeholder lines are heard only with `?voices=placeholder` in the address (a check of timing and mix), never by players. */
   readonly talk = new VoiceBank(`${import.meta.env?.BASE_URL ?? '/'}assets/audio/voices/grandcamp/`, () => this.ac(), () => this.voices,
-    { placeholders: typeof location !== 'undefined' && /[?&]voices=placeholder/.test(location.search) });
+    { placeholders: SPEECH_DRAFT });
 
   // ------------------------------------------------------------------------------ the context
   /** Listens for gestures once (the context is made and resumed inside one: iPhone). */
@@ -213,7 +215,7 @@ export class CampSound {
       void this.bank.load().then(() => {
         const m = this.bank.manifest; if (!m || !this.bus) return;
         const files = new Set<string>();
-        for (const [name, [file]] of Object.entries(m.clips)) if (!name.startsWith('sabar-groove')) files.add(file);
+        for (const [name, [file]] of Object.entries(m.clips)) if (!name.startsWith('sabar-groove') && (SPEECH_DRAFT || !name.startsWith('call-'))) files.add(file);
         for (const id of ['crowd-calm', 'crowd-tense']) if (m.beds[id]) files.add(m.beds[id].file);
         this.bank.prefetch(this.bus.ctx, [...files]);
       });
@@ -349,6 +351,7 @@ export class CampSound {
   call(kind: CallKind, voice?: number) { this.shout(kind, voice, 0, false); }
   private shout(kind: CallKind, voice: number | undefined, at: number, force: boolean) {
     this.count(`call:${kind}`);
+    if (!SPEECH_DRAFT) return;                                                        // the synthetic shouts are drafts: silent for players (docs/AUDIO_VOICES.md)
     const c = this.ac(); if (!c) return;
     const m = this.bank.manifest;
     const lines = m ? Object.keys(m.lines).filter(id => m.lines[id].kind === kind) : DEFAULT_LINES[kind];

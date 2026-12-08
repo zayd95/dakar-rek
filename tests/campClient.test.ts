@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampClient, campRefusalText, rosterAttr } from '../src/online/campClient';
+import { ATTR_K } from '../src/game/footballSim';
 import { moneyLine } from '../src/ui/phone/apps/campText';
 import { CAMP_BODY, CAMP_INPUT_HZ, encodeSnap, parseCampClient, stepBody, type CampBody, type CampLobbyView, type CampSnapPlayer, type CampSnapshot } from '../src/multiplayer/campProtocol';
 import { BODY, ENGINE_DT, RUN_EASY, ST } from '../src/multiplayer/campEngine';
@@ -265,21 +266,21 @@ describe('Grand Camp client: the match', () => {
     const withBall = c.predict()!, want: CampBody = { x: 3, z: 1, vx: 0, vz: 0, f: 0 };
     for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun * RUN_EASY, atIn([{ sid: 2, tag: ME, team: 1 }], 2));
     expect(withBall).toEqual(want);
-    expect(Math.hypot(withBall.vx, withBall.vz)).toBeCloseTo(BODY.ballRun * RUN_EASY * (1 + 0.12 * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
+    expect(Math.hypot(withBall.vx, withBall.vz)).toBeCloseTo(BODY.ballRun * RUN_EASY * (1 + ATTR_K.spd * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
     for (let i = 0; i < 8; i++) { clock += 50; c.input(0, 1, 0, undefined, 0.6, 1); }  // SPRINT held: the full dribbling pace
     for (let i = 0; i < 8; i++) stick(want, 0, 1, 0, BODY.ballRun, atIn([{ sid: 2, tag: ME, team: 1 }], 2));
     expect(c.predict()).toEqual(want);
-    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(BODY.ballRun * (1 + 0.12 * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(BODY.ballRun * (1 + ATTR_K.spd * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
     // the same sticks without the ball, a teammate on it: the first eight at the easy run, the sprinted ones at the full run
     clock += 50; ws.recv(encodeSnap(snap(11, 3, 0, { own: 9, ownTeam: 1 })));
-    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run * (1 + 0.12 * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run * (1 + ATTR_K.spd * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
     // ✕ held in defence (contain) is the server's help: its body is followed, not predicted
     for (let i = 0; i < 2; i++) { clock += 50; c.input(0, 1, 0, undefined, 0.6, 5); }
     clock += 50; ws.recv(encodeSnap(snap(12, 3, 0, { own: 1, ownTeam: 0 })));
     expect(c.predict()).toEqual({ x: 3, z: 1, vx: 0, vz: 0, f: 0 });
     // SPRINT let go: predicted again, and no faster than the easy run
     for (let i = 0; i < 20; i++) { clock += 50; c.input(0, 1, 0); }
-    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run * RUN_EASY * (1 + 0.12 * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
+    expect(Math.hypot(c.predict()!.vx, c.predict()!.vz)).toBeCloseTo(CAMP_BODY.run * RUN_EASY * (1 + ATTR_K.spd * (atIn([{ sid: 2, tag: ME, team: 1 }], 2)!.spd - 0.6)), 6);
     for (const st of [ST.windup, ST.follow, ST.skill]) {
       clock += 50; ws.recv(encodeSnap({ ...snap(13 + st, 3), players: [body({ sid: 2, x: 3, z: 1, st, t: 0.05, d: 0.2 })] }));
       expect(c.predict()!.z, `state ${st}`).toBeGreaterThan(1.5);

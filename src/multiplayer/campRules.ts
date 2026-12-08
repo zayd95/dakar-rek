@@ -28,6 +28,8 @@ export interface CampSeat extends CampPlayer {
    * is returned at the next occasion).
    */
   op?: string; req?: string; unsure?: boolean;
+  /** The kind of footballer chosen (src/multiplayer/campEngine.ts ARCHETYPES; none: the place the side gives). */
+  arch?: string;
   /** When the connection dropped (ms). */
   off?: number;
 }
@@ -94,9 +96,9 @@ export class CampLobby {
 
   // ------------------------------------------------------------------ before kick-off
   /** A player takes a place (or a member comes back: `again`). */
-  join(tag: Tag, p: CampProfile, team: 0 | 1 | undefined, now: number): CampOk<{ seat: CampSeat; again: boolean }> {
+  join(tag: Tag, p: CampProfile, team: 0 | 1 | undefined, now: number, arch?: string): CampOk<{ seat: CampSeat; again: boolean }> {
     const d = this.data, had = this.seat(tag);
-    if (had && !had.gone) { had.name = p.name; had.look = p.look; if (p.app) had.app = p.app; return { ok: true, seat: had, again: true }; }
+    if (had && !had.gone) { if (arch && d.state === 'lobby') had.arch = arch; had.name = p.name; had.look = p.look; if (p.app) had.app = p.app; return { ok: true, seat: had, again: true }; }
     if (d.state === 'play') return no('started');
     if (d.state !== 'lobby') return no('closed');
     if (d.removed.includes(tag)) return no('removed');
@@ -106,6 +108,7 @@ export class CampLobby {
     if (team !== undefined) { if (this.count(team) >= this.perTeam) return no('team-full'); t = team; }
     else t = this.count(0) <= this.count(1) ? 0 : 1;
     const seat = this.newSeat(tag, p, t, now);
+    if (arch) seat.arch = arch;
     d.players.push(seat);
     if (d.players.length >= 2) d.frozen = true;
     return { ok: true, seat, again: false };
@@ -247,9 +250,15 @@ export class CampLobby {
   }
   /** People on both sides (a match for the pool), or on one only (a friendly against the AI: every fee comes back). */
   get friendly(): boolean { return this.count(0) === 0 || this.count(1) === 0; }
-  start(now: number): { sid: number; team: 0 | 1; tag: Tag }[] {
+  /** The kind of footballer a player will be (before kick-off). */
+  setArch(tag: Tag, arch: string): CampOk<object> {
+    const s = this.seat(tag); if (!s) return no('not-member');
+    if (this.data.state !== 'lobby') return no('started');
+    s.arch = arch; return { ok: true };
+  }
+  start(now: number): { sid: number; team: 0 | 1; tag: Tag; arch?: string }[] {
     this.data.state = 'play'; this.data.started = now;
-    return this.data.players.map(p => ({ sid: p.sid, team: p.team as 0 | 1, tag: p.tag }));
+    return this.data.players.map(p => ({ sid: p.sid, team: p.team as 0 | 1, tag: p.tag, ...(p.arch ? { arch: p.arch } : {}) }));
   }
   /**
    * What the clock brings: before kick-off, the lobby not started in time (`close`), dropped players' places freed (`free`: their fees were returned

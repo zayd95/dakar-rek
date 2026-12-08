@@ -1,3 +1,4 @@
+import type { Archetype } from '../multiplayer/campEngine';
 import type { HubId } from '../core/types';
 import { CampMatch, CAMP_KEEPER_SID, isAiSid } from '../multiplayer/campMatch';
 import { ENGINE_DT } from '../multiplayer/campEngine';
@@ -41,6 +42,8 @@ export interface LocalOptions {
   hub: HubId; perSide: 3 | 5 | 7; level: 0 | 1 | 2; team: 0 | 1;
   name: string; look: number; app?: string | null;
   seed?: number; seconds?: number; goals?: number; teams?: [string, string];
+  /** The kind of footballer I am (src/multiplayer/campEngine.ts ARCHETYPES; none: the striker's place). */
+  arch?: Archetype;
 }
 export const LOCAL_SID = 1;
 
@@ -61,7 +64,7 @@ export class LocalCamp implements CampFeed {
     this.hub = o.hub; this.level = o.level;
     this.seed = o.seed ?? ((Date.now() & 0x7fffffff) || 1);
     this.names = o.teams ?? ['Rouge', 'Jaune'];
-    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team }], { seed: this.seed, perSide: o.perSide, level: o.level, surface: campSurface(o.hub), hz: 60, seconds: o.seconds ?? CAMP_MATCH.seconds, goals: o.goals ?? CAMP_MATCH.goals });
+    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, perSide: o.perSide, level: o.level, surface: campSurface(o.hub), hz: 60, seconds: o.seconds ?? CAMP_MATCH.seconds, goals: o.goals ?? CAMP_MATCH.goals });
     const used = new Set<string>();
     this.players = this.match.cast.map(c => {
       if (!c.ai) return { sid: c.sid, team: c.team, keeper: false, ai: false, name: o.name, look: o.look, app: o.app ?? null };

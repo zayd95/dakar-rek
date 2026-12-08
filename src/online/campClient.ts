@@ -5,11 +5,12 @@ import {
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
-import { attrOf } from '../multiplayer/campEngine';
+import { attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
 
 /** A body's attributes as the server has them (src/multiplayer/campEngine.ts attrOf): its slot is its place among its team's outfield players in the roster's order (the match's cast). */
 export function rosterAttr(R: readonly CampRosterEntry[], sid: number) {
   const me = R.find(r => r.sid === sid); if (!me || me.keeper) return undefined;
+  if (isArchetype(me.role)) return attrFor(me.role, sid);                                  // (version 6: the server says what kind of footballer)
   const team = R.filter(r => r.team === me.team && !r.keeper);
   return attrOf(team.length, team.indexOf(me), sid);
 }
@@ -156,7 +157,9 @@ export class CampClient {
       setTimeout(() => { off(); resolve(); }, 10_000);
     });
   }
-  join(team?: 0 | 1) { return this.request('join', team === undefined ? {} : { team }); }
+  join(team?: 0 | 1, arch?: string) { return this.request('join', { ...(team === undefined ? {} : { team }), ...(arch ? { arch } : {}) }); }
+  /** The kind of footballer I will be (before kick-off). */
+  setArch(arch: string) { return this.request('arch', { arch }); }
   team(team: 0 | 1) { return this.request('team', { team }); }
   rename(team: 0 | 1, name: string) { return this.request('rename', { team, name }); }
   cancel() { return this.request('cancel', {}); }

@@ -62,6 +62,23 @@ html.ct-on body > *:not(#c):not(.ct):not(.ct-dip) { visibility: hidden !importan
   background: var(--y); border: 4px solid var(--k); padding: 12px 30px 14px; transform: rotate(-2deg); cursor: pointer; box-shadow: 6px 6px 0 var(--k); animation: ct-pulse 1.3s ease-in-out infinite; }
 @keyframes ct-pulse { 50% { transform: rotate(-2deg) scale(1.06); background: #ffe14d; } }
 
+/* the footballer: four stickers, the chosen one's sheet of nine bars */
+.ct-arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ct-archc { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; padding: 4px 2px; border: 3px solid var(--k); background: var(--paper); color: var(--k); cursor: pointer;
+  box-shadow: 3px 3px 0 var(--k); transform: rotate(-1.5deg); font-family: var(--poster); text-transform: uppercase; }
+.ct-archc:nth-child(even) { transform: rotate(1.3deg); }
+.ct-archc b { font-weight: 400; font-size: 15px; letter-spacing: .02em; } .ct-archc small { font-size: 20px; color: var(--r); }
+.ct-archc.on { background: var(--y); } .ct-archc.on small { color: var(--g); }
+.ct-sheet { background: var(--paper); color: var(--k); border: 3px solid var(--k); box-shadow: 4px 4px 0 rgba(0, 0, 0, .5); padding: 7px 10px 8px; }
+.ct-sheet > b { font-family: var(--poster); font-weight: 400; font-size: 20px; text-transform: uppercase; letter-spacing: .03em; }
+.ct-bars { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px 10px; margin: 4px 0 5px; }
+.ct-bar { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: 11px; font-weight: 700; }
+.ct-bar i { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ct-bar u { text-decoration: none; font-family: var(--poster); font-size: 14px; margin-left: 4px; }
+.ct-bar em { grid-column: 1 / -1; height: 5px; background: linear-gradient(90deg, var(--k) var(--v), rgba(20, 20, 20, .15) var(--v)); }
+.ct-bar.hi em { background: linear-gradient(90deg, var(--g) var(--v), rgba(20, 20, 20, .15) var(--v)); } .ct-bar.hi u { color: var(--g); }
+.ct-bar.lo em { background: linear-gradient(90deg, var(--r) var(--v), rgba(20, 20, 20, .15) var(--v)); } .ct-bar.lo u { color: var(--r); }
+.ct-sheet p { margin: 0; font-size: 12px; line-height: 1.35; } .ct-plus { color: var(--g); font-weight: 700; } .ct-minus { color: var(--r); font-weight: 700; }
+
 /* the menu: painted signs, stickers, a ticket-like row of choices */
 .ct-panel { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; padding: 6px 8px 10px; justify-self: end; width: min(100%, 450px); }
 .ct-card { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--paper); color: var(--k); border: 4px solid var(--k); transform: rotate(-1.2deg);
@@ -128,6 +145,8 @@ html.ct-on body > *:not(#c):not(.ct):not(.ct-dip) { visibility: hidden !importan
 }
 /* a phone on its side (about 390 px high): everything on one screen, JOUER always in sight */
 @media (max-height: 460px) and (orientation: landscape) {
+  .ct-archc { min-height: 38px; padding: 2px; } .ct-archc b { font-size: 13px; } .ct-archc small { font-size: 16px; }
+  .ct-sheet { padding: 4px 8px 5px; } .ct-sheet > b { font-size: 16px; } .ct-bars { gap: 1px 8px; margin: 2px 0 3px; } .ct-bar { font-size: 10px; }
   .ct { padding-top: max(34px, calc(env(safe-area-inset-top) + 26px)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .ct-panel { gap: 6px; padding: 2px 6px 4px; overflow: visible; }
   .ct-card { padding: 3px 6px; border-width: 3px; box-shadow: 4px 4px 0 rgba(0, 0, 0, .55); }

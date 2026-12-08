@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ATTR_K } from '../src/game/footballSim';
 import { rng } from '../src/core/rng';
 import { BODY, RUN_EASY, ST, type EEvent } from '../src/multiplayer/campEngine';
 import { CAMP_KEEPER_SID, CampMatch, type CampSeatIn } from '../src/multiplayer/campMatch';
@@ -389,7 +390,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
     send(fast.m, 1, undefined, 1, 0, 0);
     expect(fast.e.get(1)!.sprint).toBe(false);
     play(fast.m, 0.5, x => { send(x, 1, undefined, 1, 0, 0); });
-    expect(Math.hypot(fast.e.get(1)!.vx, fast.e.get(1)!.vz)).toBeLessThanOrEqual(BODY.ballRun * RUN_EASY * (1 + 0.12 * (fast.e.get(1)!.at.spd - 0.6)) + 1e-9);
+    expect(Math.hypot(fast.e.get(1)!.vx, fast.e.get(1)!.vz)).toBeLessThanOrEqual(BODY.ballRun * RUN_EASY * (1 + ATTR_K.spd * (fast.e.get(1)!.at.spd - 0.6)) + 1e-9);
   });
   it('« through » with the ball: a pass event `d: through`, for the teammate running ahead, played into the space in front of him', () => {
     /** Where the struck ball's line crosses the runner's lane (his z): the x it is played to. */
@@ -441,7 +442,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
 
 describe('Grand Camp control: on the wire', () => {
   it('a real match’s `ctl` survives the wire as it changes; the client accepts the frame; version 3', () => {
-    expect(CAMP_VERSION).toBe(5);
+    expect(CAMP_VERSION).toBe(6);
     const m = match([{ sid: 1, team: 0 }, { sid: 7, team: 1 }]), e = m.sim, [a] = ais(m, 0), opp = ais(m, 1);
     put(m, 1, 12, -8); put(m, a, -6.5, 0.4); put(m, opp[0], -5, 0, -Math.PI / 2); put(m, 7, 15, 10);
     giveBall(e, opp[0], 0.4); m.step();

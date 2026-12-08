@@ -7,6 +7,10 @@ import { PITCH_GRASS } from './football';
 import { grandCamp, SOLO_TEAMS } from './grandCamp';
 import { campSurface } from '../multiplayer/campProtocol';
 import { TEAM_COLORS } from '../ui/phone/apps/campText';
+import { ARCH_TEXT, ARCHETYPES, ATTR_LABEL, archAttr, rating } from './campArchetypes';
+import { isArchetype, type Attr } from '../multiplayer/campEngine';
+/** The overall of a footballer (the card's small number): the mean of his nine. */
+const avg = (a: Attr) => Object.values(a).reduce((x, y) => x + y, 0) / 9;
 import './campTitle.css';
 
 /**
@@ -31,7 +35,7 @@ const LAST = 'dakarrek.camp.title';
 const place = (hub: HubId) => (HUB_NAMES[hub] ?? hub).split(' · ')[0];
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-type Screen = 'splash' | 'menu' | 'settings' | 'controls';
+type Screen = 'splash' | 'menu' | 'player' | 'settings' | 'controls';
 
 /** The street round the menu: a string of flags across the top (as over a navétanes pitch), the golden hour's warmth, a little grain, and the
  *  paint's rough edge (an SVG filter the logo's letters are drawn through). */
@@ -167,6 +171,17 @@ class CampTitle implements GameModule {
           <button type="button" class="ct-link" data-act="settings">Réglages</button>
           <button type="button" class="ct-link" data-act="controls">Commandes</button>
         </div>`;
+    } else if (this.screen === 'player') {
+      // the kind of footballer I am: four cards, the chosen one's nine attributes (the engine's numbers), then the kick-off
+      const a = P.arch, A = archAttr(a), T = ARCH_TEXT[a];
+      body = `
+        <h2 class="ct-h">Ton joueur</h2>
+        <div class="ct-arch">${ARCHETYPES.map(k => `<button type="button" class="ct-archc${k === a ? ' on' : ''}" data-act="arch:${k}" aria-pressed="${k === a}"><b>${esc(ARCH_TEXT[k].short)}</b><small>${rating(avg(archAttr(k)))}</small></button>`).join('')}</div>
+        <div class="ct-sheet"><b>${esc(T.name)}</b>
+          <div class="ct-bars">${ATTR_LABEL.map(([k, l]) => { const r = rating(A[k]); return `<span class="ct-bar${r >= 85 ? ' hi' : r < 60 ? ' lo' : ''}"><i>${esc(l)}</i><em style="--v:${r}%"></em><u>${r}</u></span>`; }).join('')}</div>
+          <p><span class="ct-plus">+ ${esc(T.plus)}</span> <span class="ct-minus">− ${esc(T.minus)}</span></p></div>
+        <button type="button" class="ct-play" data-act="go"${here ? '' : ' disabled'}>${here ? 'Coup d’envoi' : `Direction ${esc(place(hub))}…`}</button>
+        <button type="button" class="ct-link ct-back" data-act="menu">‹ Retour</button>`;
     } else if (this.screen === 'settings') {
       body = `
         <h2 class="ct-h">Réglages</h2>
@@ -210,14 +225,18 @@ class CampTitle implements GameModule {
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
       case 'settings': case 'controls': case 'menu': this.screen = act; break;
-      case 'play': return this.play();
+      case 'play': this.screen = 'player'; break;
+      case 'arch': if (isArchetype(v)) grandCamp.setSoloPrefs({ arch: v }); break;
+      case 'go': return this.play();
     }
     this.render();
   }
   private key(e: KeyboardEvent) {
     if (!this.open) return;
     if (this.screen === 'splash') { this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); this.render(); return; }
-    if (this.screen === 'menu' && e.code === 'Enter') this.play();
+    if (this.screen === 'menu' && e.code === 'Enter') { this.screen = 'player'; this.render(); }
+    else if (this.screen === 'player' && e.code === 'Enter') this.play();
+    else if (this.screen === 'player' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { const P = grandCamp.soloPrefs(), i = ARCHETYPES.indexOf(P.arch); grandCamp.setSoloPrefs({ arch: ARCHETYPES[(i + (e.code === 'ArrowRight' ? 1 : ARCHETYPES.length - 1)) % ARCHETYPES.length] }); this.render(); }
     else if (this.screen === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { this.pick(PITCHES[(PITCHES.indexOf(this.hub) + (e.code === 'ArrowRight' ? 1 : PITCHES.length - 1)) % PITCHES.length]); this.render(); }
     else if (e.code === 'Escape' && this.screen !== 'menu') { this.screen = 'menu'; this.render(); }
   }

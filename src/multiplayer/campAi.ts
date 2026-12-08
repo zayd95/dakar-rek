@@ -184,7 +184,7 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
   const f = e.foot(o, T1), off = hyp(b.x - f.x, b.z - f.z);
   const exposed = off > 0.8 || o.st === ST.windup || o.st === ST.stun;
   const toGoal = hyp(o.x - g, o.z), urgent = toGoal < 7 ? 6 : toGoal < 13 ? 3.4 : 1;
-  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (off > KEEP ? 3 : 1);
+  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (0.55 + 0.75 * p.at.def) * (off > KEEP ? 3 : 1);
   if (e.rand() < odds) {
     // a slide only as a last resort: beaten, the man going away toward goal
     const beaten = (o.x - p.x) * -e.dir(p.team) > 0.8 && hyp(o.vx, o.vz) > 5 && lv > 0;
@@ -346,8 +346,9 @@ function onBall(e: CampEngine, p: EPlayer) {
   // a shot: in range, the goal open enough; a teammate of a person shoots a little less, and passes to them more
   // (the lesser opponents come closer before they shoot, and take fewer of their chances)
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
-  const range = mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1);
-  if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.5 : 1))) {
+  // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
+  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.6 * (p.at.fin - 0.6)), eager = clamp(0.55 + 0.9 * p.at.fin, 0.7, 1.4);
+  if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.5 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
     const tz = side * (1.8 + 0.85 * e.rand());
@@ -360,10 +361,12 @@ function onBall(e: CampEngine, p: EPlayer) {
   const pass = bestPass(e, p);
   const drib = dribble(e, p);
   const corner = Math.abs(b.x) > PITCH.hx - 4 && b.x * d > 0 && Math.abs(b.z) > PITCH.post + 1.5;
-  const want = press < 2.4 || corner ? -0.4 : p.held > 3 ? 0.6 : drib.score * 0.55 + 2.4;
+  // (his kind: the playmaker looks for the pass, the winger keeps it and runs)
+  const style = 2.2 * (p.at.agi - 0.6) - 2.4 * (p.at.pas - 0.6);
+  const want = press < 2.4 || corner ? -0.4 + 0.5 * style : p.held > 3 ? 0.6 : drib.score * 0.55 + 2.4 + style;
   if (pass && e.canKick(p) && (pass.score > want || (pass.p.human && pass.p.call > e.t && pass.score > -1.5))) { if (passBest(e, p, false, pass)) return; }
   // a defender closing in front: a skill move, now and then
-  if (front && press < 2.6 && press > 1.1 && e.t - p.skillAt > 1.4 && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv]) {
+  if (front && press < 2.6 && press > 1.1 && e.t - p.skillAt > 1.4 && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
     const fx = Math.sin(p.f), fz = Math.cos(p.f), lat = (front.x - p.x) * fz - (front.z - p.z) * fx;
     const ahead = ((front.x - p.x) * fx + (front.z - p.z) * fz) / (press || 1);
     if (ahead > 0.6) {

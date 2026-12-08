@@ -59,7 +59,7 @@ describe('Grand Camp: the players — attributes and weight', () => {
     putBall(e, 0, -14);
     for (let i = 0; i < 180; i++) { e.input(1, 1, 0, 1); e.input(2, 1, 0, 1); e.step(); }
     const w = e.get(1)!, d = e.get(2)!;
-    expect(w.vx).toBeGreaterThan(d.vx); expect(w.vx / d.vx).toBeLessThan(1.08);
+    expect(w.vx).toBeGreaterThan(d.vx); expect(w.vx / d.vx).toBeLessThan(1.12);
   });
   it('at a sprint the body cannot turn on the spot: stick pulled back, it stops first, then goes — from a standstill it turns at once', () => {
     const e = scene([A({ at: NEUTRAL, x: -12 }), D({ x: 15, z: 14 })]), p = e.get(1)!;
@@ -260,5 +260,39 @@ describe('Grand Camp: my pass reaches my next man whatever my thumb does after i
       }
       expect(got, `stick turned ${Math.round(turn * 57.3)}°`).toBe(12);
     }
+  });
+});
+
+describe('Grand Camp: the four kinds of footballer', () => {
+  it('each kind is the best at something and the worst at something; none is better overall', async () => {
+    const { ARCHETYPES, PROFILES } = await import('../src/multiplayer/campEngine');
+    const keys = Object.keys(PROFILES.winger) as (keyof typeof PROFILES.winger)[];
+    const sums = ARCHETYPES.map(a => keys.reduce((s, k) => s + PROFILES[a][k], 0));
+    expect(Math.max(...sums) - Math.min(...sums)).toBeLessThan(0.05);
+    for (const a of ARCHETYPES) {
+      const best = keys.filter(k => ARCHETYPES.every(b => PROFILES[a][k] >= PROFILES[b][k]));
+      const worst = keys.filter(k => ARCHETYPES.every(b => PROFILES[a][k] <= PROFILES[b][k]));
+      expect(best.length, `${a} best at`).toBeGreaterThan(0); expect(worst.length, `${a} worst at`).toBeGreaterThan(0);
+    }
+  });
+  it('a person who chose a kind plays it, in that kind’s place; the side keeps one of each of the others', async () => {
+    const { CampMatch } = await import('../src/multiplayer/campMatch');
+    for (const arch of ['winger', 'playmaker', 'defender', 'striker'] as const) {
+      const m = new CampMatch([{ sid: 1, team: 0, arch }], { seed: 3, perSide: 5 });
+      const me = m.sim.get(1)!, side = m.cast.filter(c => c.team === 0 && !c.keeper).map(c => c.role).sort();
+      expect(me.role).toBe(arch);
+      expect(side).toEqual(['defender', 'defender', 'playmaker', 'striker', 'winger']);
+      if (arch === 'defender') expect(me.slot).toBe(0);
+    }
+    const m3 = new CampMatch([{ sid: 1, team: 0, arch: 'winger' }], { seed: 3, perSide: 3 });
+    expect(m3.sim.get(1)!.role).toBe('winger');                                          // (3 a side has no winger's place: the forward one, played his way)
+  });
+  it('a winger shouldered by a defender is knocked off his stride; the defender shouldered by a winger hardly', () => {
+    const run = (carrier: 'winger' | 'defender', other: 'winger' | 'defender') => {
+      const e = scene([{ id: 1, team: 0, slot: 0, x: 0, z: 0, at: PROFILES[carrier] }, { id: 2, team: 1, slot: 0, x: 0.5, z: 0.25, at: PROFILES[other] }]);
+      giveBall(e, 1); const a = e.get(1)!, b = e.get(2)!; a.vx = 6; b.vx = -4; b.vz = -2;
+      e.step(); return Math.hypot(a.vx, a.vz);
+    };
+    expect(run('winger', 'defender')).toBeLessThan(run('defender', 'winger'));
   });
 });
