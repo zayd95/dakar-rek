@@ -14,9 +14,12 @@ import { campKitInfo } from './campKit';
  * leg-over round the ball, the sole of a drag-back, a keeper's dive and hands, a goal celebrated. One function for every body of a match — the
  * player's own and everyone else's — so a move looks the same whoever makes it.
  *
- * Layers over the computed gait (src/actors/gaitRig.ts), each with a weight eased in the body's memory so that nothing snaps: the athlete's run
- * (arms driven from the shoulder, elbows bent, the sprint's knee lift and heel kick), the plant of a hard stop (hips down, chest back), the
- * dribble's carriage (low, over the ball, arms out, eyes down) and its touches (the nearer foot meeting the ball when it is pushed on), the first
+ * The run itself is the computed gait's (src/actors/gait.ts: feet that stay where they are put down), with the match's own stride handed to it
+ * (Humanoid.gaitTune → tuneRun: longer steps, the hips high, a moderate heel, the knee carrying the foot forward, a lean of the trunk that grows
+ * while speeding up, arms at a right angle). The body as a whole is never tilted forward or back while running (a planted foot would leave its
+ * spot); a turn is banked from the hips over the planted feet (bankHips). Over it, each with a weight eased in the body's memory so that nothing
+ * snaps: the swinging knee driven forward at a sprint, the plant of a hard stop (hips down, trunk back), the dribble's carriage (a little lower,
+ * shorter quicker steps, over the ball, arms out, eyes down) and its touches (the nearer foot meeting the ball when it is pushed on), the first
  * touch (the side of the foot offered to a ball coming in, drawn back as it arrives), and six celebrations picked by the pitch number.
  * Allocation-free per frame: module scratch vectors, the bones looked up once per body.
  */
@@ -33,7 +36,7 @@ export interface PoseMem {
   /** The celebration's weight (eased in as it starts); a keeper's set position (a shot coming). */
   cheer: number; ready: number;
   /** The run's heading last frame (rad) and its rate of turn, eased (rad/s): the bank into a turn. */
-  hd: number; om: number;
+  hd: number; om: number; bank: number;
   /** The body's own stride, handed to its gait (Humanoid.gaitTune): made once per body. */
   tune: ((g: GaitParams, v: number) => void) | null;
   /** Each foot's ankle last frame (world x, z) and its speed over the ground (m/s): a foot that moves is in the air. */
@@ -41,7 +44,7 @@ export interface PoseMem {
 }
 export const newPoseMem = (): PoseMem => ({ k: null, s0: new THREE.Vector3(), st: -1, key: {}, contact: new THREE.Vector3(), struck: false, tiltX: 0, tiltZ: 0, lift: 0,
   dt: 1 / 60, sp: 0, acc: 0, brake: 0, drib: 0, trap: 0, trapSide: 1, bx: 0, by: 0, bz: 0, bvx: 0, bvz: 0, seen: false, touchT: 9, touchSide: 1, touchAt: new THREE.Vector3(), cheer: 0, ready: 0,
-  hd: 0, om: 0, tune: null, fL: new THREE.Vector3(NaN, 0, 0), fR: new THREE.Vector3(NaN, 0, 0), vL: 0, vR: 0 });
+  hd: 0, om: 0, bank: 0, tune: null, fL: new THREE.Vector3(NaN, 0, 0), fR: new THREE.Vector3(NaN, 0, 0), vL: 0, vR: 0 });
 
 const UP = new THREE.Vector3(0, 1, 0);
 const N = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), H1 = new THREE.Vector3(), H2 = new THREE.Vector3(), B = new THREE.Vector3();
@@ -63,14 +66,14 @@ const JOG = 5.9, SPRINT = 6.9;
 const TOUCH_LEN = 0.2;
 
 interface Bones { upL: THREE.Object3D; foL: THREE.Object3D; upR: THREE.Object3D; foR: THREE.Object3D; thL: THREE.Object3D; shL: THREE.Object3D; ftL: THREE.Object3D;
-  thR: THREE.Object3D; shR: THREE.Object3D; ftR: THREE.Object3D; spine: THREE.Object3D; head: THREE.Object3D }
+  thR: THREE.Object3D; shR: THREE.Object3D; ftR: THREE.Object3D; spine: THREE.Object3D; head: THREE.Object3D; hips: THREE.Object3D }
 const boneCache = new WeakMap<Humanoid, Bones | null>();
 function bonesOf(h: Humanoid): Bones | null {
   let b = boneCache.get(h);
   if (b !== undefined) return b;
   const g = (n: string) => h.bone(n);
   const o = { upL: g('upper_arm.L'), foL: g('forearm.L'), upR: g('upper_arm.R'), foR: g('forearm.R'), thL: g('thigh.L'), shL: g('shin.L'), ftL: g('foot.L'),
-    thR: g('thigh.R'), shR: g('shin.R'), ftR: g('foot.R'), spine: g('spine'), head: g('head') };
+    thR: g('thigh.R'), shR: g('shin.R'), ftR: g('foot.R'), spine: g('spine'), head: g('head'), hips: g('hips') };
   b = Object.values(o).every(Boolean) ? (o as Bones) : null;
   boneCache.set(h, b);
   return b;
@@ -108,34 +111,59 @@ function arms(b: Bones, k: number, elbow: number, out: number, bias = 0) {
  * shorter, quicker steps, the heel lower. Braking: the trunk sits back. Allocation-free (called by the gait every frame).
  */
 function tuneRun(g: GaitParams, v: number, m: PoseMem) {
-  const r = smooth(2.4, 3.2, v);
+  // the gait measures the speed from the body's motion, a little late: speeding up hard (the match's bodies reach their pace in a quarter of
+  // a second), the steps are set for the pace the body already has (m.sp), so the planted foot is off the ground before the body outruns it
+  const u = Math.max(v, Math.min(m.sp, v + 3)), r = smooth(2.4, 3.2, u);
   if (r <= 0) return;
-  const dr = m.drib, go = clamp(m.acc / 12, 0, 1) * smooth(1.5, 3, v), br = m.brake, w = Math.min(v, 7.5);
+  const dr = m.drib, go = clamp(m.acc / 12, 0, 1) * smooth(1.5, 3, u), br = m.brake, w = Math.min(u, 7.5);
   const cad = (2.5 + 0.12 * w) * (1 + 0.1 * dr) * (1 + 0.05 * go);
   const L = (a: number, b: number) => a + (b - a) * r;
   g.cadence = L(g.cadence, cad); g.step = v / g.cadence;
   // the stance: 0.5-0.62 m of ground passed over the planted foot (a short contact at a sprint: 0.09 s)
-  g.duty = L(g.duty, clamp(((0.5 + 0.02 * Math.min(w, 6)) / v) * g.cadence * 0.5, 0.12, 0.42));
-  g.kick = L(g.kick, (0.05 + 0.035 * w) * (1 - 0.3 * dr));
-  g.drive = L(g.drive, 0.14 + 0.04 * w);
-  g.hipY = L(g.hipY, 0.94); g.bob = L(g.bob, -(0.012 + 0.0015 * w));
-  g.lean = L(g.lean, (2.5 + 0.5 * w + 7 * go + 2 * dr - 10 * br) * DEG);
-  g.arm = L(g.arm, (14 + 3.2 * w) * (1 - 0.35 * dr) * DEG);
+  g.duty = L(g.duty, clamp(((0.5 + 0.02 * Math.min(w, 6)) / u) * g.cadence * 0.5, 0.12, 0.42));
+  g.kick = L(g.kick, (0.08 + 0.045 * w) * (1 - 0.3 * dr));
+  g.drive = L(g.drive, 0.16 + 0.045 * w);
+  g.hipY = L(g.hipY, 0.935); g.bob = L(g.bob, -(0.016 + 0.003 * w));
+  g.lean = L(g.lean, (5 + 1.1 * w + 7 * go + 2 * dr - 12 * br) * DEG);
+  g.arm = L(g.arm, (14 + 3.8 * w) * (1 - 0.35 * dr) * DEG);
   g.elbow = L(g.elbow, (70 + 3 * w) * DEG); g.elbowSwing = L(g.elbowSwing, 10 * DEG);
 }
 /**
  * The swinging leg's knee driven up and forward at pace (`w`). Only a foot that moves over the ground (≥ 1.5 m/s: in the air) is touched,
  * the planted one keeps its spot; the lift fades as the foot slows to meet the ground.
  */
-function kneeDrive(b: Bones, mem: PoseMem, w: number, skip: 1 | -1 | 0) {
+function kneeDrive(b: Bones, mem: PoseMem, w: number, skip: 1 | -1 | 0, gy: number) {
   for (const s of [1, -1] as const) {
     if (s === skip) continue;
-    const air = smooth(1.5, 4, s > 0 ? mem.vR : mem.vL) * w;
-    if (air <= 0.01) continue;
     const th = s > 0 ? b.thR : b.thL, sh = s > 0 ? b.shR : b.shL;
+    (s > 0 ? b.ftR : b.ftL).getWorldPosition(A1);
+    const air = smooth(1.5, 4, s > 0 ? mem.vR : mem.vL) * smooth(0.14, 0.24, A1.y - gy) * w;
+    if (air <= 0.01) continue;
     const a = swingOf(th, sh);
-    if (a > 0) turn(th, R, 0.14 * air * smooth(0, 0.5, a));                   // the knee up in front, more the further it has come through
+    if (a > -0.2) turn(th, R, 0.42 * air * smooth(-0.2, 0.4, a));                   // the knee up in front, more the further it has come through
   }
+}
+const F0 = new THREE.Vector3(), F1 = new THREE.Vector3(), K0 = new THREE.Vector3(), K1 = new THREE.Vector3(), HP = new THREE.Vector3();
+const FQ0 = new THREE.Quaternion(), FQ1 = new THREE.Quaternion();
+/**
+ * Leans the body into a turn by `angle` (rad, + to the right) from the ground under the hips — the hips carried over to the inside and turned
+ * with everything above them — while the feet stay exactly where the gait has them (the legs reach back down to them, the knees bent as
+ * they were, the soles as they were).
+ */
+function bankHips(h: Humanoid, b: Bones, angle: number) {
+  if (Math.abs(angle) < 2e-3 || !b.hips.parent) return;
+  h.group.updateMatrixWorld(true);
+  b.ftL.getWorldPosition(F0); b.ftR.getWorldPosition(F1); b.ftL.getWorldQuaternion(FQ0); b.ftR.getWorldQuaternion(FQ1);
+  // each knee's way: from the middle of hip and ankle to the knee
+  b.thL.getWorldPosition(A1); b.shL.getWorldPosition(K0); K0.sub(A1.add(F0).multiplyScalar(0.5));
+  b.thR.getWorldPosition(A1); b.shR.getWorldPosition(K1); K1.sub(A1.add(F1).multiplyScalar(0.5));
+  b.hips.getWorldPosition(HP);
+  const gy = h.group.position.y, up = HP.y - gy;
+  HP.addScaledVector(R, Math.sin(angle) * up); HP.y = gy + Math.cos(angle) * up;
+  b.hips.parent.worldToLocal(HP); b.hips.position.copy(HP);
+  turn(b.hips, N, angle);
+  legTo(h, 'L', F0, K0, 1); b.ftL.parent!.getWorldQuaternion(QP); b.ftL.quaternion.copy(QP.invert().multiply(FQ0)); b.ftL.updateMatrixWorld(true);
+  legTo(h, 'R', F1, K1, 1); b.ftR.parent!.getWorldQuaternion(QP); b.ftR.quaternion.copy(QP.invert().multiply(FQ1)); b.ftR.updateMatrixWorld(true);
 }
 /** Each ankle's speed over the ground since last frame (world, m/s): from the gait's pose, before any overlay. */
 function footSpeeds(b: Bones, mem: PoseMem) {
@@ -196,7 +224,10 @@ export function poseLean(h: Humanoid, mem: PoseMem, p: CampViewPlayer, dt: numbe
   } else if (p.st === ST.free || p.st === ST.cheer) {
     // the run: the body banks into a turn as far as the turn needs (the pull toward its centre against the weight), from the feet. No lean of
     // the whole body forward or back: the planted foot would leave its spot on the ground (the trunk leans instead, in the stride: tuneRun)
-    if (sp > 1.5) tz = -clamp(Math.atan(mem.om * sp / 9.8) * 0.6, -0.24, 0.24) * smooth(1.5, 3, sp);
+    // (the bank is put on the hips over the planted feet, poseRun: bankHips — the whole body turned about its origin would push the inside
+    // foot into the ground)
+    const bank = sp > 1.5 && p.st === ST.free ? -clamp(Math.atan(mem.om * sp / 9.8) * 0.6, -0.22, 0.22) * smooth(1.5, 3, sp) : 0;
+    mem.bank = ease(mem.bank, bank, 7, ddt);
     if (p.st === ST.cheer) {
       const c = cheerKind(p.sid);
       if (c === 'plane') tz += 0.22 * Math.sin(p.t * 2.4) * mem.cheer;                      // banking, wings out
@@ -232,8 +263,9 @@ function watchBall(mem: PoseMem, ball: THREE.Vector3): number {
  */
 function poseRun(h: Humanoid, b: Bones, mem: PoseMem, p: CampViewPlayer, ball: THREE.Vector3, kick: number) {
   const dt = mem.dt, sp = Math.hypot(p.vx, p.vz), g = h.group.position;
-  const sprint = smooth(JOG - 0.3, SPRINT, sp);
+  const run = smooth(2.5, JOG, sp), sprint = smooth(JOG - 0.3, SPRINT, sp);
   footSpeeds(b, mem);
+  bankHips(h, b, mem.bank);
   // the ball, from the body: at the feet and in front (a dribble), coming in (a first touch)
   const rx = ball.x - g.x, rz = ball.z - g.z, d = Math.hypot(rx, rz), low = ball.y - g.y < 0.55;
   const ahead = d > 1e-3 ? (rx * N.x + rz * N.z) / d : 0;
@@ -253,11 +285,11 @@ function poseRun(h: Humanoid, b: Bones, mem: PoseMem, p: CampViewPlayer, ball: T
   // the ball, eyes down; a keeper set
   const dr = mem.drib;
   crouch(h, 0.05 * mem.brake + 0.025 * dr + 0.03 * mem.trap + 0.14 * mem.ready);
-  bend(h, 0.06 * dr + 0.08 * mem.trap + 0.24 * mem.ready);
+  bend(h, (0.03 * run + 0.04 * sprint) * (1 - mem.brake) + 0.06 * dr + 0.08 * mem.trap + 0.24 * mem.ready);
   // the arms: a little out for balance on the ball and on the first touch, forward to brace a stop
   arms(b, 1, 0.1 * dr, 0.16 * dr + 0.15 * mem.trap + 0.2 * mem.brake, 0.3 * mem.brake);
   const touching = mem.touchT < TOUCH_LEN;
-  kneeDrive(b, mem, sprint * (1 - 0.5 * dr) * (1 - mem.brake), touching ? mem.touchSide : mem.trap > 0.2 ? mem.trapSide : 0);
+  kneeDrive(b, mem, sprint * (1 - 0.5 * dr) * (1 - mem.brake), touching ? mem.touchSide : mem.trap > 0.2 ? mem.trapSide : 0, g.y);
   // a touch: the foot to where the ball was, the toes down along the push
   if (touching) {
     const w = Math.sin((mem.touchT / TOUCH_LEN) * Math.PI) * 0.75, leg = mem.touchSide > 0 ? 'R' : 'L';

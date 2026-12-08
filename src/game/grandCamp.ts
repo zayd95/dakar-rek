@@ -458,6 +458,7 @@ class GrandCamp implements GameModule {
         const h = new Humanoid(campKit(who ? { look: who.look, ...(who.app ? { app: who.app } : {}), ai: who.ai } : { look: 0 }, team, !!who?.keeper, p.sid));
         dressKit(h, team, !!who?.keeper, p.sid);
         h.group.name = 'humanoid_v2'; h.group.userData.campSid = p.sid;
+        h.fullRate = true;                                                       // every match body on the planted-foot gait, far ones too (≤ 12 bodies)
         this.group.add(h.group);
         const nb: Body = { sid: p.sid, h, key, mem: newPoseMem(), seen: frame, p: null, fn: () => {} };
         nb.fn = (hh: Humanoid) => { const q = nb.p, vv = this.view; if (q && vv) this.gap(poseState(hh, nb.mem, q, this.ballWorld(vv, BW))); };
