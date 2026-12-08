@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { appearanceCode, lookIndex, nickname } from '../src/multiplayer/protocol';
 import {
-  CAMP_FEATURE, CAMP_MATCH, CAMP_MAX_FRAME, CAMP_RATE, CAMP_TICK_HZ, CAMP_VERSION, campRate, encodeSnap, isMatchId, parseCampClient,
+  CAMP_FEATURE, CAMP_MATCH, CAMP_MAX_FRAME, CAMP_RATE, CAMP_TICK_HZ, CAMP_VERSION, campRate, campSurface, encodeSnap, isMatchId, parseCampClient,
   type CampClientMessage, type CampEnd, type CampListing, type CampMoneyStep, type CampRateWindow, type CampRefusal, type CampResult, type CampServerMessage,
 } from '../src/multiplayer/campProtocol';
 import { CampLobby, type CampLobbyData, type CampOutcome, type CampProfile } from '../src/multiplayer/campRules';
@@ -323,7 +323,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
       if (missing || !l.startable()) { await this.changed(); return; }
     }
     const seats = l.start(Date.now()), n = Number(this.env.CAMP_TEST_CLOCK);
-    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, perSide: l.terms.size / 2, level: l.terms.level ?? 1, seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
+    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, perSide: l.terms.size / 2, level: l.terms.level ?? 1, surface: campSurface(l.terms.hub), seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
     this.ending = false;
     await this.changed();
     for (const ws of this.ctx.getWebSockets()) { const t = this.ctx.getTags(ws)[0]; if (t && l.seat(t)) this.sendStart(ws); }

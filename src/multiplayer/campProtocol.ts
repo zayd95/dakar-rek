@@ -1,5 +1,5 @@
 import type { HubId } from '../core/types';
-import { PITCH } from '../game/footballSim';
+import { PITCH, type Surface } from '../game/footballSim';
 import { isHub } from './protocol';
 import { isOpId, isTag, type Tag } from '../online/protocol';
 
@@ -19,7 +19,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 4;
+export const CAMP_VERSION = 5;
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 
@@ -135,11 +135,11 @@ export type CampPhase = typeof CAMP_PHASES[number];
 export type CampAction = 'pass' | 'through' | 'lob' | 'shot' | 'dribble' | 'switch' | 'tackle' | 'slide';
 export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone'
   /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
-  | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff';
+  | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside';
 /**
  * Something that happened, numbered by the server (`n` from 1, no gaps: every client sees the same events in the same order; a client back from a
  * drop gets the ones it missed). `c`: the clock (tenths of a second); `team`, `who` (a pitch number), `to` (a pass's receiver), `own` (an own goal),
- * `d` (a restart's kind: kick-in, corner, goal-kick), `sc` (the score after a goal, at half and full time).
+ * `d` (a restart's kind: kick-in, corner, goal-kick; an offside's free kick is its own event, `offside`), `sc` (the score after a goal, at half and full time).
  */
 export interface CampEvent { n: number; k: CampEventKind; c: number; team?: 0 | 1; who?: number; to?: number; own?: true; d?: string; sc?: [number, number] }
 /** The match's state every tick, decoded (metres, m/s, radians; the server's clock in seconds). */
@@ -431,3 +431,6 @@ export function campKickoffSpot(n: number, team: 0 | 1, slot: number, kicking: b
   if (slot === shape.length - 1) { x = kicking ? -0.55 : -3.6; z = kicking ? 0.25 : 0; }
   return { x: x * d, z, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 };
 }
+
+/** The ground of a district's pitch: Mermoz's artificial turf, the Plateau's concrete, sand elsewhere (Pikine, the Corniche, Almadies). */
+export const campSurface = (hub: string): Surface => (hub === 'mermoz' ? 'turf' : hub === 'plateau' ? 'concrete' : 'sand');

@@ -1,5 +1,5 @@
 import { PITCH } from '../../src/game/footballSim';
-import { BODY, CampEngine, ST, type EOptions, type EPlayer, type ESpec } from '../../src/multiplayer/campEngine';
+import { BODY, CampEngine, NEUTRAL, ST, type EOptions, type EPlayer, type ESpec } from '../../src/multiplayer/campEngine';
 import { attachAi } from '../../src/multiplayer/campAi';
 
 /**
@@ -9,10 +9,13 @@ import { attachAi } from '../../src/multiplayer/campAi';
  */
 export interface SceneBody extends ESpec { x: number; z: number; f?: number }
 export const FACE = (team: 0 | 1) => (team === 0 ? Math.PI / 2 : -Math.PI / 2);
-/** An engine in open play with these bodies standing where they are put (facing the goal they attack unless said), the ball at rest on the centre spot. */
+/**
+ * An engine in open play with these bodies standing where they are put (facing the goal they attack unless said), the ball at rest on the centre
+ * spot. A scene tests one thing: no offside unless asked (`offside: true`), every player of the same NEUTRAL attributes unless given his own.
+ */
 export function scene(bodies: readonly SceneBody[], o: EOptions & { ai?: boolean } = {}): CampEngine {
-  const e = new CampEngine({ seed: 1, ...o });
-  for (const b of bodies) e.add({ human: !b.keeper, ...b });
+  const e = new CampEngine({ seed: 1, offside: false, ...o });
+  for (const b of bodies) e.add({ human: !b.keeper, at: NEUTRAL, ...b });
   if (o.ai) attachAi(e);
   e.start();
   e.phase = 'play'; e.phaseT = 0; e.taker = -1;

@@ -1,5 +1,6 @@
 import { BODY, CampEngine, ENGINE_HZ, type EEvent, type EPlayer } from './campEngine';
 import { attachAi } from './campAi';
+import type { Surface } from '../game/footballSim';
 import {
   CAMP_MATCH, CAMP_TICK_HZ, wrapAngle,
   type CampAction, type CampEvent, type CampEventKind, type CampPhase, type CampSnapshot,
@@ -22,7 +23,7 @@ interface Seat {
   /** The body this person steers now (their own at kick-off: `sid`), when they last changed it (engine s), the bodies CHANGER offered lately (so a second press goes on to the next). */
   body: number; at: number; tried: number[];
 }
-export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2 }
+export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2; surface?: Surface }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
@@ -54,7 +55,7 @@ export class CampMatch {
     const count = [0, 0];
     for (const s of seats) count[s.team]++;
     this.perSide = Math.max(1, Math.min(7, o.perSide ?? Math.max(count[0], count[1], 1)));
-    const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1 });
+    const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface });
     let ai = CAMP_AI_SID;
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them

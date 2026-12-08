@@ -106,7 +106,7 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
   }
   // he has just played it (a person's pass): on into space for the return ball — the one-two
   if (p.giveGo > e.t && e.phase === 'play' && e.ownerTeam() === p.team && e.owner !== p.id && !(e.pass && e.pass.to === p.id)) {
-    const d = e.dir(p.team), tx = clamp(p.x + d * 7, -PITCH.hx + 2, PITCH.hx - 2.5), tz = clamp(p.z * 0.8, -PITCH.hz + 1.5, PITCH.hz - 1.5);
+    const d = e.dir(p.team), tx = onside(e, p, clamp(p.x + d * 7, -PITCH.hx + 2, PITCH.hx - 2.5)), tz = clamp(p.z * 0.8, -PITCH.hz + 1.5, PITCH.hz - 1.5);
     go(p, tx, tz, 1, 0.4); p.call = e.t + 0.3; return;
   }
   if (e.phase === 'goal') { const s = shape(e, p, null, T2); go(p, s.x - e.dir(p.team) * 4, s.z, 0.35, 1); return; }
@@ -239,6 +239,12 @@ function receive(e: CampEngine, p: EPlayer, r: TeamRead) {
   void r;
 }
 
+/** `x` held back to the offside line (a step short of it) for an attacker off the ball. */
+function onside(e: CampEngine, p: EPlayer, x: number): number {
+  const d = e.dir(p.team), line = e.offsideLine(p.team) - 0.4;
+  return x * d > line ? line * d : x;
+}
+
 /** Off the ball, our ball: the best of a few spots round the place in the shape — open, a clear line from the ball, not on a teammate's toes. */
 function support(e: CampEngine, p: EPlayer) {
   const a = p.ai, b = e.ball, d = e.dir(p.team);
@@ -268,6 +274,8 @@ function support(e: CampEngine, p: EPlayer) {
       if (sc > best) { best = sc; a.sx = x; a.sz = z; }
     }
   }
+  // level with the last defender at most: a forward run waits on the line (the ball played, he goes)
+  a.sx = onside(e, p, a.sx);
   const far = hyp(a.sx - p.x, a.sz - p.z);
   go(p, a.sx, a.sz, far > 5 ? 1 : 0.65, 0.4);
   face(p, b.x, b.z);
@@ -296,6 +304,7 @@ function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
       const tb = s / vavg, to = Math.max(0, off - 0.55) / o.pace + 0.12;
       if (to < tb) risk += 1 - to / tb + 0.35;
     }
+    if (!set && e.offsideAt(q)) continue;                                      // never to a man in an offside position
     const prog = (q.x - b.x) * d, gd = hyp(d * PITCH.hx - q.x, q.z);
     const lob = risk > 0.5 && D > 12 && open > 3.5;
     let score = prog * 0.22 + Math.min(open, 6) * 0.42 - (lob ? 0.9 : risk * 2.6) - Math.abs(D - 10) * 0.06 + (gd < 13 ? 1.3 : 0) - (q.keeper ? 2 : 0);

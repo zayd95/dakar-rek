@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { PITCH, SURFACE, newBall, stepBall, passSpeed } from '../src/game/footballSim';
+import { CampEngine, NEUTRAL, PROFILES, attrOf, roleOf, type EEvent } from '../src/multiplayer/campEngine';
+import { CampMatch } from '../src/multiplayer/campMatch';
+import { campSurface } from '../src/multiplayer/campProtocol';
+import { giveBall, putBall, run, scene, type SceneBody } from './helpers/campWatch';
+
+/**
+ * Grand Camp: the weight of the game — the ball on each ground, its spin; the players' attributes and their inertia; the first touch; the strike;
+ * offside and its free kick.
+ */
+const A = (o: Partial<SceneBody> = {}): SceneBody => ({ id: 1, team: 0, slot: 0, x: -5, z: 0, ...o });
+const D = (o: Partial<SceneBody> = {}): SceneBody => ({ id: 11, team: 1, slot: 0, x: 0, z: 0, human: false, ...o });
+const of = (ev: EEvent[], k: EEvent['k']) => ev.filter(e => e.k === k);
+const roll = (g: { grip: number; bounce: number; skid: number }, v: number) => {
+  const b = { ...newBall(-15, 0), vx: v, ...g };
+  for (let i = 0; i < 600; i++) stepBall(b, 1 / 60);
+  return b.x + 15;
+};
+
+describe('Grand Camp: the ball on each ground', () => {
+  it('rolls furthest on concrete, least on sand; the same struck pass arrives on every ground (passSpeed knows the grip)', () => {
+    const c = roll(SURFACE.concrete, 10), t = roll(SURFACE.turf, 10), s = roll(SURFACE.sand, 10);
+    expect(c).toBeGreaterThan(t + 2); expect(t).toBeGreaterThan(s + 2);
+    for (const g of Object.values(SURFACE)) {
+      const b = { ...newBall(0, 0), vx: passSpeed(12, 4, g.grip), ...g };
+      let tt = 0; while (b.x < 12 && tt < 5) { stepBall(b, 1 / 60); tt += 1 / 60; }
+      expect(Math.hypot(b.vx, b.vz)).toBeCloseTo(4, 0);
+    }
+  });
+  it('bounces livelier on concrete than on sand', () => {
+    const up = (g: typeof SURFACE.sand) => { const b = { ...newBall(0, 0), h: 3, ...g }; let top = 0, down = false; for (let i = 0; i < 240; i++) { stepBall(b, 1 / 60); if (b.vh < 0) down = true; if (down && b.vh > 0) top = Math.max(top, b.h); } return top; };
+    // (the height after the first bounce: from the next rise)
+    const hc = (() => { const b = { ...newBall(0, 0), h: 3, ...SURFACE.concrete }; let m = 0, bounced = false; for (let i = 0; i < 200; i++) { const v = b.vh; stepBall(b, 1 / 60); if (v < 0 && b.vh > 0) bounced = true; if (bounced) m = Math.max(m, b.h); } return m; })();
+    const hs = (() => { const b = { ...newBall(0, 0), h: 3, ...SURFACE.sand }; let m = 0, bounced = false; for (let i = 0; i < 200; i++) { const v = b.vh; stepBall(b, 1 / 60); if (v < 0 && b.vh > 0) bounced = true; if (bounced) m = Math.max(m, b.h); } return m; })();
+    void up;
+    expect(hc).toBeGreaterThan(hs * 1.8);
+  });
+  it('each district has its ground: Mermoz turf, the Plateau concrete, sand elsewhere — and the match plays on it', () => {
+    expect(campSurface('mermoz')).toBe('turf'); expect(campSurface('plateau')).toBe('concrete'); expect(campSurface('pikine')).toBe('sand');
+    expect(new CampMatch([{ sid: 1, team: 0 }], { surface: 'sand' }).sim.ball.grip).toBe(SURFACE.sand.grip);
+  });
+  it('sidespin bends the ball and dies away; a plain ball (no spin set) flies as before', () => {
+    const b = { ...newBall(0, 0), h: 0.5, vx: 20, vh: 3, spin: 6 }, p = { ...newBall(0, 0), h: 0.5, vx: 20, vh: 3 };
+    for (let i = 0; i < 40; i++) { stepBall(b, 1 / 60); stepBall(p, 1 / 60); }
+    expect(Math.abs(b.z)).toBeGreaterThan(0.5); expect(p.z).toBe(0); expect(Math.abs(b.spin!)).toBeLessThan(6);
+  });
+});
+
+describe('Grand Camp: the players — attributes and weight', () => {
+  it('each place has its role and the role its profile; a player varies a little round it, the same on every device', () => {
+    expect(roleOf(5, 0)).toBe('defender'); expect(roleOf(5, 2)).toBe('winger'); expect(roleOf(5, 4)).toBe('striker'); expect(roleOf(3, 0)).toBe('defender');
+    expect(attrOf(5, 2, 104)).toEqual(attrOf(5, 2, 104));
+    const a = attrOf(5, 2, 104), p = PROFILES.winger;
+    for (const k of Object.keys(p) as (keyof typeof p)[]) expect(Math.abs(a[k] - p[k])).toBeLessThanOrEqual(0.061);
+  });
+  it('a winger outruns and out-turns a defender, but not by much (a few per cent of pace)', () => {
+    const e = scene([A({ at: PROFILES.winger }), A({ id: 2, slot: 1, z: 6, at: PROFILES.defender }), D({ x: 15, z: 14 })]);
+    putBall(e, 0, -14);
+    for (let i = 0; i < 180; i++) { e.input(1, 1, 0, 1); e.input(2, 1, 0, 1); e.step(); }
+    const w = e.get(1)!, d = e.get(2)!;
+    expect(w.vx).toBeGreaterThan(d.vx); expect(w.vx / d.vx).toBeLessThan(1.08);
+  });
+  it('at a sprint the body cannot turn on the spot: stick pulled back, it stops first, then goes — from a standstill it turns at once', () => {
+    const e = scene([A({ at: NEUTRAL, x: -12 }), D({ x: 15, z: 14 })]), p = e.get(1)!;
+    for (let i = 0; i < 90; i++) { e.input(1, 1, 0, 1); e.step(); }
+    expect(p.vx).toBeGreaterThan(6.5);
+    let t = 0; while (p.vx > 0 && t < 2) { e.input(1, -1, 0, 1); e.step(); t += 1 / 60; }
+    expect(t).toBeGreaterThan(0.15); expect(t).toBeLessThan(0.6);              // braked, not reversed in a frame (and not sluggish)
+    const s = scene([A({ at: NEUTRAL }), D({ x: 15, z: 14 })]), q = s.get(1)!;
+    for (let i = 0; i < 12; i++) { s.input(1, 0, 1); s.step(); }
+    expect(Math.abs(q.f)).toBeLessThan(0.2);                                     // facing +z within a fifth of a second
+  });
+  it('turning with the ball at a sprint is wider than at a jog (the touch goes only so far round from the run) — and the ball is still his', () => {
+    const turn = (hold: number) => {
+      const e = scene([A({ at: NEUTRAL, x: -12 }), D({ x: 15, z: 14 })]), p = e.get(1)!;
+      giveBall(e, 1);
+      for (let i = 0; i < 70; i++) { e.input(1, 1, 0, hold); e.step(); }
+      const x0 = p.x;
+      for (let i = 0; i < 36; i++) { e.input(1, 0, 1, hold); e.step(); }
+      return { carry: p.x - x0, mine: e.owner === 1 };
+    };
+    const jog = turn(0), sprint = turn(1);
+    expect(sprint.carry).toBeGreaterThan(jog.carry + 0.3); expect(jog.mine).toBe(true); expect(sprint.mine).toBe(true);
+  });
+});
+
+describe('Grand Camp: the first touch and the strike', () => {
+  it('a first touch is heavier with an opponent on top of the receiver than with time on the ball', () => {
+    const touch = (press: boolean) => {
+      let sum = 0;
+      for (let s = 1; s <= 12; s++) {
+        const e = scene([A({ x: 0, at: { ...NEUTRAL, ctl: 0.5 } }), D({ x: press ? 0.4 : 12, z: press ? 1.1 : 10 })], { seed: s });
+        putBall(e, -8, 0, { vx: 11 }, null);
+        for (let i = 0; i < 90 && e.owner !== 1; i++) e.step();
+        sum += Math.hypot(e.ball.vx, e.ball.vz);
+      }
+      return sum;
+    };
+    expect(touch(true)).toBeGreaterThan(touch(false));
+  });
+  it('a placed shot from range curls (sidespin) and still goes in on target; a full one dips (topspin)', () => {
+    const shot = (p: number) => {
+      const e = scene([A({ x: 4, z: 4 }), D({ id: 201, keeper: true, slot: -1, x: 30, z: 14 })]);
+      giveBall(e, 1); e.input(1, 1, 0); e.get(1)!.aim = Math.atan2(PITCH.hx - 4, -1.5 - 4);
+      e.ask(1, 'shot', p);
+      let spin = 0, top = 0;
+      for (let i = 0; i < 20; i++) { e.step(); spin = Math.max(spin, Math.abs(e.ball.spin ?? 0)); top = Math.max(top, e.ball.top ?? 0); }
+      return { spin, top };
+    };
+    expect(shot(0.4).spin).toBeGreaterThan(1.5);
+    expect(shot(1).top).toBeGreaterThan(2);
+  });
+});
+
+describe('Grand Camp: offside', () => {
+  const pitch = (o: { mate: number; last: number; second: number }) => scene([
+    A({ x: -3, z: 0 }), A({ id: 2, slot: 1, x: o.mate, z: 3 }),
+    D({ x: o.second, z: -4 }), D({ id: 12, slot: 1, x: o.last, z: 5 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 }),
+  ], { offside: true });
+  const passTo = (e: CampEngine) => { giveBall(e, 1); e.input(1, 1, 0.5); e.ask(1, 'pass', 0.6, 2); return run(e, 2.5); };
+  it('a pass to a man beyond the second-last defender when it is played: whistled when he plays it — the other team’s free kick where he stood', () => {
+    const e = pitch({ mate: 12, last: 9, second: 6 }), ev = passTo(e);
+    const o = of(ev, 'offside');
+    expect(o).toHaveLength(1); expect(o[0]).toMatchObject({ who: 2, team: 0 });
+    expect(e.phase === 'restart' || e.phase === 'play').toBe(true);
+    expect(e.kickTeam).toBe(1); expect(e.spotKind).toBe('free-kick'); expect(Math.abs(e.spotX - 12)).toBeLessThan(1.5);
+    expect(e.stats.offsides).toBe(1);
+  });
+  it('level or behind the line, or in his own half, he is onside: no whistle', () => {
+    expect(of(passTo(pitch({ mate: 5, last: 9, second: 6 })), 'offside')).toHaveLength(0);
+    expect(of(passTo(pitch({ mate: -1, last: -0.5, second: -2 })), 'offside')).toHaveLength(0);
+  });
+  it('an offside position is no offence when he is not involved: an onside teammate plays the ball instead', () => {
+    const e = scene([A({ x: -3, z: 0 }), A({ id: 2, slot: 1, x: 12, z: 6 }), A({ id: 3, slot: 2, x: 2, z: -3 }), D({ x: 6, z: -4 }), D({ id: 12, slot: 1, x: 9, z: 5 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })], { offside: true });
+    giveBall(e, 1); e.input(1, 1, -0.6); e.ask(1, 'pass', 0.5, 3);
+    const ev = run(e, 2);
+    expect(of(ev, 'offside')).toHaveLength(0); expect(e.off).toBeNull();
+  });
+  it('not from a kick-in or a corner', () => {
+    const e = pitch({ mate: 12, last: 9, second: 6 });
+    e.phase = 'restart'; e.spotKind = 'kick-in'; e.kickTeam = 0; e.taker = 1;
+    putBall(e, -3, 0, {}, null); e.get(1)!.x = -3.8; e.get(1)!.z = 0;
+    e.input(1, 1, 0.5); e.ask(1, 'pass', 0.6, 2);
+    expect(of(run(e, 2.5), 'offside')).toHaveLength(0);
+  });
+  it('the AI keeps its runs onside: whole matches of the AI against itself are played with few offsides', () => {
+    const m = new CampMatch([], { seed: 4, perSide: 5, seconds: 120 });
+    while (m.sim.phase !== 'over') m.step();
+    expect(m.sim.stats.offsides).toBeLessThanOrEqual(2);
+  });
+});

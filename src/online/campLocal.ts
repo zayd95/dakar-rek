@@ -1,7 +1,7 @@
 import type { HubId } from '../core/types';
 import { CampMatch, CAMP_KEEPER_SID, isAiSid } from '../multiplayer/campMatch';
 import { ENGINE_DT } from '../multiplayer/campEngine';
-import { CAMP_MATCH, wrapAngle, type CampAction, type CampBody, type CampEvent } from '../multiplayer/campProtocol';
+import { CAMP_MATCH, campSurface, wrapAngle, type CampAction, type CampBody, type CampEvent } from '../multiplayer/campProtocol';
 import type { CampView, CampViewPlayer } from './campClient';
 import { rng } from '../core/rng';
 
@@ -61,7 +61,7 @@ export class LocalCamp implements CampFeed {
     this.hub = o.hub; this.level = o.level;
     this.seed = o.seed ?? ((Date.now() & 0x7fffffff) || 1);
     this.names = o.teams ?? ['Rouge', 'Jaune'];
-    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team }], { seed: this.seed, perSide: o.perSide, level: o.level, hz: 60, seconds: o.seconds ?? CAMP_MATCH.seconds, goals: o.goals ?? CAMP_MATCH.goals });
+    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team }], { seed: this.seed, perSide: o.perSide, level: o.level, surface: campSurface(o.hub), hz: 60, seconds: o.seconds ?? CAMP_MATCH.seconds, goals: o.goals ?? CAMP_MATCH.goals });
     const used = new Set<string>();
     this.players = this.match.cast.map(c => {
       if (!c.ai) return { sid: c.sid, team: c.team, keeper: false, ai: false, name: o.name, look: o.look, app: o.app ?? null };
