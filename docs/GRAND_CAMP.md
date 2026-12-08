@@ -61,4 +61,24 @@ The engine reuses the ball's physics of `src/game/footballSim.ts` (rolling, flig
 - Real touch input (two thumbs on a 844 × 390 phone screen in landscape, in a browser): the scripted player switches defender, wins the ball back, cuts out a pass, controls a pass, strings 3 to 4 passes, plays a through ball, goes past a defender and scores.
 - Drawing a match costs about what walking the street does; the engine takes under 0.1 ms a step on a desktop.
 
+## Measured (8 December 2026, round 5: the weight of the game)
+
+- **Ball per ground** (tests/campPhysics.test.ts): a ball struck at 10 m/s rolls furthest on concrete, least on sand (each > 2 m apart); a pass struck for its ground arrives at the pace it was meant to on all three; concrete bounces over 1.8× higher than sand.
+- **Shots** (no keeper, 63 shots a power from 3 to 12 m): on target 62–63 of 63 from a medium touch to a full one; placed shots from range curl, full ones dip.
+- **Ten passes in a row**, four teammates, nobody in the way, each to the man the guide shows: 10 of 10 received.
+- **Offside**: the engine's calls checked against an independent geometry check in four full matches played with real touches: 2 calls, 2 correct, none wrong; not given from a kick-in or a corner; the AI's forwards hold the line (0 offsides in 12 AI-only matches).
+- **AI against AI** (6 matches a ground, 5 v 5, Normal): about 90 % of passes completed, 10–12 shots and 2–4 goals a match on every ground — the same as before this round (10 shots, 2.8 goals).
+- **Real touches** (a scripted player, two thumbs on an 844 × 390 screen in Chromium, four 4-minute matches and two 2-minute recordings): receive and turn (64–177°), one-twos, a defender beaten with a skill move, recoveries after CHANGER, counter-attacks, placed goals; at a sprint the ball runs 0.83–1.04 m ahead of the foot against 0.55–0.72 m at a jog. Staged with the same touches: my kick-in put me on the ball and ✕ found the teammate the guide showed; my corner ○ crossed to the man shown (a defender headed it away); an offside pass gave « HORS-JEU » and the free kick.
+- **Online under mobile networks** (the server's match code and two real clients joined by a simulated network: latency, jitter, and loss as TCP shows it — a lost packet resent after a timeout, everything behind it held), 2-minute matches:
+
+  | Network (one way) | Own body corrected per snapshot (median / 95 %) | Possession shown after the server (median / 95 %) | Stick → own body moves (median / 95 %) | Events on both phones = server |
+  |---|---|---|---|---|
+  | Wi-Fi 20 ms ± 5, no loss | 0.01 / 0.22 m | 67 / 83 ms | 0 / 0 frames | yes |
+  | 4G 50 ms ± 20, 1 % loss | 0.02 / 0.32 m | 83 / 100 ms | 0 / 10 frames | yes |
+  | Poor 3G 120 ms ± 50, 3 % loss | 0.29 / 0.60 m | 150 / 483 ms | 0 / 7 frames | yes |
+  | Very bad 250 ms ± 100, 5 % loss | 0.29 / 0.88 m | 350 / 1083 ms | 0 / 13 frames | yes |
+
+  The server alone decides possession, interceptions, offsides and goals; a phone only predicts its own body. The corrections on a poor network come mostly from jitter bunching a phone's sticks on the server; the drawn body is smoothed over them.
+- **Cost**: the match engine takes 0.15–0.19 ms per 20 Hz tick (three 1/60 s steps) in Node on a desktop. Frame rates in this repository's browser runs are software-rendered (no GPU) and say nothing about a phone: the preview build shows the phone's own measure (« Mesure de fluidité », on by default there) at the top left of a match, and says « repli 30 img/s » when the match has gone to the steady 30.
+
 These are numbers from scripts and software rendering, not from phones and not from people playing: the feel still has to be judged by hand.
