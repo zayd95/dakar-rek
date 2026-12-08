@@ -24,6 +24,7 @@ import { CampSound } from './campSound';
 import { campKit, dressKit } from './campKit';
 import { CampHud } from './campHud';
 import { CampFx } from './campFx';
+import { CampCommentary } from './campVoices';
 import { fovFor } from '../core/view';
 import './grandCamp.css';
 
@@ -102,6 +103,8 @@ class GrandCamp implements GameModule {
   private goalCam: { who: number; team: 0 | 1; until: number } | null = null;
   private near0 = -1;
   private camP = { dist: 19, el: 33, fov: 38, follow: 0.6, edge: 7 };
+  /** What the commentator, the teammates and the touchline say (cues for the voice bank). */
+  private talk = new CampCommentary();
   private sound = new CampSound();
   /** The match's own screen (scoreboard, banners, the goal card, the mini-map) and its dust and flashes. */
   private hud: CampHud | null = null; private fx: CampFx | null = null; private turnF = 0; private turnV = 0; private shotAt = 0;
@@ -617,6 +620,10 @@ class GrandCamp implements GameModule {
       case 'skill': if (e.who === me && e.d === 'nutmeg') ctx.toast('🔥 Petit pont !'); break;
     }
     this.moment(e);
+    if (this.live) {
+      if (e.k === 'kickoff') S.warmVoices();
+      for (const c of this.talk.hear(e, this.myTeam(), this.clock)) S.voice(c.cue, c);
+    }
   }
   /** The match's moments on screen: a banner, the goal card, the result; dust where bodies meet, a flash where a shot is struck. */
   private moment(e: CampEvent) {
@@ -681,6 +688,10 @@ class GrandCamp implements GameModule {
     let near = 0; for (const q of v.players) if (Math.hypot(q.x - this.cam.x, q.z - this.cam.z) < 6) near++;
     this.sound.steps(v.me ? Math.hypot(v.me.vx, v.me.vz) : 0, near);
     this.sound.excitement(v.phase === 'play' ? clamp((Math.abs(v.ball.x) - 9) / 9, 0, 1) : 0);
+    if (v.phase === 'play' && v.ownTeam !== -1 && this.myTeam() !== null) {
+      const ours = v.ownTeam === this.myTeam(), near = clamp((v.ball.x * this.dirOf(v.ownTeam) - 9) / 9, 0, 1);
+      const c = this.talk.danger(near, ours); if (c) this.sound.voice(c.cue, c);
+    }
     if (v.phase === 'play' && v.ownTeam !== -1 && v.ownTeam !== this.myTeam() && v.ball.x * this.dirOf(v.ownTeam) > 4 && Math.random() < dt * 0.12) this.sound.call('mark');
     const p = v.me; if (!p) return;
     const sp = Math.hypot(p.vx, p.vz), f = Math.atan2(p.vx, p.vz);

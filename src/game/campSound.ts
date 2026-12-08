@@ -2,6 +2,7 @@ import { isMuted } from '../core/audioSettings';
 import { audioBus } from '../lamb/audio';
 import { hasGestured, listenForGesture } from '../arena/hearing';
 import { keepAlive, nudge } from '../transport/audioUnlock';
+import { VoiceBank, type SayOptions } from '../audio/voiceBank';
 
 /**
  * Grand Camp's sound: a neighbourhood match, not a stadium. The pitch's own neighbourhood under everything (Pikine's sandy street, the Plateau's
@@ -168,6 +169,10 @@ export class CampSound {
   private picker = new CallPicker();
   private lastReact = new Map<ReactKind, number>();
   private bigUntil = 0;
+  /** The voice bank (commentator, teammates, touchline: public/assets/audio/voices/grandcamp/, built offline; src/audio/voiceBank.ts). Its
+   *  placeholder lines are heard only with `?voices=placeholder` in the address (a check of timing and mix), never by players. */
+  readonly talk = new VoiceBank(`${import.meta.env?.BASE_URL ?? '/'}assets/audio/voices/grandcamp/`, () => this.ac(), () => this.voices,
+    { placeholders: typeof location !== 'undefined' && /[?&]voices=placeholder/.test(location.search) });
 
   // ------------------------------------------------------------------------------ the context
   /** Listens for gestures once (the context is made and resumed inside one: iPhone). */
@@ -352,6 +357,17 @@ export class CampSound {
     this.clip(c, `call-${line}-v${v}`, this.voices, 0.7 + 0.3 * Math.random(), { at, rate: this.vary(0.03), pan: (Math.random() * 2 - 1) * 0.5 });
   }
 
+  /** A line from the voice bank for `cue` (see src/game/campVoices.ts); silent when the bank has none fit to play. */
+  voice(cue: string, o: SayOptions = {}) {
+    this.count(`voice:${cue}`);
+    if (!this.ac()) return null;
+    const id = this.talk.say(cue, o);
+    if (id && (o.priority ?? 0) >= 2) this.lift(2.5);
+    return id;
+  }
+  /** Loads the voice bank's files ahead (at kick-off): the first lines are not lost to decoding. */
+  warmVoices() { if (this.ac()) void this.talk.warm(); }
+
   // ------------------------------------------------------------------------------ the crowd
   /** The touchline: « oooh » (a save, the post), applause, or a goal's roar (kept for the match code: `react` says more). */
   crowd(kind: 'ooh' | 'goal' | 'clap') {
@@ -495,7 +511,7 @@ export class CampSound {
     this.murmuring = false; this.hub = null;
     for (const b of [this.hubBed, this.calm, this.tense]) if (b) this.stopBed(b);
     this.hubBed = this.calm = this.tense = null;
-    this.stopSynthBed();
+    this.stopSynthBed(); this.talk.release();
     this.unlockOff?.(); this.unlockOff = null;
     const parts = [this.sfx, this.beds, this.voices, this.bus?.gain];
     if (this.bus) setTimeout(() => { for (const p of parts) { try { p?.disconnect(); } catch { /* gone */ } } }, 3500);
