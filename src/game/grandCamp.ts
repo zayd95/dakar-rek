@@ -25,6 +25,7 @@ import { campKit, dressKit } from './campKit';
 import { CampHud } from './campHud';
 import { CampFx } from './campFx';
 import { CampCommentary } from './campVoices';
+import { CampCrowd } from './campCrowd';
 import { ARCH_TEXT, ARCHETYPES, type Archetype } from './campArchetypes';
 import { isArchetype } from '../multiplayer/campEngine';
 import { fovFor } from '../core/view';
@@ -111,6 +112,8 @@ class GrandCamp implements GameModule {
   private camP = { dist: 19, el: 33, fov: 38, follow: 0.6, edge: 7 };
   /** What the commentator, the teammates and the touchline say (cues for the voice bank). */
   private talk = new CampCommentary();
+  /** The people round the pitch (src/game/campCrowd.ts): made the first time a match or the start screen needs them on this pitch. */
+  private crowd: CampCrowd | null = null; private titleOn = false;
   private sound = new CampSound();
   /** The match's own screen (scoreboard, banners, the goal card, the mini-map) and its dust and flashes. */
   private hud: CampHud | null = null; private fx: CampFx | null = null; private turnF = 0; private turnV = 0; private shotAt = 0;
@@ -153,6 +156,7 @@ class GrandCamp implements GameModule {
   hubLoaded(ctx: GameCtx, hub: HubWorld) {
     this.ctx = ctx;
     this.dropBodies(); this.freeBall();
+    this.crowd?.dispose(); this.crowd = null;
     if (this.local && this.local.hub !== hub.id) this.endSolo();
     const sp = hubLayout(hub.id).specials.find(s => s.kind === 'pitch');
     this.pitch = sp ? { x: sp.x, z: sp.z } : null; this.hub = hub.id;
@@ -229,6 +233,22 @@ class GrandCamp implements GameModule {
   titleAmbience(hub: HubId | null) {
     if (hub) this.sound.surface(hub === 'mermoz' ? 'turf' : hub === 'plateau' ? 'concrete' : 'sand');
     this.sound.ambience(hub); this.sound.murmur(!!hub);
+    this.titleOn = !!hub;
+  }
+  /** The people round the pitch: there during a match and behind the start screen, gone otherwise (their crowd is kept for the next time). */
+  private people(ctx: GameCtx, dt: number, on: boolean) {
+    const w = ctx.world();
+    if (on && !this.crowd && this.pitch && this.hub && w && w.id === this.hub) {
+      const mobile = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      this.crowd = new CampCrowd({ hub: this.hub, cx: this.pitch.x, cz: this.pitch.z, colliders: w.colliders, ground: 0.1 }, ctx.quality(), mobile);
+      ctx.extra.add(this.crowd.group);
+    }
+    if (!this.crowd) return;
+    this.crowd.group.visible = on;
+    if (!on) return;
+    const v = this.view, pt = this.pitch;
+    this.crowd.tension(v && v.phase === 'play' ? clamp((Math.abs(v.ball.x) - 10) / 8, 0, 1) : 0);
+    this.crowd.update(dt, ctx.camera, v && pt ? { x: pt.x + v.ball.x, z: pt.z + v.ball.z } : null);
   }
   /** A match of mine is being played (or its result shown). */
   get busy() { return this.live || !!this.local; }
@@ -284,6 +304,7 @@ class GrandCamp implements GameModule {
     this.showPad(playing);
     this.drawBand(playing, l);
     this.sound.murmur(playing);
+    this.people(ctx, dt, here && (playing || this.titleOn));
     if (!playing || !this.feed) { if (this.bodies.size) this.dropBodies(); this.hideMarks(); this.fx?.update(dt); return; }
     if (this.local && this.feed === this.local) {
       if (ctx.mode() === 'play' || this.local.over) this.local.step(dt);          // (a menu, the phone: the solo match waits)
@@ -652,6 +673,7 @@ class GrandCamp implements GameModule {
       case 'skill': if (e.who === me && e.d === 'nutmeg') ctx.toast('🔥 Petit pont !'); break;
     }
     this.moment(e);
+    this.crowd?.event(e);
     if (this.live) {
       if (e.k === 'kickoff') S.warmVoices();
       for (const c of this.talk.hear(e, this.myTeam(), this.clock)) S.voice(c.cue, c);
@@ -926,7 +948,7 @@ class GrandCamp implements GameModule {
             enabled: campSession.enabled, mine: campSession.mine, live: this.live, feed: this.feed?.kind ?? null, status: s?.status ?? null, match: s?.match ?? null, state: s?.lobby?.state ?? null, sid: this.feed?.me() ?? s?.sid ?? null, seat: s?.sid ?? null, ctl: v?.ctl ?? [],
             phase: v?.phase ?? null, clock: v ? +v.clock.toFixed(1) : null, score: s?.result?.score ?? v?.score ?? null, result: s?.result ?? null, money: s?.money.map(m => ({ ...m })) ?? [],
             me: v?.me && pt ? { x: +(pt.x + v.me.x).toFixed(2), z: +(pt.z + v.me.z).toFixed(2) } : null, pos: this.ctx ? { x: +this.ctx.player.pos.x.toFixed(2), z: +this.ctx.player.pos.z.toFixed(2) } : null,
-            ball: v && pt ? { x: +(pt.x + v.ball.x).toFixed(2), z: +(pt.z + v.ball.z).toFixed(2), own: v.own } : null, pitch: pt, hub: this.hub,
+            ball: v && pt ? { x: +(pt.x + v.ball.x).toFixed(2), z: +(pt.z + v.ball.z).toFixed(2), own: v.own } : null, pitch: pt, hub: this.hub, passTo: this.passTo, crowd: this.crowd?.info() ?? null,
             players: v?.players.length ?? 0, bodies: this.bodies.size, full: foreign.filter(f => f.full).length, figures: foreign.filter(f => !f.full).length,
             pad: this.padShown, padMode: this.padKey, band: typeof document !== 'undefined' ? (document.querySelector<HTMLElement>('.chud.on')?.innerText ?? null) : null, atPitch: this.atPitch(NEAR_M), hold: +this.hold.toFixed(2), autoSprint: this.autoSpr,
             log: { ...this.log, sent: { ...this.log.sent }, taps: { ...this.log.taps }, moments: [...this.log.moments], gaps: this.log.gaps.slice(-20) }, sounds: { ...this.sound.played },

@@ -368,7 +368,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   // (the lesser opponents come closer before they shoot, and take fewer of their chances)
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
-  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.6 * (p.at.fin - 0.6)), eager = clamp(0.55 + 0.9 * p.at.fin, 0.7, 1.4);
+  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);
   if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.5 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
