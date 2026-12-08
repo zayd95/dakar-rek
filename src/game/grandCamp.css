@@ -4,7 +4,7 @@ body.camp-play #act, body.camp-play #actMore, body.camp-play .kick-shot, body.ca
 body.camp-play #stats, body.camp-play #minimap, body.camp-play #streakChip, body.camp-play:not(.chat-open) #chatBtn { display:none !important; }
 
 /* the pad: four PlayStation-style symbols that never change (✕ □ ○ △ in a diamond, ✕ and □ the big ones) and three small pills. Translucent. */
-.cp { display:none; position:relative; width:262px; height:216px; pointer-events:none; }
+.cp { display:none; position:relative; width:280px; height:216px; pointer-events:none; }
 .cp.on { display:block; }
 .cp-b, .cp-p { position:absolute; display:flex; align-items:center; justify-content:center; border:2px solid var(--c, rgba(255,255,255,.6)); color:#fff; font:inherit; padding:0;
   background:rgba(14,16,20,.32); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); overflow:hidden;
