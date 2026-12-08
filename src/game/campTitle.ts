@@ -9,8 +9,9 @@ import { campSurface } from '../multiplayer/campProtocol';
 import { TEAM_COLORS } from '../ui/phone/apps/campText';
 import { ARCH_TEXT, ARCHETYPES, ATTR_LABEL, archAttr, rating } from './campArchetypes';
 import { isArchetype, type Attr } from '../multiplayer/campEngine';
-/** The overall of a footballer (the card's small number): the mean of his nine. */
-const avg = (a: Attr) => Object.values(a).reduce((x, y) => x + y, 0) / 9;
+/** A card's line: the footballer's two best attributes (they all add up to the same: what tells them apart is where). */
+const SHORT: Record<keyof Attr, string> = { spd: 'Vitesse', acc: 'Accél.', agi: 'Agilité', str: 'Force', bal: 'Équilibre', ctl: 'Contrôle', pas: 'Passe', fin: 'Finition', def: 'Défense' };
+const best2 = (a: Attr) => (Object.keys(SHORT) as (keyof Attr)[]).sort((x, y) => a[y] - a[x]).slice(0, 2).map(k => SHORT[k]).join(' · ');
 import './campTitle.css';
 
 /**
@@ -176,7 +177,7 @@ class CampTitle implements GameModule {
       const a = P.arch, A = archAttr(a), T = ARCH_TEXT[a];
       body = `
         <h2 class="ct-h">Ton joueur</h2>
-        <div class="ct-arch">${ARCHETYPES.map(k => `<button type="button" class="ct-archc${k === a ? ' on' : ''}" data-act="arch:${k}" aria-pressed="${k === a}"><b>${esc(ARCH_TEXT[k].short)}</b><small>${rating(avg(archAttr(k)))}</small></button>`).join('')}</div>
+        <div class="ct-arch">${ARCHETYPES.map(k => `<button type="button" class="ct-archc${k === a ? ' on' : ''}" data-act="arch:${k}" aria-pressed="${k === a}"><b>${esc(ARCH_TEXT[k].short)}</b><small>${esc(best2(archAttr(k)))}</small></button>`).join('')}</div>
         <div class="ct-sheet"><b>${esc(T.name)}</b>
           <div class="ct-bars">${ATTR_LABEL.map(([k, l]) => { const r = rating(A[k]); return `<span class="ct-bar${r >= 85 ? ' hi' : r < 60 ? ' lo' : ''}"><i>${esc(l)}</i><em style="--v:${r}%"></em><u>${r}</u></span>`; }).join('')}</div>
           <p><span class="ct-plus">+ ${esc(T.plus)}</span> <span class="ct-minus">− ${esc(T.minus)}</span></p></div>
