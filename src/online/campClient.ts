@@ -5,6 +5,14 @@ import {
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
+import { attrOf } from '../multiplayer/campEngine';
+
+/** A body's attributes as the server has them (src/multiplayer/campEngine.ts attrOf): its slot is its place among its team's outfield players in the roster's order (the match's cast). */
+export function rosterAttr(R: readonly CampRosterEntry[], sid: number) {
+  const me = R.find(r => r.sid === sid); if (!me || me.keeper) return undefined;
+  const team = R.filter(r => r.team === me.team && !r.keeper);
+  return attrOf(team.length, team.indexOf(me), sid);
+}
 
 /**
  * 1.0.1 Grand Camp: this device's side of a player-organized match (docs/release/GRAND-CAMP-RULES-1.0.1.md). What work package D2 (the phone's screens,
@@ -192,12 +200,15 @@ export class CampClient {
   // ================================================================== playing
   /** The stick now (pitch space, length ≤ 1), the facing; an action is sent at once and never dropped. Sent at CAMP_INPUT_HZ at most. */
   input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0, to = -1) {
-    const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1;
-    const changed = hold !== this.stick.h;
+    const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1, o = this.stick;
+    const changed = hold !== o.h;
+    // a sharp turn of the stick (or let go, or pushed from rest) is sent at once — up to twice the steady rate (the server takes CAMP_RATE.inputs a
+    // second): my body, predicted from what is sent, answers the thumb in the same frame instead of up to a tick later
+    const om = Math.hypot(o.mx, o.mz), sharp = Math.abs(m * k - om) > 0.4 || (m > 0.3 && om > 0.3 && (mx * o.mx + mz * o.mz) / (m * om) < 0.87);
     this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f), h: hold };
     if (a) this.act = { a, p: Math.max(0, Math.min(1, p)), ...(to >= 0 && (a === 'pass' || a === 'lob') ? { t: to } : {}) };
     const now = this.now();
-    if (this.act || changed || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1) this.flushInput(now);
+    if (this.act || changed || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1 || (sharp && now - this.lastSend >= 500 / CAMP_INPUT_HZ - 1)) this.flushInput(now);
   }
   private flushInput(now: number) {
     if (!this.ws || this.state.status !== 'open' || this.state.sid === null || this.state.lobby?.state !== 'play') return;
@@ -232,6 +243,7 @@ export class CampClient {
     };
   }
   /** My body now: the server's newest position of it, then my sticks it has not applied yet, stepped as the server steps them. */
+  private attrs(sid: number) { return this.state.roster ? rosterAttr(this.state.roster, sid) : undefined; }
   predict(): CampBody | null {
     const s = this.state.snap, sid = this.body();
     const me = s && sid !== null ? s.players.find(p => p.sid === sid) : null;
@@ -244,7 +256,9 @@ export class CampClient {
     // (SPRINT held without the ball in defence is the server's pressing help: not predicted, the server's body is followed)
     const mine = this.state.roster?.find(r => r.sid === this.state.sid)?.team ?? -1;
     if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
-    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : 0.84); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top); }
+    // (the body's own pace, acceleration and agility, as the server has them: its place in the line-up the roster gives, its number)
+    const at = this.attrs(sid!);
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : 0.84); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at); }
     return b;
   }
 

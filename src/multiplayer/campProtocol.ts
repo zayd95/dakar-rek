@@ -397,25 +397,28 @@ export interface CampBody { x: number; z: number; vx: number; vz: number; f: num
  * acceleration or braking; the curb round the grass stops it; the facing turns toward the one asked at CAMP_BODY.turn at most. Deterministic: the
  * server and a client's prediction step the same numbers.
  */
-export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number, top: number = CAMP_BODY.run) {
+/** An average player's pace, acceleration and agility (src/multiplayer/campEngine.ts Attr: every effect of them is nil at 0.6). */
+const AVERAGE = { spd: 0.6, acc: 0.6, agi: 0.6 } as const;
+export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number, top: number = CAMP_BODY.run, at: { spd: number; acc: number; agi: number } = AVERAGE) {
   const B = CAMP_BODY;
   let m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; m = 1; }
   const v0 = Math.hypot(b.vx, b.vz);
+  top *= 1 + 0.12 * (at.spd - 0.6);
   let wx = mx * top, wz = mz * top;
   // the weight (src/multiplayer/campEngine.ts `move`, an average player's numbers): at pace a stick pulled back behind the run is a stop first;
   // getting going is quick, the last of the pace slower; braking and cutting are sharper; the turn is wider at pace
-  if (v0 > 3.2 && m > 0.2 && mx * b.vx + mz * b.vz < -0.1 * m * v0) { wx *= 0.32; wz *= 0.32; }
+  if (v0 > 3.2 && m > 0.2 && mx * b.vx + mz * b.vz < -0.1 * m * v0) { const k = 0.2 + 0.2 * at.agi; wx *= k; wz *= k; }
   let ax = wx - b.vx, az = wz - b.vz;
   const a = Math.hypot(ax, az);
   const cutting = m * top < v0 || (v0 > 1 && wx * b.vx + wz * b.vz < 0.5 * v0 * m * top);
-  const lim = (cutting ? B.dec : B.acc * (1 - 0.45 * Math.min(1, Math.max(0, v0 / Math.max(top, 1))))) * dt;
+  const lim = (cutting ? B.dec * (1 + 0.5 * (at.agi - 0.6)) : B.acc * (1 + 0.5 * (at.acc - 0.6)) * (1 - 0.45 * Math.min(1, Math.max(0, v0 / Math.max(top, 1))))) * dt;
   if (a > lim) { ax *= lim / a; az *= lim / a; }
   b.vx += ax; b.vz += az;
   b.x += b.vx * dt; b.z += b.vz * dt;
   if (Math.abs(b.x) > CAMP_CURB.x) { b.x = Math.sign(b.x) * CAMP_CURB.x; b.vx = 0; }
   if (Math.abs(b.z) > CAMP_CURB.z) { b.z = Math.sign(b.z) * CAMP_CURB.z; b.vz = 0; }
-  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
+  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 + 0.6 * (at.agi - 0.6)) * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
   b.f = wrapAngle(b.f + (d > t ? t : d < -t ? -t : d));
 }
 
