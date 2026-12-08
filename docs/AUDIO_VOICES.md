@@ -52,9 +52,29 @@ naturalness, street register) before they are recorded.
 2. **A commercial TTS / voice service** whose terms grant commercial rights on the output and whose voices were made with consent (no cloning
    of a real person without their signed agreement).
 3. **Open Wolof datasets and models** — only after checking, for each one: the licence of the data *and* of every source it aggregates,
-   whether commercial use is allowed, and whether the speakers consented to voice synthesis / cloning. Known so far:
-   - `facebook/mms-tts-wol` (Meta MMS): **CC-BY-NC 4.0 → not usable commercially.**
-   - `galsenai/wolof-audio-data`, `Moustapha91/wolof_kalama_TTS`: **to verify** (licence, upstream sources, speaker consent) — not
-     reachable from the build session yet; nothing has been trained on or reused from them.
-   Training or fine-tuning a voice on a dataset counts as reuse of the speakers' voices: consent to *recording* is not consent to
-   *cloning*.
+   whether commercial use is allowed, and whether the speakers consented to voice synthesis / cloning. Training or fine-tuning a voice on a
+   dataset counts as reuse of the speakers' voices: consent to *recording* (or a CC licence on the recordings) is not consent to *cloning*.
+
+### What was checked (December 2026)
+
+| source | licence | commercial | what it is | consent to cloning |
+|---|---|---|---|---|
+| `galsenai/wolof-audio-data` | apache-2.0 on the card, over a merge of ALFFA, FLEURS, Urban Bus Wolof, Kallaama | inherits its sources: **not clear** | ~35 k clips, 16 kHz, built for speech recognition | not documented |
+| `Moustapha91/wolof_kalama_TTS` | **none** (empty card) | **no** (no licence) | 10.7 k clips, apparently cut from Kallaama | not documented |
+| Kallaama (openslr 151, Jokalante / Orange / ESP Thiès) | CC-BY-4.0 | with credit | 55 h spontaneous agricultural radio, focus groups, voice messages; noisy | not documented |
+| ALFFA Wolof | **none** | no | 21 h read speech, 18 speakers | not documented |
+| Urban Bus Wolof | **none** | no | 6.7 k clips, no source | — |
+| Baamtu / `galsenai/wolof_tts`, `anta_women_tts` | CC-BY-4.0 | with credit | 2 voice actors, ~40 h neutral read speech | not documented |
+| WAXAL TTS (Google, AIMS Senegal) | CC-BY-SA-4.0 | share-alike | studio read speech | consent for research release, not for commercial cloning |
+| Meta MMS-TTS Wolof | there is **no** official Wolof model; community fine-tunes are CC-BY-NC | **no** | 1 neutral voice | — |
+| `galsenai/xTTS-v2-wolof` | Coqui XTTS-v2 licence | **no** (non-commercial, Coqui closed) | 1 voice, cloning | — |
+| `CONCREE/Adia_TTS` | Apache-2.0, commercial use stated | on paper | 1 neutral voice, 40 h from an **unnamed** source | unknown |
+| SpeechT5 / Pocket TTS / Spark fine-tunes | MIT, CC-BY-SA, or none | varies | single neutral voices | unknown |
+| ElevenLabs Eleven v4 | paid plan grants commercial rights | **yes (paid)** | lists Wolof; expressive tags | its own voices; no cloning without permission |
+| Google Cloud TTS, Azure | — | — | **no Wolof** | — |
+
+**Conclusion.** No open dataset or model gives expressive, street-register Senegalese voices with commercial rights and documented
+consent: the TTS-grade data is neutral read speech, the natural speech is noisy and unconsented for cloning. Nothing from these has been
+used or trained on. The plan: **record 4–6 Senegalese actors in Dakar** (option 1) — commentator, two players, a mother, an old man, a group
+of children for crowd takes — with releases that also state whether AI training / cloning of their voice is excluded or separately paid.
+ElevenLabs v4 (paid) is the fallback, only after native speakers judge its Wolof.
