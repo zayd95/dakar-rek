@@ -87,6 +87,7 @@ class GrandCamp implements GameModule {
   private offEvent: (() => void) | null = null; private boundFeed: CampFeed | null = null;
   private wasPlay = false; private resultShown: string | null = null; private awayT = 0; private unreadyAsked = false; private overAt = 0; private localOverT = 0;
   private cam = { x: 0, z: 0, ok: false, shake: 0 };
+  private near0 = -1;
   private camP = { back: 33, up: 21, look: 4, follow: 0.85, fov: 32 };
   private sound = new CampSound();
   private lastBall = { vx: 0, vz: 0, vh: 0 };
@@ -291,7 +292,10 @@ class GrandCamp implements GameModule {
     CL.set(pt.x + cam.x, PITCH_GRASS + 0.6, pt.z + side * (cz * T.follow + T.look));
     // a long lens from far off, as a broadcast has it: the pitch's lines stay square to the picture
     const fov = portrait ? 40 : T.fov;
-    if (ctx.camera.fov !== fov) { ctx.camera.fov = fov; ctx.camera.updateProjectionMatrix(); }
+    // and nothing between it and the pitch: a tree, a roof or a lamp on its touchline is not drawn (the near touchline is some 38 m away)
+    const near = Math.max(0.3, Math.hypot(cz * T.follow + back - PITCH.hz, up) * 0.85 - 2.5);
+    if (this.near0 < 0) this.near0 = ctx.camera.near;
+    if (ctx.camera.fov !== fov || ctx.camera.near !== near) { ctx.camera.fov = fov; ctx.camera.near = near; ctx.camera.updateProjectionMatrix(); }
     ctx.camera.position.copy(CF); ctx.camera.lookAt(CL);
     ctx.follow.yaw = side > 0 ? Math.PI : 0;
     return true;
@@ -317,7 +321,7 @@ class GrandCamp implements GameModule {
     document.body.classList.remove('camp-play');
     this.letGo(); this.act = null; this.cam.ok = false;
     this.hideMarks();
-    { const f = fovFor(innerWidth, innerHeight); if (ctx.camera.fov !== f) { ctx.camera.fov = f; ctx.camera.updateProjectionMatrix(); } }
+    { const f = fovFor(innerWidth, innerHeight); if (this.near0 > 0) { ctx.camera.near = this.near0; this.near0 = -1; } ctx.camera.fov = f; ctx.camera.updateProjectionMatrix(); }
     ctx.follow.snapBehind(ctx.player.facing());
   }
   private letGo() { this.holdBy.clear(); this.hold = -1; this.sprintBy.clear(); this.keeperBy.clear(); }
