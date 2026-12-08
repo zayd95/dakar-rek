@@ -168,10 +168,12 @@ describe('Grand Camp: passing assistance', () => {
 });
 
 describe('Grand Camp: restarts and a string of passes', () => {
-  it('at a kick-in the taker is put on the ball at once, facing the play — a person can pass the moment it is placed; the man the guide shows gets it', () => {
+  it('at a kick-in the taker runs to the ball (never put there), picks it up and turns to the play — ✕ pressed on the way is kept; the man the guide shows gets it', () => {
     const e = scene([A({ x: -5, z: 12 }), A({ id: 2, slot: 1, x: 0, z: 6 }), D({ x: 8, z: -6 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })]);
     putBall(e, -2, PITCH.hz + 1, { vz: 3 }, 11);
-    run(e, 1.2);
+    let jump = 0, prev = { x: e.get(1)!.x, z: e.get(1)!.z };
+    run(e, 5, x => { const q = x.get(1)!; jump = Math.max(jump, Math.hypot(q.x - prev.x, q.z - prev.z)); prev = { x: q.x, z: q.z }; return x.thrower === 1 && q.t > 0.9; });
+    expect(jump).toBeLessThan(0.25);                                                      // (no step of more than a stride's worth: no teleport)
     expect(e.phase).toBe('restart'); expect(e.spotKind).toBe('kick-in'); expect(e.taker).toBe(1);
     const p = e.get(1)!;
     expect(Math.hypot(p.x - e.ball.x, p.z - e.ball.z)).toBeLessThan(0.7); expect(Math.cos(p.f)).toBeLessThan(0);   // facing infield (−z)
@@ -203,7 +205,7 @@ describe('Grand Camp: the throw-in, and a kick that waits for the ball', () => {
   it('« la touche se joue à la main »: the taker holds it above his head, ✕ throws it in an arc to the man shown, who controls it', () => {
     const e = scene([A({ x: -5, z: 12 }), A({ id: 2, slot: 1, x: 2, z: 7 }), D({ x: 8, z: -6 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })]);
     putBall(e, -2, PITCH.hz + 1, { vz: 3 }, 11);
-    run(e, 1.2);
+    run(e, 5, x => x.thrower === 1 && x.get(1)!.t > 0.45);
     expect(e.thrower).toBe(1); expect(e.ball.h).toBeGreaterThan(1.8);
     e.input(1, 0.5, -1); e.ask(1, 'pass', 0.5, 2);
     const ev = run(e, 2.5, x => x.owner === 2);

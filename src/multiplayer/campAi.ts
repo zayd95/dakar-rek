@@ -125,7 +125,7 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
       return;
     }
     const mine = e.kickTeam === p.team;
-    if (mine) return support(e, p);
+    if (mine) { if (!showFor(e, p)) support(e, p); return; }
     return mark(e, p, r, null);
   }
   const o = e.get(e.owner), team = e.ownerTeam();
@@ -284,6 +284,27 @@ function support(e: CampEngine, p: EPlayer) {
 
 // ------------------------------------------------------------------ on the ball
 interface PassOpt { p: EPlayer; score: number; lob: boolean }
+/**
+ * A restart of ours: the two teammates nearest the ball offer themselves — at a throw-in one down the line and one short infield, at a corner one
+ * short, at a goal clearance one wide on each side — moving a little in their spot (a check away, a step back) so the taker sees them free.
+ * False: not one of those two (he takes his place in the shape).
+ */
+function showFor(e: CampEngine, p: EPlayer): boolean {
+  const k = e.spotKind, b = e.ball, d = e.dir(p.team);
+  if (k !== 'kick-in' && k !== 'corner' && k !== 'goal-kick') return false;
+  const mates = e.players.filter(q => q.team === p.team && !q.keeper && q.id !== e.taker).sort((a, c) => hyp(a.x - e.spotX, a.z - e.spotZ) - hyp(c.x - e.spotX, c.z - e.spotZ) || a.id - c.id);
+  const i = mates.indexOf(p); if (i < 0 || i > 1) return false;
+  const s = e.spotZ >= 0 ? 1 : -1, wob = Math.sin(e.t * 1.4 + p.id * 1.7);
+  let tx: number, tz: number;
+  if (k === 'kick-in') { tx = i === 0 ? e.spotX + d * (6 + wob) : e.spotX - d * (1 + 0.6 * wob); tz = i === 0 ? s * (PITCH.hz - 2.2) : s * (PITCH.hz - 6.5 - 0.8 * wob); }
+  else if (k === 'corner') { if (i > 0) return false; tx = d * (PITCH.hx - 4 - wob); tz = s * (PITCH.hz - 5.5); }
+  else { tx = -d * (PITCH.hx - 7 - wob); tz = (i === 0 ? 1 : -1) * (PITCH.hz - 4); }
+  tx = clamp(tx, -PITCH.hx + 1, PITCH.hx - 1); tz = clamp(tz, -PITCH.hz + 1, PITCH.hz - 1);
+  go(p, tx, tz, 0.85, 0.35);
+  if (hyp(p.mx, p.mz) < 0.15) p.aim = Math.atan2(b.x - p.x, b.z - p.z);
+  p.call = e.t + 0.2;
+  return true;
+}
 /** The teammates worth a pass, the best one: free, the line to him clear, further up; a person gets the ball (more so when calling). */
 function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
   const b = e.ball, d = e.dir(p.team);

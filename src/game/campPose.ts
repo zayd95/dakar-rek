@@ -409,6 +409,7 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
         const at = bodyPoint(h, -0.15 + 0.6 * u, 2.0 - 0.25 * u, 0, T);
         reach(h, 'R', H1.copy(at).addScaledVector(R, 0.12), P.copy(R).addScaledVector(UP, 0.3), w);
         reach(h, 'L', H2.copy(at).addScaledVector(R, -0.12), P.copy(R).multiplyScalar(-1).addScaledVector(UP, 0.3), w);
+        throwFeet(h, bn, u);
         return null;
       }
       if (kind === 'throw') {
@@ -522,13 +523,27 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
       return null;
     }
     case ST.hold: {
-      // the ball in both hands at the chest
-      reach(h, 'R', H1.copy(ball).addScaledVector(R, BALL_R + 0.02), P.copy(R).addScaledVector(UP, -0.5), 1);
-      reach(h, 'L', H2.copy(ball).addScaledVector(R, -BALL_R - 0.02), P.copy(R).multiplyScalar(-1).addScaledVector(UP, -0.5), 1);
+      // the ball in both hands: at the chest (a keeper), or lifted above the head for a throw-in — the elbows out and up, the feet set apart
+      const over = ball.y - h.group.position.y > 1.4, up = over ? 0.55 : -0.5;
+      reach(h, 'R', H1.copy(ball).addScaledVector(R, BALL_R + 0.02), P.copy(R).addScaledVector(UP, up).addScaledVector(N, over ? -0.3 : 0), 1);
+      reach(h, 'L', H2.copy(ball).addScaledVector(R, -BALL_R - 0.02), P.copy(R).multiplyScalar(-1).addScaledVector(UP, up).addScaledVector(N, over ? -0.3 : 0), 1);
+      if (over) throwFeet(h, bn, 0);
       return null;
     }
   }
   return null;
+}
+/**
+ * A throw-in's feet (the law: both on the ground, behind the line): one a stride ahead of the other, set apart; the back foot's toe dragged
+ * forward through the throw (`u` 0…1), never lifted.
+ */
+function throwFeet(h: Humanoid, bn: ReturnType<typeof bonesOf> | null | undefined, u: number) {
+  if (!bn) return;
+  GU.set(0, 1, 0);
+  bn.thL.getWorldPosition(A2); A2.addScaledVector(GU, -0.86).addScaledVector(N, 0.26).addScaledVector(R, -0.06);
+  legTo(h, 'L', A2, N, 0.8);
+  bn.thR.getWorldPosition(A1); A1.addScaledVector(GU, -0.86).addScaledVector(N, -0.22 + 0.2 * u).addScaledVector(R, 0.06);
+  legTo(h, 'R', A1, N, 0.8);
 }
 /**
  * Whether a state needs the overlay every frame (the humanoid's level of detail must not skip it): every state but lying on the ground (the run

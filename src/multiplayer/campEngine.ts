@@ -209,6 +209,9 @@ export class CampEngine {
   private exempt = false; private spotAt = -9; private throwLong = false; readonly offsides: boolean;
   /** « La touche »: the man taking a throw-in, the ball in his hands above his head until he throws it (−1: none). */
   thrower = -1;
+  /** A restart's taker on his way to the ball (he runs to it, nobody is put there), and where he will stand and face. */
+  fetch = false; fetchX = 0; fetchZ = 0; fetchF = 0;
+  private queued: { id: number; k: EAction; power: number; until: number } | null = null;
 
   constructor(o: EOptions = {}) {
     this.rand = rng(o.seed ?? 1);
@@ -264,6 +267,8 @@ export class CampEngine {
     p.man = to === MANUAL && (k === 'pass' || k === 'lob');
     if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
     // a throw-in: whatever was pressed (but a tackle or a move), the ball is thrown — to the man shown, a long one with ○
+    // (pressed while he runs to the ball, or while he lifts it: kept, and played the moment he can)
+    if ((this.fetch && p.id === this.taker) || (p.id === this.thrower && p.st === ST.hold && p.t < 0.4)) { if (k !== 'tackle' && k !== 'slide') this.queued = { id: p.id, k, power, until: this.t + 2.5 }; return; }
     if (p.id === this.thrower) { if (k === 'pass' || k === 'lob' || k === 'through' || k === 'shot') { p.st = ST.free; this.windup(p, k === 'lob' ? 'lob' : 'pass', power); } return; }
     if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + 0.35 }; return; }
     this.act(p, k, clamp(power, 0, 1), true);
@@ -317,6 +322,7 @@ export class CampEngine {
   /** Whether the ball is where `p` can strike it now. */
   canKick(p: EPlayer, volley = false, extra = 0): boolean {
     const b = this.ball;
+    if (this.fetch && p.id === this.taker) return false;
     if (p.id === this.thrower) return true;
     if (b.net || b.h > (volley ? FOOT.vol : FOOT.low + 0.2)) return false;
     if (this.setPiece() && this.taker !== p.id) return false;
@@ -752,6 +758,11 @@ export class CampEngine {
         }
         if (p.tkl > this.t && p.st === ST.free && this.phase === 'play') { if (ot === p.team) p.tkl = 0; else if (this.defend(p)) p.tkl = 0; }
       }
+      if (this.fetch && p.id === this.taker) this.toSpot(p);
+      else if (this.queued && this.queued.id === p.id && !(p.id === this.thrower && p.st === ST.hold && p.t < 0.4)) {
+        const q = this.queued; this.queued = null;
+        if (this.t < q.until && this.setPiece() && this.taker === p.id) this.ask(p.id, q.k, q.power, p.want);
+      }
       if (p.ask && p.st === ST.free) {
         if (this.t > p.ask.until) p.ask = null;
         else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k, a.p, false); }
@@ -822,7 +833,7 @@ export class CampEngine {
       const o = this.byId.get(this.last), fx = o ? Math.sin(o.f) : 0, fz = o ? Math.cos(o.f) : 1;
       mx = fz * p.fooledDir; mz = -fx * p.fooledDir;
     }
-    if (p.human && !p.sprint) top *= RUN_EASY;
+    if (p.human && !p.sprint && !(this.fetch && p.id === this.taker)) top *= RUN_EASY;
     if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run) * (p.human && !p.sprint ? RUN_EASY : 1));
     if (p.boost > this.t) top *= 1.14;
     const at = p.at, v0 = hyp(p.vx, p.vz);
@@ -842,7 +853,7 @@ export class CampEngine {
     p.x += p.vx * dt; p.z += p.vz * dt;
     this.curb(p);
     // the facing: a kick's way while winding up, else the stick's (the run's)
-    const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.id === this.thrower ? p.aim : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
+    const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.id === this.thrower || (this.setPiece() && p.id === this.taker && !this.fetch && m <= 0.15) ? p.aim : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
     // the turn: sharp when slow, wider at pace (the agile ones turn quicker)
     const turn = (p.st === ST.windup ? 24 : BODY.turn * (1 + ATTR_K.agi * (at.agi - 0.6)) * (1 - 0.5 * clamp((v0 - 2.5) / 4.5, 0, 1))) * dt, df = wrap(want - p.f);
     p.f = wrap(p.f + clamp(df, -turn, turn));
@@ -997,8 +1008,10 @@ export class CampEngine {
     const b = this.ball;
     if (p.id === this.thrower) {
       // the throw-in: both hands above and a little behind the head (brought forward through the throw)
-      const u = p.st === ST.windup ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 0, fwd = -0.12 + 0.45 * u;
-      b.x = p.x + Math.sin(p.f) * fwd; b.z = p.z + Math.cos(p.f) * fwd; b.h = 2.05 - 0.15 * u; b.vx = b.vz = b.vh = 0; b.net = 0; b.spin = 0; b.top = 0;
+      // (picked up first: from the grass at his feet to above his head in the first 0.35 s of the hold)
+      const u = p.st === ST.windup ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 0, lift = p.st === ST.hold ? clamp(p.t / 0.35, 0, 1) : 1, e = lift * lift * (3 - 2 * lift);
+      const fwd = (-0.12 + 0.45 * u) * e + 0.45 * (1 - e);
+      b.x = p.x + Math.sin(p.f) * fwd; b.z = p.z + Math.cos(p.f) * fwd; b.h = 0.2 + (1.85 - 0.15 * u) * e; b.vx = b.vz = b.vh = 0; b.net = 0; b.spin = 0; b.top = 0;
       return;
     }
     b.x = p.x + Math.sin(p.f) * 0.32; b.z = p.z + Math.cos(p.f) * 0.32; b.h = 1.05; b.vx = p.vx; b.vz = p.vz; b.vh = 0; b.net = 0; b.spin = 0; b.top = 0;
@@ -1150,9 +1163,23 @@ export class CampEngine {
     this.emit('out', { team, d: kind });
     this.restart(team, kind, sx, sz, 0.55);
   }
+  /** The taker's run to the ball (whatever his stick says): full pace, slowing into the last stride; there, he takes it (`onSpot`). */
+  private toSpot(p: EPlayer) {
+    const dx = this.fetchX - p.x, dz = this.fetchZ - p.z, D = hyp(dx, dz);
+    if (D < 0.18 || (D < 0.45 && hyp(p.vx, p.vz) < 0.3) || this.phaseT > 6) { this.onSpot(p); return; }
+    const k = Math.min(1, 0.12 + D / 2);
+    p.mx = (dx / D) * k; p.mz = (dz / D) * k; p.ask = null;
+  }
+  /** On the spot: a kick-in's ball picked up in both hands and lifted above the head (`carry`), the body turning to the play; a corner's or a free
+   *  kick's taker standing behind the ball. The clock of a taker who waits too long starts now. */
+  private onSpot(p: EPlayer) {
+    this.fetch = false; this.phaseT = 0;
+    p.x = this.fetchX; p.z = this.fetchZ; p.vx *= 0.2; p.vz *= 0.2; p.mx = p.mz = 0; p.aim = this.fetchF; p.st = ST.free; p.t = 0; p.rest = this.t + 0.12;
+    if (this.spotKind === 'kick-in') { p.st = ST.hold; p.t = 0; this.thrower = p.id; this.carry(p); }
+  }
   /** A restart: `team`'s ball on its spot after `pause` s (the taker comes to it: `rules`). */
   private restart(team: 0 | 1, kind: CampEngine['spotKind'], sx: number, sz: number, pause: number) {
-    this.pass = null; this.owner = -1; this.off = null; this.thrower = -1;
+    this.pass = null; this.owner = -1; this.off = null; this.thrower = -1; this.fetch = false; this.queued = null;
     for (const p of this.players) { p.ask = null; if (p.st === ST.windup || (p.st === ST.hold && !p.keeper)) this.release(p); }
     this.kickTeam = team; this.spotKind = kind; this.spotX = sx; this.spotZ = sz; this.spotAt = this.t;
     this.stats.restarts++;
@@ -1163,7 +1190,7 @@ export class CampEngine {
   /** A kick-off: the ball on the spot, everyone in place (a cut, as on television), the centre forward on the ball. */
   kickoff(team: 0 | 1) {
     Object.assign(this.ball, newBall(), { spin: 0, top: 0 });
-    this.off = null; this.exempt = false; this.thrower = -1;
+    this.off = null; this.exempt = false; this.thrower = -1; this.fetch = false;
     this.kickTeam = team; this.spotX = 0; this.spotZ = 0; this.spotKind = 'centre';
     this.last = -1; this.lastTeam = null; this.owner = -1; this.pass = null; this.scorer = -1; this.loose = 0;
     let taker: EPlayer | null = null;
@@ -1203,14 +1230,14 @@ export class CampEngine {
       for (const p of this.players) if (p.team === this.kickTeam && !p.keeper) { const d = hyp(p.x - b.x, p.z - b.z) - (p.human ? 2 : 0); if (d < bd) { bd = d; best = p; } }
       this.taker = best?.id ?? -1;
       if (!best) { this.play(); return; }
-      // the taker on the ball at once (a cut, as on television): just behind it, facing the play — infield and up from a kick-in, at the box from
-      // a corner, at the goal from a free kick. The pass is his the moment he wants it (✕ to the man the guide shows, ○ a cross).
+      // the taker goes to the ball (nobody is put there): he runs to just behind it, facing the play — infield and up from a kick-in, at the box
+      // from a corner, at the goal from a free kick — and takes it there (`toSpot`, `onSpot`)
       const d = this.dir(best.team), k = this.spotKind;
       const tx = k === 'corner' ? d * (PITCH.hx - 6) : k === 'kick-in' ? b.x + d * 5 : d * PITCH.hx, tz = k === 'kick-in' ? b.z * 0.3 : 0;
       const ux0 = tx - b.x, uz0 = tz - b.z, un = hyp(ux0, uz0) || 1, ux = ux0 / un, uz = uz0 / un;
-      best.x = b.x - ux * 0.5; best.z = b.z - uz * 0.5; best.vx = best.vz = 0; best.f = best.aim = Math.atan2(ux, uz); best.st = ST.free; best.t = 0; best.rest = this.t + 0.12;
-      // « la touche se joue à la main »: on the line, the ball in his hands above his head
-      if (k === 'kick-in') { best.x = b.x; best.z = clamp(b.z, -PITCH.hz - 0.2, PITCH.hz + 0.2); best.st = ST.hold; this.thrower = best.id; this.carry(best); }
+      this.fetchX = k === 'kick-in' ? b.x : b.x - ux * 0.5; this.fetchZ = k === 'kick-in' ? clamp(b.z, -PITCH.hz - 0.2, PITCH.hz + 0.2) : b.z - uz * 0.5; this.fetchF = Math.atan2(ux, uz);
+      best.ask = null; best.aim = this.fetchF;
+      this.fetch = true; this.toSpot(best);
       return;
     }
     if (this.setPiece() && this.phaseT > 7) {
@@ -1317,6 +1344,30 @@ export function passPick(bodies: readonly { id: number; team: 0 | 1 | null; x: n
     if (best >= 0) return best;
   }
   return -1;
+}
+/**
+ * A set piece's receiver (a throw-in, a corner, a free kick, a kick-off): with the stick at rest the best man for it — free of markers, the line
+ * to him clear, a sensible distance, a little further up — and with the stick pushed the best one that way (the stick only chooses among them,
+ * it does not need to point exactly). -1: nobody.
+ */
+export function setPick(bodies: readonly { id: number; team: 0 | 1 | null; x: number; z: number; keeper: boolean }[], me: number, team: 0 | 1, bx: number, bz: number, aim: number, still: boolean, up: 1 | -1): number {
+  let best = -1, score = -Infinity;
+  for (const q of bodies) {
+    if (q.id === me || q.team !== team || q.keeper) continue;
+    const dx = q.x - bx, dz = q.z - bz, D = hyp(dx, dz);
+    if (D < 2.5 || D > 30) continue;
+    let open = 6, risk = 0;
+    for (const o of bodies) {
+      if (o.team === null || o.team === team) continue;
+      open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
+      const t = ((o.x - bx) * dx + (o.z - bz) * dz) / D;
+      if (t > 0.8 && t < D - 0.5 && Math.abs((o.x - bx) * dz - (o.z - bz) * dx) / D < 1.1) risk += 1;
+    }
+    let sc = Math.min(open, 5) * 0.55 - risk * 1.4 - Math.abs(D - 9) * 0.09 + (dx * up) * 0.06;
+    if (!still) { const ang = Math.abs(wrap(Math.atan2(dx, dz) - aim)); if (ang > 1.4) continue; sc -= ang * 3.2; }
+    if (sc > score) { score = sc; best = q.id; }
+  }
+  return best;
 }
 /** Keeps a body `r` m from a spot: moved out along the line from it, a short step a tick (walked back, never thrown). */
 function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number) {

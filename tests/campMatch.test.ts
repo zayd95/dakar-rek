@@ -200,7 +200,7 @@ describe('Grand Camp match: bodies and set pieces', () => {
     const p1 = body(m, 1);
     expect(Math.hypot(p1.x - bx, p1.z - bz)).toBeGreaterThanOrEqual(3 - 0.05); expect(Math.hypot(p1.x - bx, p1.z - bz)).toBeLessThan(5);
     expect(m.phase).toBe('restart'); expect(m.sim.last).toBe(3);
-    expect(m.snapshot().ball).toMatchObject({ x: bx, z: bz });
+    expect(Math.hypot(m.snapshot().ball.x - bx, m.snapshot().ball.z - bz)).toBeLessThan(0.6);   // (in the taker's hands, or still on its spot)
     // the taker walks into it: play again
     for (let i = 0; i < 300 && m.phase === 'restart'; i++) {
       const me = body(m, t1.sid), dx = bx - me.x, dz = bz - me.z, l = Math.hypot(dx, dz) || 1, k = l > 2 ? 1 : 0.4;

@@ -14,7 +14,7 @@ import { PITCH_ID } from '../online/meetups';
 import type { CampClient, CampView, CampViewPlayer } from '../online/campClient';
 import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../online/campLocal';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
-import { KICK_KINDS, MANUAL, ST, passPick } from '../multiplayer/campEngine';
+import { KICK_KINDS, MANUAL, ST, passPick, setPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
 import { phoneHooks } from '../ui/phoneHooks';
@@ -59,6 +59,8 @@ const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
 const BALL_SCALE = 1.45;
 const PREF = 'dakarrek.camp.solo';
+/** The dots of a set piece's flight. */
+const ARC_N = 14;
 const ASSIST = ['Assistée', 'Semi-assistée', 'Manuelle'] as const;
 const ASSIST_DETAIL = ['✕ trouve le coéquipier visé, à chaque fois', 'Seulement un coéquipier dans la direction du stick · ✕ tenu pour doser', 'Le long du stick · ✕ tenu pour doser'] as const;
 /** ✕ (○) held this long is the strongest pass, semi-assisted or manual (s). */
@@ -89,6 +91,8 @@ class GrandCamp implements GameModule {
   private face = 0; private stickMag = 0; private act: { a: CampAction; p: number; to?: number } | null = null;
   /** The teammate my pass would go to now (the pass line's end; -1: none). */
   private passTo = -1; private guideAt = -9; private guideA = 0;
+  /** A set piece's flight drawn as a few dots in the air (a throw-in's arc, a corner's cross), and how visible it is now. */
+  private arc: THREE.Points | null = null; private arcA = 0;
   /** ✕ or ○ held for a pass's weight (semi-assisted, manual): since how long (s; −1 nothing held), which. */
   private passHold = -1; private passKind: 'pass' | 'lob' = 'pass'; private passBy = new Set<string>();
   private line: THREE.Mesh | null = null; private arrow: THREE.Mesh | null = null;
@@ -177,8 +181,11 @@ class GrandCamp implements GameModule {
       const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute([-0.18, 0, -0.16, 0.18, 0, -0.16, 0, 0, 0.18], 3));
       this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       for (const m of [this.line, this.arrow]) { m.visible = false; m.userData.noLod = true; m.renderOrder = 3; }
+      const ap = new THREE.BufferGeometry(); ap.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(ARC_N * 3), 3));
+      this.arc = new THREE.Points(ap, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
+      this.arc.visible = false; this.arc.userData.noLod = true; this.arc.renderOrder = 3; this.arc.frustumCulled = false;
     }
-    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!);
+    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!, this.arc!);
     ctx.extra.add(g);
     this.group = g;
     this.fx = new CampFx(g, ctx.quality() === 'low' ? 'low' : ctx.quality() === 'high' ? 'high' : 'medium');
@@ -427,7 +434,7 @@ class GrandCamp implements GameModule {
     const lines = ['Avec le ballon : ✕ passe · □ tir (maintiens pour la force) · ○ centre · △ profondeur', 'Sans le ballon : ✕ maintenu pour contenir · □ tacle · ○ tacle glissé · CHANGER de joueur'];
     lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 3500 + i * 6500));
   }
-  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow]) if (m) m.visible = false; this.passTo = -1; }
+  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow, this.arc]) if (m) m.visible = false; this.passTo = -1; }
 
   /** A solo match's end: the score, another one or not. */
   private soloResult() {
@@ -548,17 +555,22 @@ class GrandCamp implements GameModule {
     // passPick — the pass then carries his number, so he is the one who gets it unless an opponent cuts it out)
     const me = this.feed!.me(), has = v.own === me && v.phase === 'play' && this.mode() === 'att';
     const P = this.prefs, prev = this.passTo;
-    this.passTo = has && P.assist < 2 ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15, P.assist === 0) : -1;
+    // a set piece of mine (a throw-in, a corner, a free kick, the kick-off): the best man is offered at once, the stick chooses another, ✕ plays it
+    const set = (v.phase === 'restart' || v.phase === 'kickoff') && me !== null && v.taker === me;
+    const bodies = () => v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID }));
+    if (set && P.assist < 2) this.passTo = setPick(bodies(), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.3, this.dirOf(team));
+    else this.passTo = has && P.assist < 2 ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15, P.assist === 0) : -1;
     if (this.passTo !== prev) this.guideAt = this.clock;
     const to = this.passTo >= 0 ? v.players.find(q => q.sid === this.passTo) ?? null : null, line = this.line, arrow = this.arrow;
     // the guide only when it helps: a moment when the man it shows changes, while the stick is being steered, while a pass is being weighed —
     // thin and faint, fading out when the stick is still (the man a pass goes to is still that one)
-    const useful = !!to && P.guide && (this.clock - this.guideAt < 1.1 || this.stickMag > 0.15 || this.passHold >= 0);
+    const useful = !!to && (P.guide || set) && (set || this.clock - this.guideAt < 1.1 || this.stickMag > 0.15 || this.passHold >= 0);
     this.guideA += ((useful ? 1 : 0) - this.guideA) * Math.min(1, dt * (useful ? 14 : 4));
-    tg.visible = !!to && P.guide && this.guideA > 0.02;
-    if (to) { tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z); (tg.material as THREE.MeshBasicMaterial).opacity = 0.45 * this.guideA; }
+    tg.visible = !!to && (P.guide || set) && this.guideA > 0.02;
+    if (to) { tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z); tg.scale.setScalar(set ? 1.25 + 0.12 * Math.sin(this.clock * 5) : 1); (tg.material as THREE.MeshBasicMaterial).opacity = (set ? 0.7 : 0.45) * this.guideA; }
+    this.drawArc(v, set ? to : null, dt);
     if (line && arrow) {
-      line.visible = arrow.visible = !!to && P.guide && this.guideA > 0.02;
+      line.visible = arrow.visible = !!to && P.guide && !set && this.guideA > 0.02;
       (line.material as THREE.MeshBasicMaterial).opacity = 0.38 * this.guideA; (arrow.material as THREE.MeshBasicMaterial).opacity = 0.42 * this.guideA;
       if (to && line.visible) {
         const fx = this.glide.x, fz = this.glide.z, dx = to.x - fx, dz = to.z - fz, D = Math.hypot(dx, dz), ux = dx / (D || 1), uz = dz / (D || 1);
@@ -569,6 +581,23 @@ class GrandCamp implements GameModule {
         arrow.position.set(pt.x + fx + ux * b, PITCH_GRASS + 0.03, pt.z + fz + uz * b); arrow.rotation.set(0, yaw, 0);
       }
     }
+  }
+  /** A set piece's flight to the man offered: dots along it, from the hands (a throw-in's arc) or the ball (a pass along the grass, a cross). */
+  private drawArc(v: CampView, to: CampViewPlayer | null, dt: number) {
+    const arc = this.arc, pt = this.pitch; if (!arc || !pt) return;
+    this.arcA += ((to ? 1 : 0) - this.arcA) * Math.min(1, dt * (to ? 10 : 5));
+    arc.visible = this.arcA > 0.02; if (!arc.visible) return;
+    (arc.material as THREE.PointsMaterial).opacity = 0.55 * this.arcA;
+    if (!to) return;
+    const b = v.ball, throwIn = b.h > 1.2, lob = this.passHold >= 0 && this.passKind === 'lob';
+    const D = Math.hypot(to.x - b.x, to.z - b.z), h0 = throwIn ? b.h : 0.12, peak = throwIn ? 0.6 + D * 0.05 : lob ? 1.5 + D * 0.18 : 0;
+    const pos = arc.geometry.getAttribute('position') as THREE.BufferAttribute, a = pos.array as Float32Array;
+    for (let i = 0; i < ARC_N; i++) {
+      const u = (i + 1) / (ARC_N + 1), s = (u + (this.clock * 0.35) % (1 / (ARC_N + 1))) ;
+      const w = Math.min(1, s), h = h0 * (1 - w) + 0.3 * w + 4 * peak * w * (1 - w);
+      a[i * 3] = pt.x + b.x + (to.x - b.x) * w; a[i * 3 + 1] = PITCH_GRASS + Math.max(0.05, h); a[i * 3 + 2] = pt.z + b.z + (to.z - b.z) * w;
+    }
+    pos.needsUpdate = true;
   }
   /** A ball in the net: the mesh round it is pushed out and swings back (a few vertices of the nets' one mesh). */
   private netHit(v: CampView) {
@@ -707,6 +736,8 @@ class GrandCamp implements GameModule {
   private mode(): 'att' | 'def' {
     const v = this.view, team = this.myTeam();
     if (!v || team === null) return 'att';
+    // a set piece: the side taking it attacks (its taker's side), whoever touched it last
+    if ((v.phase === 'restart' || v.phase === 'kickoff') && v.taker >= 0) { const tt = v.players.find(q => q.sid === v.taker)?.team ?? this.cast.get(v.taker)?.team; if (tt === 0 || tt === 1) return tt === team ? 'att' : 'def'; }
     const t = v.ownTeam !== -1 ? v.ownTeam : this.lastTeam;
     return t === -1 || t === team ? 'att' : 'def';
   }
@@ -876,8 +907,8 @@ class GrandCamp implements GameModule {
   private freeBall() {
     this.fx?.dispose(); this.fx = null;
     const b = this.ball;
-    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark, this.line, this.arrow]) if (m) { m.removeFromParent(); m.geometry.dispose(); ((m.material as THREE.MeshBasicMaterial).map)?.dispose(); (m.material as THREE.Material).dispose(); }
-    this.blob = this.halo = this.ring = this.target = this.mark = this.line = this.arrow = null;
+    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark, this.line, this.arrow, this.arc]) if (m) { m.removeFromParent(); m.geometry.dispose(); ((m.material as THREE.MeshBasicMaterial).map)?.dispose(); (m.material as THREE.Material).dispose(); }
+    this.blob = this.halo = this.ring = this.target = this.mark = this.line = this.arrow = null; this.arc = null;
     if (!b) return;
     this.ball = null; b.removeFromParent();
     const m = b.material as THREE.MeshLambertMaterial;

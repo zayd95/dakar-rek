@@ -595,7 +595,7 @@ describe('Grand Camp engine: the laws', () => {
     for (const side of [1, -1]) {
       const e = scene(four(), { seed: 1 });
       putBall(e, 5, side * (HZ - 1), { vz: side * 9 }, 1);
-      const ev = run(e, 1.5, x => x.taker >= 0);
+      const ev = run(e, 6, x => x.thrower >= 0 && x.get(x.thrower)!.t > 0.45);   // (the taker runs to it and lifts it)
       expect(of(ev, 'out')).toMatchObject([{ team: 1, d: 'kick-in' }]);
       expect(e.phase).toBe('restart'); expect(e.kickTeam).toBe(1); expect(e.spotKind).toBe('kick-in');
       expect(e.spotX).toBeCloseTo(5, 0); expect(e.spotZ * side).toBeGreaterThan(HZ - 1); expect(e.spotZ * side).toBeLessThanOrEqual(HZ);
