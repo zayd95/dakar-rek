@@ -241,6 +241,7 @@ function receive(e: CampEngine, p: EPlayer, r: TeamRead) {
 
 /** `x` held back to the offside line (a step short of it) for an attacker off the ball. */
 function onside(e: CampEngine, p: EPlayer, x: number): number {
+  if (!e.offsides) return x;                                                    // (street football: no offside, the runs go on)
   const d = e.dir(p.team), line = e.offsideLine(p.team) - 0.4;
   return x * d > line ? line * d : x;
 }
@@ -304,7 +305,7 @@ function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
       const tb = s / vavg, to = Math.max(0, off - 0.55) / o.pace + 0.12;
       if (to < tb) risk += 1 - to / tb + 0.35;
     }
-    if (!set && e.offsideAt(q)) continue;                                      // never to a man in an offside position
+    if (!set && e.offsides && e.offsideAt(q)) continue;                                      // never to a man in an offside position
     const prog = (q.x - b.x) * d, gd = hyp(d * PITCH.hx - q.x, q.z);
     const lob = risk > 0.5 && D > 12 && open > 3.5;
     let score = prog * 0.22 + Math.min(open, 6) * 0.42 - (lob ? 0.9 : risk * 2.6) - Math.abs(D - 10) * 0.06 + (gd < 13 ? 1.3 : 0) - (q.keeper ? 2 : 0);
@@ -323,7 +324,7 @@ function passBest(e: CampEngine, p: EPlayer, set: boolean, opt?: PassOpt | null)
   }
   p.aim = Math.atan2(o.p.x - b.x, o.p.z - b.z);
   e.ask(p.id, 'pass', o.lob ? 0.9 : 0.5);
-  if (p.st === ST.windup) { p.kTo = o.p.id; p.kDir = p.aim; p.k = o.lob ? 1 : 0; if (o.lob) p.d = 0.15; }
+  if (p.st === ST.windup) { p.kTo = o.p.id; p.kDir = p.aim; if (p.id !== e.thrower) { p.k = o.lob ? 1 : 0; if (o.lob) p.d = 0.15; } }
   return true;
 }
 

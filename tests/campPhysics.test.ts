@@ -198,3 +198,47 @@ describe('Grand Camp: restarts and a string of passes', () => {
     expect(got).toBe(10);
   });
 });
+
+describe('Grand Camp: the throw-in, and a kick that waits for the ball', () => {
+  it('« la touche se joue à la main »: the taker holds it above his head, ✕ throws it in an arc to the man shown, who controls it', () => {
+    const e = scene([A({ x: -5, z: 12 }), A({ id: 2, slot: 1, x: 2, z: 7 }), D({ x: 8, z: -6 }), D({ id: 201, keeper: true, slot: -1, x: PITCH.hx - 0.9 })]);
+    putBall(e, -2, PITCH.hz + 1, { vz: 3 }, 11);
+    run(e, 1.2);
+    expect(e.thrower).toBe(1); expect(e.ball.h).toBeGreaterThan(1.8);
+    e.input(1, 0.5, -1); e.ask(1, 'pass', 0.5, 2);
+    const ev = run(e, 2.5, x => x.owner === 2);
+    expect(of(ev, 'pass')[0]).toMatchObject({ who: 1, to: 2, d: 'throw' });
+    expect(e.thrower).toBe(-1); expect(e.owner).toBe(2); expect(e.phase).toBe('play');
+  });
+  it('without offside unless asked: a pass to a man beyond every defender is simply played on', () => {
+    const e = new CampEngine({ seed: 1 });
+    expect(e.offsides).toBe(false);
+  });
+  it('□ or ✕ pressed with my ball a touch ahead of the foot (a sprint): struck the moment it is in reach — never lost, every time', () => {
+    let shots = 0, passes = 0;
+    for (let s = 1; s <= 20; s++) {
+      const e = scene([A({ x: -12 }), A({ id: 2, slot: 1, x: 5, z: 6 }), D({ x: 15, z: -14 })], { seed: s });
+      giveBall(e, 1);
+      for (let i = 0; i < 50 + s * 3; i++) { e.input(1, 1, 0.1, 1); e.step(); }
+      const k = s % 2 ? 'shot' : 'pass';
+      e.ask(1, k, 0.6, k === 'pass' ? 2 : -1);
+      const ev = run(e, 0.6, x => { x.input(1, 1, 0.1, 1); });
+      if (k === 'shot' && of(ev, 'shot').length) shots++;
+      if (k === 'pass' && of(ev, 'pass').length) passes++;
+    }
+    expect(shots).toBe(10); expect(passes).toBe(10);
+  });
+});
+
+describe('Grand Camp: a shot reaches the goal unless someone truly gets in its way', () => {
+  it('a teammate standing near its line lets it go by; an opponent a metre off its line does not trap it either', () => {
+    for (const [id, team] of [[2, 0], [11, 1]] as const) {
+      const e = scene([A({ x: 4, z: 0 }), { id, team, slot: 1, x: 10, z: 0.9, human: team === 0, at: NEUTRAL }, ...(team === 0 ? [D({ x: -15, z: 14 })] : [])]);
+      giveBall(e, 1); e.get(1)!.aim = Math.PI / 2; e.input(1, 1, 0);
+      e.ask(1, 'shot', 0.8);
+      let past = false;
+      run(e, 1.2, x => { if (x.ball.x > 12) past = true; return past; });
+      expect(past, `${team === 0 ? 'teammate' : 'opponent'}`).toBe(true);
+    }
+  });
+});

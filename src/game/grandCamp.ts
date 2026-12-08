@@ -49,7 +49,9 @@ import './grandCamp.css';
 const NEAR_M = 12, AWAY_M = 40;
 const MAKE_PER_FRAME = 2, GLIDE = 0.05;
 /** TIR held this long is a full-power shot (s). */
-const SHOT_FULL = 0.75;
+const SHOT_FULL = 0.4;
+/** A tap of □ is already a proper strike (a placed one); held, it grows to the full one. */
+const SHOT_TAP = 0.45;
 const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
 const BALL_SCALE = 2.1;
@@ -57,7 +59,7 @@ const PREF = 'dakarrek.camp.solo';
 const ASSIST = ['Assistée', 'Semi-assistée', 'Manuelle'] as const;
 const ASSIST_DETAIL = ['✕ trouve le coéquipier visé, à chaque fois', 'Seulement un coéquipier dans la direction du stick · ✕ tenu pour doser', 'Le long du stick · ✕ tenu pour doser'] as const;
 /** ✕ (○) held this long is the strongest pass, semi-assisted or manual (s). */
-const PASS_FULL = 0.7;
+const PASS_FULL = 0.45;
 /** The touchline the camera stands on, by district (+1: the +z side, my team then attacks to the right). */
 const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 /** The pad: the four symbols (✕ □ ○ △, never changing) and three small pills. */
@@ -264,7 +266,7 @@ class GrandCamp implements GameModule {
     this.view = v;
     if (!v) return;
     if (!this.cast.size || this.cast.size !== this.feed.cast().length) { this.cast.clear(); for (const p of this.feed.cast()) this.cast.set(p.sid, p); }
-    if (this.hold >= 0) this.hold += dt;
+    if (this.hold >= 0) { this.hold += dt; if (this.hold >= SHOT_FULL) this.fireShot(); }               // (held to the full: struck at once, no wait for the release)
     if (this.passHold >= 0) this.passHold += dt;
     if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
     this.drawBodies(v, dt);
@@ -584,7 +586,7 @@ class GrandCamp implements GameModule {
     if (!feed || !ctx) return;
     const S = this.sound, me = feed.me();
     switch (e.k) {
-      case 'pass': S.kick(e.d === 'lob' || e.d === 'clear' ? 0.6 : 0.35); break;
+      case 'pass': if (e.d !== 'throw') S.kick(e.d === 'lob' || e.d === 'clear' ? 0.6 : 0.35); break;
       case 'shot': S.kick(0.95); break;
       case 'tackle': case 'slide': case 'block': S.tackle(); break;
       case 'post': S.post(); break;
@@ -716,9 +718,13 @@ class GrandCamp implements GameModule {
     else if (k === 'sprint') this.sprintBy.delete(by);
     else if (k === 'sq') {
       if (!this.holdBy.delete(by) || this.holdBy.size || this.hold < 0) return;
-      const p = clamp(this.hold / SHOT_FULL, 0.12, 1); this.hold = -1;
-      if (this.live) this.act = { a: 'shot', p };
+      this.fireShot();
     }
+  }
+  /** □ let go (or held to the full): the shot, its power from how long it was held — a tap a placed strike, never a weak roll. */
+  private fireShot() {
+    const p = SHOT_TAP + (1 - SHOT_TAP) * clamp(this.hold / SHOT_FULL, 0, 1); this.hold = -1;
+    if (this.live) this.act = { a: 'shot', p };
   }
   /** The buttons held, as the match reads them: 1 sprint, 2 the keeper comes out, 4 contain. */
   private holdBits() { return (this.sprintBy.size ? 1 : 0) | (this.keeperBy.size ? 2 : 0) | (this.containBy.size ? 4 : 0); }

@@ -403,6 +403,14 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
     }
     case ST.windup: case ST.follow: {
       const kind = KICK_KINDS[p.k] ?? 'pass';
+      if (kind === 'throw' && !campKitInfo(h)?.keeper) {
+        // a throw-in: both hands come over the head with the ball and through, the body arched back then forward
+        const u = p.st === ST.windup ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 1, w = p.st === ST.windup ? 1 : 1 - smooth(0, 1, p.t / Math.max(0.05, p.d));
+        const at = bodyPoint(h, -0.15 + 0.6 * u, 2.0 - 0.25 * u, 0, T);
+        reach(h, 'R', H1.copy(at).addScaledVector(R, 0.12), P.copy(R).addScaledVector(UP, 0.3), w);
+        reach(h, 'L', H2.copy(at).addScaledVector(R, -0.12), P.copy(R).multiplyScalar(-1).addScaledVector(UP, 0.3), w);
+        return null;
+      }
       if (kind === 'throw') {
         // the keeper's throw: the arms come through from the chest
         const u = p.st === ST.windup ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 1, w = p.st === ST.windup ? 1 : 1 - smooth(0, 1, p.t / Math.max(0.05, p.d));

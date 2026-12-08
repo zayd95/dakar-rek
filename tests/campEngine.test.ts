@@ -599,14 +599,16 @@ describe('Grand Camp engine: the laws', () => {
       expect(of(ev, 'out')).toMatchObject([{ team: 1, d: 'kick-in' }]);
       expect(e.phase).toBe('restart'); expect(e.kickTeam).toBe(1); expect(e.spotKind).toBe('kick-in');
       expect(e.spotX).toBeCloseTo(5, 0); expect(e.spotZ * side).toBeGreaterThan(HZ - 1); expect(e.spotZ * side).toBeLessThanOrEqual(HZ);
-      expect(e.ball).toMatchObject({ x: e.spotX, z: e.spotZ, vx: 0, vz: 0 });
+      // « la touche se joue à la main »: the taker on the line, the ball in his hands above his head
+      expect(Math.hypot(e.ball.x - e.spotX, e.ball.z - e.spotZ)).toBeLessThan(0.3); expect(e.ball.h).toBeGreaterThan(1.8); expect(e.ball).toMatchObject({ vx: 0, vz: 0 });
       expect(e.taker).toBe(side > 0 ? 11 : 12);                                         // the nearer of team 1
+      expect(e.thrower).toBe(e.taker); expect(e.get(e.taker)!.st).toBe(ST.hold);
       expect(e.stats.restarts).toBe(1);
       // the team that put it out runs at the ball: kept away, and cannot play it
       const b = { x: e.ball.x, z: e.ball.z };
       run(e, 2.5, x => { const p = x.get(1)!; x.input(1, b.x - p.x, b.z - p.z); x.ask(1, 'pass'); });
       expect(Math.hypot(e.get(1)!.x - b.x, e.get(1)!.z - b.z)).toBeGreaterThan(3);
-      expect(e.phase).toBe('restart'); expect(e.ball).toMatchObject(b);
+      expect(e.phase).toBe('restart'); expect(Math.hypot(e.ball.x - b.x, e.ball.z - b.z)).toBeLessThan(0.3);
       // the clock runs during a restart (it is not a break)
       expect(e.clock).toBeGreaterThan(3);
     }

@@ -182,18 +182,20 @@ export class CampEngine {
   /** The ground (src/game/footballSim.ts SURFACE): how the ball rolls and bounces on it. */
   readonly surface: Surface; readonly grip: number;
   /**
-   * Offside, judged when a teammate plays the ball: the attackers who were then in an offside position (and where). One of them who then plays
+   * Offside (off by default: street football is played without it — EOptions.offside turns it on), judged when a teammate plays the ball: the attackers who were then in an offside position (and where). One of them who then plays
    * the ball — before an opponent touches it, or an onside teammate plays it — is offside: an indirect free kick where he stood.
    * Not from a kick-in, a corner or a goal clearance (`exempt`: the keeper's first ball after one).
    */
   off: { team: 0 | 1; ids: number[]; xs: number[]; zs: number[] } | null = null;
-  private exempt = false; private spotAt = -9; readonly offsides: boolean;
+  private exempt = false; private spotAt = -9; private throwLong = false; readonly offsides: boolean;
+  /** « La touche »: the man taking a throw-in, the ball in his hands above his head until he throws it (−1: none). */
+  thrower = -1;
 
   constructor(o: EOptions = {}) {
     this.rand = rng(o.seed ?? 1);
     this.seconds = o.seconds ?? 240; this.goals = o.goals ?? 5; this.firstKick = o.kick ?? 0; this.level = o.level ?? 1;
     this.perSide = o.perSide ?? 5;
-    this.surface = o.surface ?? 'turf'; this.offsides = o.offside ?? true;
+    this.surface = o.surface ?? 'turf'; this.offsides = o.offside ?? false;
     const g = SURFACE[this.surface]; this.grip = g.grip;
     Object.assign(this.ball, { spin: 0, top: 0, grip: g.grip, bounce: g.bounce, skid: g.skid });
   }
@@ -242,6 +244,8 @@ export class CampEngine {
     p.want = q && q !== p && q.team === p.team && hyp(q.x - p.x, q.z - p.z) < 40 ? q.id : -1;
     p.man = to === MANUAL && (k === 'pass' || k === 'lob');
     if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
+    // a throw-in: whatever was pressed (but a tackle or a move), the ball is thrown — to the man shown, a long one with ○
+    if (p.id === this.thrower) { if (k === 'pass' || k === 'lob' || k === 'through' || k === 'shot') { p.st = ST.free; this.windup(p, k === 'lob' ? 'lob' : 'pass', power); } return; }
     if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + 0.35 }; return; }
     this.act(p, k, clamp(power, 0, 1), true);
   }
@@ -262,6 +266,8 @@ export class CampEngine {
     }
     if (can) return this.windup(p, k, power);
     if (!fresh) return;
+    // my own ball, a touch ahead of the foot (a dribble, a sprint): the kick waits for it — struck the moment it is in reach, never lost
+    if (this.owner === p.id) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.5 }; return; }
     const theirs = this.ownerTeam() === ((1 - p.team) as 0 | 1) && this.owner >= 0;
     if (!theirs && this.incoming(p)) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.8 }; return; }
     if (k === 'pass' || k === 'through' || k === 'lob') { p.call = this.t + 1.6; return; }
@@ -292,6 +298,7 @@ export class CampEngine {
   /** Whether the ball is where `p` can strike it now. */
   canKick(p: EPlayer, volley = false, extra = 0): boolean {
     const b = this.ball;
+    if (p.id === this.thrower) return true;
     if (b.net || b.h > (volley ? FOOT.vol : FOOT.low + 0.2)) return false;
     if (this.setPiece() && this.taker !== p.id) return false;
     const o = this.byId.get(this.owner);
@@ -311,6 +318,7 @@ export class CampEngine {
   private windup(p: EPlayer, k: Exclude<EAction, 'tackle'>, power: number) {
     const b = this.ball;
     let kind: KickKind = k === 'shot' ? 'shot' : 'pass', dir = p.aim, to = -1;
+    if (p.id === this.thrower && k !== 'lob') k = 'pass';
     if (k === 'through') {
       // into the space ahead of the teammate best placed to run onto it (the furthest up that way)
       const q = this.runner(p, p.aim);
@@ -335,8 +343,11 @@ export class CampEngine {
       const gx = this.dir(p.team) * PITCH.hx;
       if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
     }
+    const throwIn = p.id === this.thrower;
+    if (throwIn) { this.throwLong = kind === 'lob'; kind = 'throw'; }
     p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to; p.want = -1; p.man = false;
-    p.d = kind === 'shot' || kind === 'clear' ? 0.1 + 0.09 * power : kind === 'lob' ? 0.13 : kind === 'through' ? 0.1 : 0.08;
+    // (quick: a strike is on its way a tenth of a second after the press, a full one a little later)
+    p.d = throwIn ? 0.2 : kind === 'shot' || kind === 'clear' ? 0.07 + 0.06 * power : kind === 'lob' ? 0.12 : kind === 'through' ? 0.09 : 0.07;
     // the foot nearer the ball's side
     const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
     p.side = lat >= 0 ? 1 : -1;
@@ -409,7 +420,7 @@ export class CampEngine {
   }
   /** The wind-up is over: the foot meets the ball, if it is there. */
   private strike(p: EPlayer) {
-    const b = this.ball, kind = KICK_KINDS[p.k], volley = kind === 'shot' || kind === 'clear';
+    const b = this.ball, kind = p.id === this.thrower ? 'throw' : KICK_KINDS[p.k], volley = kind === 'shot' || kind === 'clear';
     p.hit = true;
     if (!this.canKick(p, volley, 0.5) && kind !== 'throw') { this.stats.whiffs++; this.emit('whiff', { who: p.id, team: p.team, d: this.ball.net ? 'net' : this.ball.h > 0.8 ? 'high' : this.byId.get(this.owner) && this.byId.get(this.owner)!.team !== p.team ? 'theirs' : this.setPiece() ? 'set' : 'far' }); return; }
     if (this.offside(p)) return;
@@ -447,6 +458,18 @@ export class CampEngine {
         dir = Math.atan2(tx - b.x, tz - b.z); D = hyp(tx - b.x, tz - b.z); to = q.id;
       }
       dir += err(0.05 * sloppy + 0.03 * air);
+      if (kind === 'throw' && p.id === this.thrower) {
+        // from the hands above the head: in an arc that drops at his feet (a long one higher, further)
+        const T = (this.throwLong ? 0.55 : 0.32) + D * 0.03, h0 = b.h;
+        speed = Math.min(19, D / T); lift = (0.5 * 9.81 * T * T - (h0 - 0.35)) / T;
+        this.thrower = -1; this.stats.passes++;
+        this.pass = to >= 0 ? this.newPass(p, to) : null;
+        this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: 'throw' });
+        b.vx = Math.sin(dir) * speed; b.vz = Math.cos(dir) * speed; b.vh = lift;
+        this.touched(p, false); p.rest = this.t + 0.3;
+        if (this.setPiece() && this.taker === p.id) this.play();
+        return;
+      }
       // a pass struck without a man picked (manual): the teammate it runs to is helped to it (the receiving help does not need the line)
       if (!q && p.human && kind !== 'throw') to = this.along(p, dir, D);
       if (kind === 'lob') {
@@ -534,6 +557,7 @@ export class CampEngine {
   private touched(p: EPlayer, control: boolean) {
     const prev = this.pass;
     this.ball.spin = 0; this.ball.top = 0;
+    if (p.id === this.thrower) this.thrower = -1;
     // an opponent's touch, or an onside teammate's, ends the offside phase
     if (this.off && (p.team !== this.off.team || !this.off.ids.includes(p.id))) this.off = null;
     if (prev && p.id !== prev.from) { if (p.team === prev.team) this.stats.completed++; else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); } this.pass = null; }
@@ -718,7 +742,7 @@ export class CampEngine {
     this.places();
     // the ball
     const held = this.holder();
-    if (held) this.carry(held);
+    if (held) { this.carry(held); if (held.keeper) this.owner = held.id; }
     else {
       const ev = this.bev; ev.length = 0;
       stepBall(b, dt, ev);
@@ -771,7 +795,7 @@ export class CampEngine {
         if (p.t >= p.d) this.release(p);
         return this.curb(p);
       }
-      case ST.hold: mx = mz = 0; break;
+      case ST.hold: mx = mz = 0; if (p.id === this.thrower && hyp(p.mx, p.mz) > 0.15) p.aim = Math.atan2(p.mx, p.mz); break;
     }
     if (p.fooled > this.t && !p.human) {
       // wrong-footed: he goes the way the feint sent him (or stands, legs open)
@@ -798,7 +822,7 @@ export class CampEngine {
     p.x += p.vx * dt; p.z += p.vz * dt;
     this.curb(p);
     // the facing: a kick's way while winding up, else the stick's (the run's)
-    const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
+    const want = p.st === ST.windup || p.st === ST.follow ? p.kDir : p.id === this.thrower ? p.aim : p.keeper ? p.f : m > 0.15 ? Math.atan2(mx, mz) : p.human ? p.f : p.aim;
     // the turn: sharp when slow, wider at pace (the agile ones turn quicker)
     const turn = (p.st === ST.windup ? 24 : BODY.turn * (1 + 0.6 * (at.agi - 0.6)) * (1 - 0.5 * clamp((v0 - 2.5) / 4.5, 0, 1))) * dt, df = wrap(want - p.f);
     p.f = wrap(p.f + clamp(df, -turn, turn));
@@ -888,7 +912,8 @@ export class CampEngine {
       if (sp > 7 && !mate) {
         // a shot: one roll per shot decides whether he gets a hand to it
         if (this.saveRoll < 0) this.saveRoll = this.rand();
-        const odds = 0.5 + 0.34 * p.skill - 0.016 * Math.max(0, sp - 12) - (diving ? 0.14 : 0);
+        // (a harder strike, and one placed away from his body into a corner, is harder to keep out)
+        const odds = 0.5 + 0.34 * p.skill - 0.022 * Math.max(0, sp - 12) - (diving ? 0.14 : 0) - 0.1 * clamp(Math.abs(b.z - p.z) - 0.5, 0, 1.2);
         if (this.saveRoll > odds) {
           if (this.saveRoll < odds + 0.12 && hyp(b.x - p.x, b.z - p.z) < 0.42 && b.h < 1.7) {
             const d2 = this.dir(p.team), s = b.z >= p.z ? 1 : -1;
@@ -939,11 +964,20 @@ export class CampEngine {
     this.last = p.id; this.lastTeam = p.team; this.owner = p.id; p.touchAt = this.t;
     this.carry(p);
   }
-  private holder(): EPlayer | null { for (const p of this.players) if (p.keeper && p.st === ST.hold) return p; return null; }
+  private holder(): EPlayer | null {
+    for (const p of this.players) if ((p.keeper && p.st === ST.hold) || (p.id === this.thrower && !p.hit)) return p;
+    return null;
+  }
   private carry(p: EPlayer) {
     const b = this.ball;
+    if (p.id === this.thrower) {
+      // the throw-in: both hands above and a little behind the head (brought forward through the throw)
+      const u = p.st === ST.windup ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 0, fwd = -0.12 + 0.45 * u;
+      b.x = p.x + Math.sin(p.f) * fwd; b.z = p.z + Math.cos(p.f) * fwd; b.h = 2.05 - 0.15 * u; b.vx = b.vz = b.vh = 0; b.net = 0; b.spin = 0; b.top = 0;
+      return;
+    }
     b.x = p.x + Math.sin(p.f) * 0.32; b.z = p.z + Math.cos(p.f) * 0.32; b.h = 1.05; b.vx = p.vx; b.vz = p.vz; b.vh = 0; b.net = 0; b.spin = 0; b.top = 0;
-    this.owner = p.id;
+    if (p.keeper) this.owner = p.id;
   }
   /** The keeper lets it go (campAi.ts): thrown to `to`, or kicked long. */
   release2(p: EPlayer, to: number, long: boolean) {
@@ -996,6 +1030,13 @@ export class CampEngine {
       if (this.setPiece() && (p.id !== this.taker || this.phase === 'restart')) continue;   // a restart is taken with a kick (a pass, a cross), not dribbled
       // a pass or a shot is not run down and trapped by the one who struck it (his stick still points where he sent it)
       if (fast && ((pass && pass.from === p.id && this.t - pass.t < 1.2) || (this.shotBy === p.id && this.t - this.shotAt < 1.2))) continue;
+      // a shot on its way is not trapped on the run: a teammate lets it go by, an opponent stops it only with a foot right on its line (else it is
+      // a block, `bodies`, or the keeper's) — a struck shot reaches the goal unless someone truly gets in its way
+      if (fast && this.t - this.shotAt < 1.2 && this.last === this.shotBy) {
+        const sh = this.byId.get(this.shotBy);
+        if (sh && p.team === sh.team) continue;
+        if (sh && p.team !== sh.team) { const fc = this.foot(p, V2); if (hyp(b.x - fc.x, b.z - fc.z) > 0.42) continue; }
+      }
       // a pass is its man's: a teammate it runs past lets it go to him (an opponent may still cut it out)
       if (pass && p.team === pass.team && p.id !== pass.to && p.id !== pass.from && this.t - pass.t < 2.5 && hyp(b.vx, b.vz) > 1.5) continue;
       // and the passer does not run onto his own pass (a short lob is slow): it is his again only once it has died or come back to him
@@ -1086,8 +1127,8 @@ export class CampEngine {
   }
   /** A restart: `team`'s ball on its spot after `pause` s (the taker comes to it: `rules`). */
   private restart(team: 0 | 1, kind: CampEngine['spotKind'], sx: number, sz: number, pause: number) {
-    this.pass = null; this.owner = -1; this.off = null;
-    for (const p of this.players) { p.ask = null; if (p.st === ST.windup) this.release(p); }
+    this.pass = null; this.owner = -1; this.off = null; this.thrower = -1;
+    for (const p of this.players) { p.ask = null; if (p.st === ST.windup || (p.st === ST.hold && !p.keeper)) this.release(p); }
     this.kickTeam = team; this.spotKind = kind; this.spotX = sx; this.spotZ = sz; this.spotAt = this.t;
     this.stats.restarts++;
     this.phase = 'restart'; this.phaseT = 0; this.pause = pause;
@@ -1097,7 +1138,7 @@ export class CampEngine {
   /** A kick-off: the ball on the spot, everyone in place (a cut, as on television), the centre forward on the ball. */
   kickoff(team: 0 | 1) {
     Object.assign(this.ball, newBall(), { spin: 0, top: 0 });
-    this.off = null; this.exempt = false;
+    this.off = null; this.exempt = false; this.thrower = -1;
     this.kickTeam = team; this.spotX = 0; this.spotZ = 0; this.spotKind = 'centre';
     this.last = -1; this.lastTeam = null; this.owner = -1; this.pass = null; this.scorer = -1; this.loose = 0;
     let taker: EPlayer | null = null;
@@ -1143,12 +1184,14 @@ export class CampEngine {
       const tx = k === 'corner' ? d * (PITCH.hx - 6) : k === 'kick-in' ? b.x + d * 5 : d * PITCH.hx, tz = k === 'kick-in' ? b.z * 0.3 : 0;
       const ux0 = tx - b.x, uz0 = tz - b.z, un = hyp(ux0, uz0) || 1, ux = ux0 / un, uz = uz0 / un;
       best.x = b.x - ux * 0.5; best.z = b.z - uz * 0.5; best.vx = best.vz = 0; best.f = best.aim = Math.atan2(ux, uz); best.st = ST.free; best.t = 0; best.rest = this.t + 0.12;
+      // « la touche se joue à la main »: on the line, the ball in his hands above his head
+      if (k === 'kick-in') { best.x = b.x; best.z = clamp(b.z, -PITCH.hz - 0.2, PITCH.hz + 0.2); best.st = ST.hold; this.thrower = best.id; this.carry(best); }
       return;
     }
     if (this.setPiece() && this.phaseT > 7) {
       // a taker who waits too long: the ball is played for him
       const p = this.byId.get(this.taker), b = this.ball;
-      if (p && !p.human) { /* the AI takes it itself (campAi.ts) */ }
+      if (p && p.id === this.thrower) { this.thrower = -1; p.st = ST.free; b.h = 1.2; }
       const d = this.dir(this.kickTeam);
       let mate: EPlayer | null = null, md = Infinity;
       if (p) for (const q of this.players) { if (q === p || q.team !== p.team || q.keeper) continue; const dd = hyp(q.x - b.x, q.z - b.z); if (dd > 2.5 && dd < md) { md = dd; mate = q; } }
