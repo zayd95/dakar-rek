@@ -722,8 +722,9 @@ export class CampEngine {
       else {
         p.mx = p.ix; p.mz = p.iz;
         if (this.owner === p.id && p.st === ST.free) this.closeControl(p);
-        // the pass coming to him, the stick let go: he goes to meet it (the first touch is his to make)
-        else if (this.pass && this.pass.to === p.id && p.st === ST.free && this.assist && hyp(p.ix, p.iz) < 0.3) this.assist(this, p);
+        // the pass coming to him: he goes to meet it whatever the stick does (the thumb is often still on it from the pass he just gave) — the stick
+        // says where the first touch takes it (receive and turn: `control`), it does not run him away from his own pass
+        else if (this.pass && this.pass.to === p.id && p.st === ST.free && this.assist && hyp(this.ball.x - p.x, this.ball.z - p.z) > 1.2) this.assist(this, p);
         const ot = this.ownerTeam();
         // « ✕ » held without the ball (contain): taken to the man on it (or onto the loose ball); the stick pushed the other way has the last word
         if (p.contain && this.assist && this.phase === 'play' && p.st === ST.free && ot !== p.team && this.owner !== p.id) {

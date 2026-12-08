@@ -75,7 +75,9 @@ describe('Grand Camp control: the body follows the ball', () => {
     // the row of the body I steer carries my stick counter (what a client's prediction replays from); the one I left, none
     expect(s.players.find(p => p.sid === a)!.seq).toBe(m.seats.get(1)!.seq); expect(s.players.find(p => p.sid === 1)!.seq).toBe(0);
     sound(m);
-    // my stick is the receiver's now — and only his
+    // my stick is the receiver's now — and only his (with the ball on its way to him he goes to meet it whatever the stick: then it is all mine)
+    play(m, 2, x => x.sim.owner === a);
+    expect(e.owner).toBe(a);
     const at = { x: e.get(a)!.x, z: e.get(a)!.z }, old = { x: e.get(1)!.x, z: e.get(1)!.z };
     for (let i = 0; i < 30; i++) { send(m, 1, undefined, 0, -1); m.step(); }
     expect(e.get(a)!.z - at.z).toBeLessThan(-1.5);

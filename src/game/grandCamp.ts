@@ -54,7 +54,7 @@ const SHOT_FULL = 0.4;
 const SHOT_TAP = 0.45;
 const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
-const BALL_SCALE = 2.1;
+const BALL_SCALE = 1.45;
 const PREF = 'dakarrek.camp.solo';
 const ASSIST = ['Assistée', 'Semi-assistée', 'Manuelle'] as const;
 const ASSIST_DETAIL = ['✕ trouve le coéquipier visé, à chaque fois', 'Seulement un coéquipier dans la direction du stick · ✕ tenu pour doser', 'Le long du stick · ✕ tenu pour doser'] as const;
@@ -746,7 +746,7 @@ class GrandCamp implements GameModule {
         }
         const straight = sp < 2 || (me.vx * ux + me.vz * uz) / sp > 0.75;
         go = open && straight;
-      } else if (Math.hypot(v.ball.x - me.x, v.ball.z - me.z) > 7) { go = true; now = true; }
+      } else if (Math.hypot(v.ball.x - me.x, v.ball.z - me.z) > 7 && (v.ball.vx * (me.x - v.ball.x) + v.ball.vz * (me.z - v.ball.z)) / Math.hypot(me.x - v.ball.x, me.z - v.ball.z) < 3) { go = true; now = true; }   // (not with a pass on its way to me: met at a jog, a clean first touch)
     }
     this.autoT = go ? this.autoT + dt : 0;
     this.autoSpr = go && (now || this.autoT > 0.25);

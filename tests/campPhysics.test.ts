@@ -242,3 +242,23 @@ describe('Grand Camp: a shot reaches the goal unless someone truly gets in its w
     }
   });
 });
+
+describe('Grand Camp: my pass reaches my next man whatever my thumb does after it', () => {
+  it('the stick still pushed the way I aimed (or sideways, or back, with SPRINT): the receiver — mine now — goes to meet the ball, never runs off from it', () => {
+    for (const turn of [0, Math.PI / 2, Math.PI]) {
+      let got = 0;
+      for (let s = 1; s <= 12; s++) {
+        const e = scene([A({ x: -8, z: 0 }), A({ id: 2, slot: 1, x: 4, z: (s % 5) - 2 }), D({ x: 15, z: 13 })], { seed: s, ai: true });
+        giveBall(e, 1);
+        const aim = Math.atan2(e.get(2)!.x - e.ball.x, e.get(2)!.z - e.ball.z);
+        e.input(1, Math.sin(aim), Math.cos(aim)); e.get(1)!.aim = aim; e.ask(1, 'pass', 0.5, 2);
+        run(e, 0.15);
+        e.setHuman(1, false);                                                            // (the person now steers the receiver, the thumb where it was)
+        const a2 = aim + turn;
+        run(e, 3, x => { x.input(2, Math.sin(a2), Math.cos(a2), 1); return x.owner === 2; });
+        if (e.owner === 2) got++;
+      }
+      expect(got, `stick turned ${Math.round(turn * 57.3)}°`).toBe(12);
+    }
+  });
+});

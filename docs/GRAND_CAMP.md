@@ -22,6 +22,8 @@ Grand Camp is the football of Dakar Rek: five against five on a neighbourhood pi
 
   **The run's own pace**: with the ball, the stick pushed right out and open grass ahead (nobody within 4.5 m in front), the player lets it out to full pace after a stride — the SPRINT pill lights up by itself; a man in front, a turn, the stick eased, he is back at close control at once. Without the ball, more than 7 m from it, he runs it down at full pace. It is the phone's own decision, sent as the sprint bit (the server's word on the run, the prediction the same).
 
+  **A pass reaches the next man whatever the thumb does after it**: the receiver (yours from the moment the ball is struck) goes to meet the ball even with the stick still pushed — it was the pass's own direction a moment ago; the stick sets where the first touch takes it. (Before: with the stick held after the pass, measured on 80 passes, none was received — the receiver ran off ahead of his own ball.)
+
   Help that needs no button: turning with the stick takes the ball round with you (the dribbler goes round to the ball, the next touch goes the new way); a pass coming to you with the stick let go, your player goes to meet it; after your pass the passer runs on for the one-two; a keeper comes out by himself at a man through on goal.
 
 - **The ball is never attached to a player.** It rolls and flies by itself and is played in touches. A dribbled ball is yours while it stays close to your foot; running it straight onto a defender's foot loses it. A defender wins it with a tackle (the foot must reach the ball; a tight ball is a contest: won, spilled loose, or ridden), by blocking it with the body, or by reaching a heavy touch first.
