@@ -81,7 +81,7 @@ export class CampMatch {
    * A stick frame (already validated: src/multiplayer/campProtocol.ts parseInput). Older than the last one applied: ignored. `hold`: the buttons held
    * (1 SPRINT, 2 « Sortie gardien »). The frame steers the body the person has now; « switch » (CHANGER) gives them the best-placed teammate.
    */
-  input(sid: number, s: number, mx: number, mz: number, f: number, act?: CampAction, p = 0.6, hold = 0) {
+  input(sid: number, s: number, mx: number, mz: number, f: number, act?: CampAction, p = 0.6, hold = 0, to = -1) {
     const seat = this.seats.get(sid); if (!seat || !seat.on || s < seat.seq) return;
     seat.seq = s;
     const e = this.sim;
@@ -89,7 +89,7 @@ export class CampMatch {
     const b = e.get(seat.body); if (!b) return;
     e.input(seat.body, mx, mz, hold);
     if (Math.hypot(mx, mz) <= 0.15) b.aim = wrapAngle(f);
-    if (act) e.ask(seat.body, ACTION[act], p);
+    if (act) e.ask(seat.body, ACTION[act], p, act === 'pass' || act === 'lob' ? to : -1);
     this.stats.inputs++;
   }
 

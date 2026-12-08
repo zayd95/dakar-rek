@@ -196,7 +196,7 @@ export type CampClientMessage =
    * The stick, while playing: `s` a counter (the snapshots say the last one applied), the move vector in pitch space (`mx`, `mz`: length 0…1 of the
    * run), the facing `f` (rad, footballSim's yaw: atan2(x, z)); an action `a` with its power `p` (0…1), struck when the ball is at the foot.
    */
-  | { type: 'in'; s: number; mx: number; mz: number; f: number; a?: CampAction; p?: number; h?: number };
+  | { type: 'in'; s: number; mx: number; mz: number; f: number; a?: CampAction; p?: number; h?: number; t?: number };
 
 export type CampRefusal =
   | 'invalid' | 'exists' | 'unknown' | 'full' | 'private' | 'removed' | 'closed' | 'started' | 'not-member' | 'team-full' | 'ready' | 'no-team'
@@ -296,13 +296,15 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
     if (v.p !== undefined && (!fin(v.p) || v.p < 0 || v.p > 1)) return null;
     out.a = v.a; out.p = v.p === undefined ? 0.6 : v.p;
   } else if (v.p !== undefined) return null;
+  // `t`: the teammate a pass is for (the body the pass line showed), with a pass or a lob only
+  if (v.t !== undefined) { if (!whole(v.t) || v.t < 0 || v.t > 9999 || (out.a !== 'pass' && out.a !== 'lob')) return null; out.t = v.t; }
   if (v.h !== undefined) { if (!whole(v.h) || v.h < 0 || v.h > 7) return null; if (v.h) out.h = v.h; }
   return out;
 }
 
 const FIELDS: Record<CampClientMessage['type'], readonly string[]> = {
   create: ['id', 'terms'], join: ['id', 'team'], leave: ['id'], team: ['id', 'team'], rename: ['id', 'team', 'name'], ready: ['id', 'fund'],
-  unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p', 'h'],
+  unready: ['id'], cancel: ['id'], go: ['id'], remove: ['id', 'tag'], invite: ['id', 'tags'], in: ['s', 'mx', 'mz', 'f', 'a', 'p', 'h', 't'],
 };
 export type CampParsed = { ok: true; msg: CampClientMessage } | { ok: false; id?: string; reason: 'invalid' };
 /** A client's frame, strictly shaped, or why not (with its id when it had a readable one, so the match can answer `ack.ok = false`). */

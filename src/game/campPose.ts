@@ -43,6 +43,8 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** `cur` eased toward `to` at `rate` (1/s), frame-rate independent. */
 const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
+/** Checks only: a page that sets `window.__campBodies` (a Map) gets every match body by its pitch number (the feet's slip is measured on them). */
+const CHECKS = globalThis as { __campBodies?: Map<number, Humanoid> };
 /** The pitch number's hash (0–1): which celebration, which arm. */
 const hash = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 /** The jog's and the sprint's ground speeds (campEngine BODY.run 7, RUN_EASY 0.84). */
@@ -124,6 +126,7 @@ export function poseClip(p: CampViewPlayer): Clip | null {
  */
 export function poseLean(h: Humanoid, mem: PoseMem, p: CampViewPlayer, dt: number, groundY: number) {
   mem.dt = dt > 0 ? Math.min(dt, 0.1) : mem.dt;
+  CHECKS.__campBodies?.set(p.sid, h);
   const sp = Math.hypot(p.vx, p.vz), ddt = mem.dt;
   // the speed's change, smoothed: a hard stop shows as a strong deceleration
   mem.acc = ease(mem.acc, (sp - mem.sp) / ddt, 18, ddt); mem.sp = sp;

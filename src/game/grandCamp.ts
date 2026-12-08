@@ -14,7 +14,7 @@ import { PITCH_ID } from '../online/meetups';
 import type { CampClient, CampView, CampViewPlayer } from '../online/campClient';
 import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../online/campLocal';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
-import { KICK_KINDS, ST } from '../multiplayer/campEngine';
+import { KICK_KINDS, ST, passPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
 import { phoneHooks } from '../ui/phoneHooks';
@@ -77,7 +77,10 @@ class GrandCamp implements GameModule {
   /** The match being played here now, wherever it runs; the solo one. */
   private feed: CampFeed | null = null; private local: LocalCamp | null = null; private cast = new Map<number, FeedPlayer>();
   private live = false;
-  private face = 0; private act: { a: CampAction; p: number } | null = null;
+  private face = 0; private stickMag = 0; private act: { a: CampAction; p: number; to?: number } | null = null;
+  /** The teammate my pass would go to now (the pass line's end; -1: none). */
+  private passTo = -1;
+  private line: THREE.Mesh | null = null; private arrow: THREE.Mesh | null = null;
   private hold = -1; private holdBy = new Set<string>();
   private glide = { tx: NaN, tz: NaN, tf: 0, t0: 0, x: 0, z: 0, f: 0, sid: -1 };
   private team: 0 | 1 | null = null;
@@ -145,7 +148,18 @@ class GrandCamp implements GameModule {
     { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.mark.rotation.x = Math.PI; this.mark.visible = false; this.mark.userData.noLod = true;
-    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark);
+    // the pass line: a dashed ribbon on the ground from my feet to the teammate a pass would go to, an arrowhead at his end
+    {
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const c2 = cv.getContext('2d');
+      if (c2) { c2.fillStyle = 'rgba(255,255,255,1)'; c2.fillRect(0, 0, 38, 8); }
+      const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+      const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+      this.line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.8, depthWrite: false }));
+      const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute([-0.32, 0, -0.3, 0.32, 0, -0.3, 0, 0, 0.32], 3));
+      this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+      for (const m of [this.line, this.arrow]) { m.visible = false; m.userData.noLod = true; m.renderOrder = 3; }
+    }
+    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!);
     ctx.extra.add(g);
     this.group = g;
     this.fx = new CampFx(g, ctx.quality() === 'low' ? 'low' : ctx.quality() === 'high' ? 'high' : 'medium');
@@ -250,9 +264,10 @@ class GrandCamp implements GameModule {
   pilot(_ctx: GameCtx, _dt: number, move: { x: number; z: number }) {
     const feed = this.feed;
     if (!this.live || !this.pitch || !feed) return null;
-    if (Math.hypot(move.x, move.z) > 0.12) this.face = Math.atan2(move.x, move.z);
+    this.stickMag = Math.hypot(move.x, move.z);
+    if (this.stickMag > 0.12) this.face = Math.atan2(move.x, move.z);
     const a = this.act; this.act = null;
-    feed.input(move.x, move.z, this.face, a?.a, a?.p, this.holdBits());
+    feed.input(move.x, move.z, this.face, a?.a, a?.p, this.holdBits(), a?.to);
     if (a) this.log.sent[a.a]++;
     const p = feed.kind === 'local' ? this.view?.me ?? feed.body() : feed.body();
     if (!p) return null;
@@ -298,10 +313,13 @@ class GrandCamp implements GameModule {
     const sp = Math.hypot(b.vx, b.vz), lead = Math.min(0.5, 3.5 / Math.max(sp, 1));
     let fx = b.x + b.vx * lead, fz = b.z + b.vz * lead;
     if (v.me) { const dx = this.glide.x - fx, dz = this.glide.z - fz; fx += clamp(dx * 0.3, -4, 4); fz += clamp(dz * 0.25, -3, 3); }
+    // the ball at my feet: the teammate the pass line points at is brought into the picture too
+    const pass = this.passTo >= 0 ? v.players.find(q => q.sid === this.passTo) : null;
+    if (pass) { fx += clamp((pass.x - fx) * 0.35, -6, 6); fz += clamp((pass.z - fz) * 0.45, -6, 6); }
     const att = v.ownTeam !== -1 ? v.ownTeam : this.lastTeam;
     if (att === 0 || att === 1) { const d = this.dirOf(att), deep = b.x * d - 5; if (deep > 0) fx += d * Math.min(4.5, deep * 0.45); }
     const edge = portrait ? 6 : T.edge;
-    fx = clamp(fx, -PITCH.hx + edge, PITCH.hx - edge); fz = clamp(fz, -PITCH.hz + 3, PITCH.hz - 3);
+    fx = clamp(fx, -PITCH.hx + edge, PITCH.hx - edge); fz = clamp(fz, -PITCH.hz + 3, PITCH.hz - (pass ? 1 : 3));
     // how far: the base distance, more as my body and the ball part, more for a ball in flight, less at a restart
     const spread = v.me ? Math.hypot(this.glide.x - b.x, this.glide.z - b.z) : 0;
     let dist = (portrait ? T.dist + 14 : T.dist) + clamp((spread - 9) * 0.3, 0, 5) + (b.h > 1.5 ? 2 : 0) + (v.phase === 'half' || v.phase === 'over' ? 8 : 0) - (v.phase === 'restart' ? 2 : 0);
@@ -370,7 +388,7 @@ class GrandCamp implements GameModule {
     const lines = ['Avec le ballon : ✕ passe · □ tir (maintiens pour la force) · ○ centre · △ profondeur', 'Sans le ballon : ✕ maintenu pour contenir · □ tacle · ○ tacle glissé · CHANGER de joueur'];
     lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 3500 + i * 6500));
   }
-  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target]) if (m) m.visible = false; }
+  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow]) if (m) m.visible = false; this.passTo = -1; }
 
   /** A solo match's end: the score, another one or not. */
   private soloResult() {
@@ -486,20 +504,24 @@ class GrandCamp implements GameModule {
     (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : 0xffffff);
     mark.position.set(pt.x + this.glide.x, PITCH_FEET + 2.3 + Math.sin(performance.now() / 260) * 0.06, pt.z + this.glide.z);
     (mark.material as THREE.MeshBasicMaterial).color.setHex(col);
-    // the pass's teammate, while I have the ball
-    const me = this.feed!.me(), has = v.own === me;
-    let best: CampViewPlayer | null = null, bs = Infinity;
-    if (has) for (const q of v.players) {
-      if (q.sid === me || q.team !== team) continue;
-      const dx = q.x - v.ball.x, dz = q.z - v.ball.z, D = Math.hypot(dx, dz);
-      if (D < 2 || D > 34) continue;
-      const ang = Math.abs(wrapPi(Math.atan2(dx, dz) - this.face));
-      if (ang > 0.85) continue;
-      const sc = ang * 9 + D * 0.12 + (q.sid >= CAMP_KEEPER_SID ? 4 : 0);
-      if (sc < bs) { bs = sc; best = q; }
+    // the pass line, while the ball is at my feet: to the teammate a pass would go to now, by where the stick points (src/multiplayer/campEngine.ts
+    // passPick — the pass then carries his number, so he is the one who gets it unless an opponent cuts it out)
+    const me = this.feed!.me(), has = v.own === me && v.phase === 'play' && this.mode() === 'att';
+    this.passTo = has ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15) : -1;
+    const to = this.passTo >= 0 ? v.players.find(q => q.sid === this.passTo) ?? null : null, line = this.line, arrow = this.arrow;
+    tg.visible = !!to;
+    if (to) tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z);
+    if (line && arrow) {
+      line.visible = arrow.visible = !!to;
+      if (to) {
+        const fx = this.glide.x, fz = this.glide.z, dx = to.x - fx, dz = to.z - fz, D = Math.hypot(dx, dz), ux = dx / (D || 1), uz = dz / (D || 1);
+        const a = 0.6, b = Math.max(a + 0.2, D - 0.75), len = b - a, yaw = Math.atan2(dx, dz);
+        line.position.set(pt.x + fx + ux * (a + len / 2), PITCH_GRASS + 0.03, pt.z + fz + uz * (a + len / 2));
+        line.rotation.set(0, yaw - Math.PI / 2, 0); line.scale.set(len, 1, 0.13);
+        const map = (line.material as THREE.MeshBasicMaterial).map; if (map) { map.repeat.set(len / 0.9, 1); map.offset.x = -(this.clock * 1.6) % 1; }
+        arrow.position.set(pt.x + fx + ux * b, PITCH_GRASS + 0.03, pt.z + fz + uz * b); arrow.rotation.set(0, yaw, 0);
+      }
     }
-    tg.visible = !!best;
-    if (best) tg.position.set(pt.x + best.x, PITCH_GRASS + 0.02, pt.z + best.z);
   }
   /** A ball in the net: the mesh round it is pushed out and swings back (a few vertices of the nets' one mesh). */
   private netHit(v: CampView) {
@@ -631,6 +653,8 @@ class GrandCamp implements GameModule {
     return t === -1 || t === team ? 'att' : 'def';
   }
   private tap(a: CampAction, p = 0.5) { if (this.live) this.act = { a, p }; }
+  /** A pass or a lob to the teammate the line points at. */
+  private pass(a: 'pass' | 'lob') { if (this.live) this.act = { a, p: a === 'lob' ? 0.6 : 0.5, ...(this.passTo >= 0 ? { to: this.passTo } : {}) }; }
   /**
    * A button goes down (a finger, a key, a controller's button: `by`). With the ball (my team's): ✕ pass, □ shot (held to dose), ○ lob or cross,
    * △ through ball. Without it: ✕ held contain, □ standing tackle, ○ slide, △ held the keeper comes out. SPRINT held, GESTE, CHANGER.
@@ -639,9 +663,9 @@ class GrandCamp implements GameModule {
     if (!this.live) return;
     const def = this.mode() === 'def';
     switch (k) {
-      case 'x': if (def) this.containBy.add(by); else this.tap('pass'); break;
+      case 'x': if (def) this.containBy.add(by); else this.pass('pass'); break;
       case 'sq': if (def) this.tap('tackle'); else { this.holdBy.add(by); if (this.hold < 0) this.hold = 0; } break;
-      case 'ci': this.tap(def ? 'slide' : 'lob', 0.6); break;
+      case 'ci': if (def) this.tap('slide', 0.6); else this.pass('lob'); break;
       case 'tr': if (def) this.keeperBy.add(by); else this.tap('through'); break;
       case 'sprint': this.sprintBy.add(by); break;
       case 'skill': this.tap('dribble'); break;
@@ -751,8 +775,8 @@ class GrandCamp implements GameModule {
   private freeBall() {
     this.fx?.dispose(); this.fx = null;
     const b = this.ball;
-    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark]) if (m) { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    this.blob = this.halo = this.ring = this.target = this.mark = null;
+    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark, this.line, this.arrow]) if (m) { m.removeFromParent(); m.geometry.dispose(); ((m.material as THREE.MeshBasicMaterial).map)?.dispose(); (m.material as THREE.Material).dispose(); }
+    this.blob = this.halo = this.ring = this.target = this.mark = this.line = this.arrow = null;
     if (!b) return;
     this.ball = null; b.removeFromParent();
     const m = b.material as THREE.MeshLambertMaterial;
@@ -842,7 +866,7 @@ class OnlineFeed implements CampFeed {
   }
   view() { return this.c.view(); }
   body() { return this.c.predict(); }
-  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number) { this.c.input(mx, mz, f, a, p, hold); }
+  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number, to?: number) { this.c.input(mx, mz, f, a, p, hold, to); }
   onEvent(fn: (e: CampEvent) => void) { return this.c.onEvent(fn); }
 }
 

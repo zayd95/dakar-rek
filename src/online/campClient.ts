@@ -108,7 +108,7 @@ export class CampClient {
   private snaps: (CampSnapshot & { at: number })[] = [];
   private offset = Infinity;
   private seq = 0; private sent: { s: number; mx: number; mz: number; f: number; h: number }[] = [];
-  private stick = { mx: 0, mz: 0, f: 0, h: 0 }; private lastSend = 0; private act: { a: CampAction; p: number } | null = null;
+  private stick = { mx: 0, mz: 0, f: 0, h: 0 }; private lastSend = 0; private act: { a: CampAction; p: number; t?: number } | null = null;
   private listeners = new Set<() => void>(); private eventListeners = new Set<(e: CampEvent) => void>();
   private seenN = new Set<number>();
   private hz = CAMP_TICK_HZ;
@@ -191,18 +191,18 @@ export class CampClient {
 
   // ================================================================== playing
   /** The stick now (pitch space, length ≤ 1), the facing; an action is sent at once and never dropped. Sent at CAMP_INPUT_HZ at most. */
-  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0) {
+  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0, to = -1) {
     const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1;
     const changed = hold !== this.stick.h;
     this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f), h: hold };
-    if (a) this.act = { a, p: Math.max(0, Math.min(1, p)) };
+    if (a) this.act = { a, p: Math.max(0, Math.min(1, p)), ...(to >= 0 && (a === 'pass' || a === 'lob') ? { t: to } : {}) };
     const now = this.now();
     if (this.act || changed || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1) this.flushInput(now);
   }
   private flushInput(now: number) {
     if (!this.ws || this.state.status !== 'open' || this.state.sid === null || this.state.lobby?.state !== 'play') return;
     const s = ++this.seq, st = this.stick, a = this.act;
-    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p) } : {}), ...(st.h ? { h: st.h } : {}) };
+    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p), ...(a.t !== undefined ? { t: a.t } : {}) } : {}), ...(st.h ? { h: st.h } : {}) };
     if (this.send(msg)) { this.act = null; this.lastSend = now; this.sent.push({ s, mx: msg.mx, mz: msg.mz, f: msg.f, h: st.h }); if (this.sent.length > 120) this.sent.splice(0, this.sent.length - 120); }
   }
   /** The body I steer now (the newest snapshot's word; my own pitch number until it says). */

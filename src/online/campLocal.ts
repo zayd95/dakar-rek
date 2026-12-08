@@ -24,7 +24,7 @@ export interface CampFeed {
   /** My body now (a solo match: where the engine has it; the server's: predicted from my unanswered sticks), fresh at every call. */
   body(): CampBody | null;
   /** The stick, an action, the buttons held (1 SPRINT, 2 « Sortie gardien »). */
-  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number): void;
+  input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number, to?: number): void;
   onEvent(fn: (e: CampEvent) => void): () => void;
 }
 
@@ -81,7 +81,7 @@ export class LocalCamp implements CampFeed {
   private tell(e: CampEvent) { for (const fn of [...this.listeners]) { try { fn(e); } catch { /* a listener's error is its own */ } } }
   get over() { return this.match.stage === 'over'; }
 
-  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0) { this.match.input(LOCAL_SID, ++this.seq, mx, mz, wrapAngle(f), a, p, hold); }
+  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0, to = -1) { this.match.input(LOCAL_SID, ++this.seq, mx, mz, wrapAngle(f), a, p, hold, to); }
   /** Advances the match by `dt` seconds of the frame (a hidden tab's long frame is not caught up: a quarter of a second at most). */
   step(dt: number) {
     this.acc += Math.min(dt, 0.25);
