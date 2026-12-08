@@ -33,6 +33,8 @@ export function updateFrameMeter(now: number) {
     const mem = m ? (m.heapMB !== undefined ? `${m.heapMB} Mo` : m.geometries !== undefined ? `${m.geometries} géom. · ${m.textures ?? '?'} tex.` : '') : '';
     const tr = t ? `quartier ${t.totalMs} ms (pire image ${t.worstAfterMs})` : '';
     const second = [mem, tr].filter(Boolean).join(' · ');                  // a second line, so the first stays readable on a phone's width
-    el.textContent = `${c.fps} img/s · 95 % < ${c.p95} ms · ${c.key}${second ? `\n${second}` : ''}`;
+    // (in a match, short: two lines in the corner, clear of the scoreboard — the 30 fallback said on the second)
+    el.textContent = match ? `${c.fps} img/s · 95 % < ${c.p95} ms\n${c.key.includes('repli') ? 'repli 30 img/s' : 'Grand Camp'}${m?.heapMB !== undefined ? ` · ${m.heapMB} Mo` : ''}`
+      : `${c.fps} img/s · 95 % < ${c.p95} ms · ${c.key}${second ? `\n${second}` : ''}`;
   }
 }
