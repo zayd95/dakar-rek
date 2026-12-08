@@ -63,6 +63,9 @@ export function attrOf(perSide: number, slot: number, id: number, keeper = false
   return o;
 }
 
+/** A pass's `to` that asks for no help at all (passing assistance « Manuelle »): struck along the stick, as hard as the button was held. */
+export const MANUAL = 9999;
+
 export type EAction = 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide';
 export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw' | 'through';
 export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock';
@@ -95,6 +98,8 @@ export interface EPlayer {
   mx: number; mz: number; aim: number;
   /** A person's own stick as given (`mx`, `mz` are what moves the body: the stick, or the pressing help while SPRINT is held in defence); SPRINT held; a tackle wanted until then (struck as soon as the ball is in reach). */
   ix: number; iz: number; sprint: boolean; contain: boolean; want: number; tkl: number; tklSlide: boolean; giveGo: number;
+  /** The pass asked for is a manual one (MANUAL): no teammate picked for it — the man it then runs to is helped to it all the same. */
+  man: boolean;
   st: StCode; t: number; d: number;
   /** The state's kind (a kick's, a skill's: index in KICK_KINDS / SKILL_KINDS), the foot used (1 right, −1 left), whether its contact happened. */
   k: number; side: 1 | -1; hit: boolean;
@@ -199,7 +204,7 @@ export class CampEngine {
     const p: EPlayer = {
       id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot,
       pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrOf(this.perSide, s.slot, s.id, !!s.keeper),
-      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0,
+      x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
@@ -235,6 +240,7 @@ export class CampEngine {
     // the teammate the person's pass line showed (src/game/grandCamp.ts): his, if he is a teammate within reach of a pass
     const q = to >= 0 ? this.byId.get(to) : null;
     p.want = q && q !== p && q.team === p.team && hyp(q.x - p.x, q.z - p.z) < 40 ? q.id : -1;
+    p.man = to === MANUAL && (k === 'pass' || k === 'lob');
     if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
     if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + 0.35 }; return; }
     this.act(p, k, clamp(power, 0, 1), true);
@@ -312,24 +318,24 @@ export class CampEngine {
       if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
     } else if (k === 'lob') {
       // « ○ »: a lofted pass or a cross, to the teammate best placed that way (into the box when the ball is out wide near their goal)
-      const q = this.byId.get(p.want) ?? this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
+      const q = p.man ? null : this.byId.get(p.want) ?? this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
       kind = 'lob';
       if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
     } else if (k === 'pass') {
       // a person's pass always finds someone: nobody where the stick points, the best placed teammate anywhere
-      const q = this.byId.get(p.want) ?? this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
+      const q = p.man ? null : this.byId.get(p.want) ?? this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
       if (q) {
         to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z);
         const D = hyp(q.x - b.x, q.z - b.z);
         if (power > 0.72 && D > 9) kind = 'lob';
         else if (p.human && D > 11 && this.laneBlocked(p, q)) kind = 'lob';       // helped: over the man standing on the pass's line
       }
-      else if (power > 0.72) kind = 'lob';
+      else if (power > 0.72 && !p.man) kind = 'lob';
     } else {
       const gx = this.dir(p.team) * PITCH.hx;
       if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
     }
-    p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to; p.want = -1;
+    p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to; p.want = -1; p.man = false;
     p.d = kind === 'shot' || kind === 'clear' ? 0.1 + 0.09 * power : kind === 'lob' ? 0.13 : kind === 'through' ? 0.1 : 0.08;
     // the foot nearer the ball's side
     const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
@@ -375,6 +381,19 @@ export class CampEngine {
       for (const o of this.players) if (o.team !== p.team && !o.keeper) room = Math.min(room, hyp(o.x - sx, o.z - q.z));
       const sc = (q.x - b.x) * d * 0.35 + room * 0.5 - ang * 4 - Math.abs(D - 12) * 0.05;
       if (sc > score) { score = sc; best = q; }
+    }
+    return best;
+  }
+  /** The teammate a ball struck along `dir` for about `D` m runs to: the nearest to its line, ahead, within 2.5 m of it (−1: nobody). */
+  private along(p: EPlayer, dir: number, D: number): number {
+    const b = this.ball, ux = Math.sin(dir), uz = Math.cos(dir);
+    let best = -1, bs = Infinity;
+    for (const q of this.players) {
+      if (q === p || q.team !== p.team || q.keeper) continue;
+      const s = (q.x - b.x) * ux + (q.z - b.z) * uz, off = Math.abs((q.x - b.x) * uz - (q.z - b.z) * ux);
+      if (s < 2 || s > D + 8 || off > 2.5) continue;
+      const sc = off + Math.abs(s - D) * 0.15;
+      if (sc < bs) { bs = sc; best = q.id; }
     }
     return best;
   }
@@ -428,6 +447,8 @@ export class CampEngine {
         dir = Math.atan2(tx - b.x, tz - b.z); D = hyp(tx - b.x, tz - b.z); to = q.id;
       }
       dir += err(0.05 * sloppy + 0.03 * air);
+      // a pass struck without a man picked (manual): the teammate it runs to is helped to it (the receiving help does not need the line)
+      if (!q && p.human && kind !== 'throw') to = this.along(p, dir, D);
       if (kind === 'lob') {
         const T = 0.55 + D * 0.04; speed = (D / T) * 1.07; lift = 4.9 * T;
         // a cross from wide bends in toward the goal, away from the keeper (opened out at the strike: it still drops where it was meant to)
@@ -1204,8 +1225,8 @@ export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: n
  * cone of the stick (wider with the stick let go), nearer and freer first, the keeper last; nobody that way: the best placed anywhere. The pass
  * then carries his number, so the man the line points at is the man who gets it (unless an opponent cuts it out).
  */
-export function passPick(bodies: readonly { id: number; team: 0 | 1 | null; x: number; z: number; keeper: boolean }[], me: number, team: 0 | 1, bx: number, bz: number, aim: number, still: boolean): number {
-  for (const any of [false, true]) {
+export function passPick(bodies: readonly { id: number; team: 0 | 1 | null; x: number; z: number; keeper: boolean }[], me: number, team: 0 | 1, bx: number, bz: number, aim: number, still: boolean, fallback = true): number {
+  for (const any of fallback ? [false, true] : [false]) {
     const cone = any ? 4 : still ? 1.5 : 0.85;
     let best = -1, score = Infinity;
     for (const q of bodies) {

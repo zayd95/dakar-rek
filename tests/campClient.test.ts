@@ -235,11 +235,11 @@ describe('Grand Camp client: the match', () => {
     clock += 25; c.input(1, 0, Math.PI / 2); clock += 50; c.input(1, 0, Math.PI / 2);
     const sent = ws.msgs().filter(m => m.type === 'in');
     expect(sent.map(m => m.s)).toEqual([1, 2]);
-    const want = { x: 14, z: 1, vx: 0, vz: 0, f: 0 }; stick(want, 1, 0, Math.PI / 2); stick(want, 1, 0, Math.PI / 2);
+    const want = { x: 14, z: 1, vx: 0, vz: 0, f: 0 }; stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * 0.84); stick(want, 1, 0, Math.PI / 2, CAMP_BODY.run * 0.84);   // (no SPRINT: the easy pace)
     expect(c.predict()).toEqual(want);
     expect(c.view()!.me).toEqual(want);                                               // the view carries my predicted body
     ws.recv(encodeSnap(snap(15, 14.2, 1)));                                          // the server applied the first one
-    const want2 = { x: 14.2, z: 1, vx: 0, vz: 0, f: 0 }; stick(want2, 1, 0, Math.PI / 2);
+    const want2 = { x: 14.2, z: 1, vx: 0, vz: 0, f: 0 }; stick(want2, 1, 0, Math.PI / 2, CAMP_BODY.run * 0.84);
     const p = c.predict()!;
     expect(p.x).toBeCloseTo(want2.x, 9); expect(p.vx).toBeCloseTo(want2.vx, 9);
     ws.recv(encodeSnap(snap(16, 14.5, 2)));                                          // and the second: nothing left to replay

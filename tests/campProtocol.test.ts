@@ -265,12 +265,13 @@ describe('Grand Camp protocol: bodies and line-ups', () => {
   it('Grand Camp 2, the body’s acceleration and cutting: up to the run at `acc`, braking and cutting back at `dec` (sharper), slower with the ball (`top`)', () => {
     const B = CAMP_BODY, dt = ENGINE_DT, fresh = (): CampBody => ({ x: 0, z: 0, vx: 0, vz: 0, f: 0 });
     expect(B.dec).toBeGreaterThan(B.acc);
-    // from standing: the speed grows by acc × dt a step, and is at the run after run / acc seconds (not before)
+    // from standing: the speed grows by acc × dt a step (the first steps), the last of the pace more slowly: at the run after run / acc seconds at
+    // the soonest, well within twice that
     const d = fresh(); let steps = 0;
     stepBody(d, 0, 1, 0, dt);
     expect(Math.hypot(d.vx, d.vz)).toBeCloseTo(Math.min(B.run, B.acc * dt), 9);
     for (steps = 1; Math.hypot(d.vx, d.vz) < B.run - 1e-9 && steps < 600; steps++) stepBody(d, 0, 1, 0, dt);
-    expect(steps * dt).toBeGreaterThanOrEqual(B.run / B.acc - dt - 1e-9); expect(steps * dt).toBeLessThanOrEqual(B.run / B.acc + 2 * dt);
+    expect(steps * dt).toBeGreaterThanOrEqual(B.run / B.acc - dt - 1e-9); expect(steps * dt).toBeLessThanOrEqual(2 * B.run / B.acc);
     // the stick let go at full pace: stopped after run / dec seconds — sooner than it took to get going
     let stop = 0;
     for (; Math.hypot(d.vx, d.vz) > 1e-9 && stop < 600; stop++) stepBody(d, 0, 0, 0, dt);
@@ -282,10 +283,10 @@ describe('Grand Camp protocol: bodies and line-ups', () => {
       expect(Math.hypot(e.vx - vx, e.vz - vz)).toBeLessThanOrEqual(B.dec * dt + 1e-9);
     }
     expect(e.vz).toBeCloseTo(-B.run, 9);
-    // a 90° cut at full pace is made in less time than getting to full pace took
+    // a 90° cut at full pace takes a moment (the weight) but under half a second
     const g = fresh(); for (let i = 0; i < 60; i++) stepBody(g, 0, 1, 0, dt);
     let cut = 0; for (; (Math.abs(g.vz) > 0.05 || g.vx < B.run - 0.05) && cut < 600; cut++) stepBody(g, 1, 0, Math.PI / 2, dt);
-    expect(cut * dt).toBeLessThan((Math.SQRT2 * B.run) / B.acc);
+    expect(cut * dt).toBeGreaterThan(0.2); expect(cut * dt).toBeLessThan(0.5);
     // `top`: the run with the ball at the foot is slower (the engine's BODY.ballRun), at any stick
     const h = fresh(); let fastest = 0;
     for (let i = 0; i < 120; i++) { stepBody(h, Math.sin(i * 0.05), Math.cos(i * 0.05), 0, dt, BODY.ballRun); fastest = Math.max(fastest, Math.hypot(h.vx, h.vz)); }

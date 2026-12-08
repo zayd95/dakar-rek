@@ -14,7 +14,7 @@ import { PITCH_ID } from '../online/meetups';
 import type { CampClient, CampView, CampViewPlayer } from '../online/campClient';
 import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../online/campLocal';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
-import { KICK_KINDS, ST, passPick } from '../multiplayer/campEngine';
+import { KICK_KINDS, MANUAL, ST, passPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
 import { phoneHooks } from '../ui/phoneHooks';
@@ -54,6 +54,10 @@ const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
 const BALL_SCALE = 2.1;
 const PREF = 'dakarrek.camp.solo';
+const ASSIST = ['Assistée', 'Semi-assistée', 'Manuelle'] as const;
+const ASSIST_DETAIL = ['✕ trouve le coéquipier visé, à chaque fois', 'Seulement un coéquipier dans la direction du stick · ✕ tenu pour doser', 'Le long du stick · ✕ tenu pour doser'] as const;
+/** ✕ (○) held this long is the strongest pass, semi-assisted or manual (s). */
+const PASS_FULL = 0.7;
 /** The touchline the camera stands on, by district (+1: the +z side, my team then attacks to the right). */
 const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 /** The pad: the four symbols (✕ □ ○ △, never changing) and three small pills. */
@@ -79,7 +83,9 @@ class GrandCamp implements GameModule {
   private live = false;
   private face = 0; private stickMag = 0; private act: { a: CampAction; p: number; to?: number } | null = null;
   /** The teammate my pass would go to now (the pass line's end; -1: none). */
-  private passTo = -1;
+  private passTo = -1; private guideAt = -9; private guideA = 0;
+  /** ✕ or ○ held for a pass's weight (semi-assisted, manual): since how long (s; −1 nothing held), which. */
+  private passHold = -1; private passKind: 'pass' | 'lob' = 'pass'; private passBy = new Set<string>();
   private line: THREE.Mesh | null = null; private arrow: THREE.Mesh | null = null;
   private hold = -1; private holdBy = new Set<string>();
   private glide = { tx: NaN, tz: NaN, tf: 0, t0: 0, x: 0, z: 0, f: 0, sid: -1 };
@@ -103,13 +109,19 @@ class GrandCamp implements GameModule {
   private pads: Record<PadKey, boolean> = { x: false, sq: false, ci: false, tr: false, sprint: false, skill: false, switch: false };
   private containBy = new Set<string>();
   private pitchT: Target | null = null;
-  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5 };
+  /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
+   *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
+   *  hard as it was held). Whatever is chosen, the man a pass runs to is helped to it. */
+  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2 };
   /** Checks: what this device sent and saw. */
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
   init(ctx: GameCtx) {
     this.ctx = ctx;
-    try { const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number } | null; if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; } } catch { /* defaults */ }
+    try {
+      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number } | null;
+      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; }
+    } catch { /* defaults */ }
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
     campHooks.playNow = () => {};
@@ -144,7 +156,7 @@ class GrandCamp implements GameModule {
       m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.noLod = true; m.renderOrder = 2;
       return m;
     };
-    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.44, 0.52, 0xffffff, 0.7); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8);
+    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.46, 0.51, 0xffffff, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8);
     { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.mark.rotation.x = Math.PI; this.mark.visible = false; this.mark.userData.noLod = true;
@@ -154,9 +166,9 @@ class GrandCamp implements GameModule {
       if (c2) { c2.fillStyle = 'rgba(255,255,255,1)'; c2.fillRect(0, 0, 38, 8); }
       const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
       const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
-      this.line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.8, depthWrite: false }));
-      const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute([-0.32, 0, -0.3, 0.32, 0, -0.3, 0, 0, 0.32], 3));
-      this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+      this.line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false }));
+      const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.Float32BufferAttribute([-0.18, 0, -0.16, 0.18, 0, -0.16, 0, 0, 0.18], 3));
+      this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       for (const m of [this.line, this.arrow]) { m.visible = false; m.userData.noLod = true; m.renderOrder = 3; }
     }
     g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!);
@@ -198,6 +210,8 @@ class GrandCamp implements GameModule {
       { icon: '⚽', label: 'Match solo', detail: `${P.side} contre ${P.side} avec l’IA · niveau ${LEVELS[P.level]} · premier à 5 buts, 4 minutes`, onPick: () => { done(); this.wide(); this.startSolo(); } },
       { icon: '🎚️', label: `Niveau : ${LEVELS[P.level]}`, detail: 'Changer la force des adversaires', onPick: () => { P.level = ((P.level + 1) % 3) as 0 | 1 | 2; save(); this.offer(); } },
       { icon: '👥', label: `Format : ${P.side} contre ${P.side}`, detail: P.side === 5 ? 'Passer à 3 contre 3, plus de ballons' : 'Passer à 5 contre 5', onPick: () => { P.side = P.side === 5 ? 3 : 5; save(); this.offer(); } },
+      { icon: '➰', label: `Guide de passe : ${P.guide ? 'Oui' : 'Non'}`, detail: 'La ligne discrète vers le coéquipier visé', onPick: () => { P.guide = !P.guide; save(); this.offer(); } },
+      { icon: '🎯', label: `Aide à la passe : ${ASSIST[P.assist]}`, detail: ASSIST_DETAIL[P.assist], onPick: () => { P.assist = ((P.assist + 1) % 3) as 0 | 1 | 2; save(); this.offer(); } },
     ];
     if (campSession.enabled) items.push({ icon: '📱', label: 'Jouer avec des amis', detail: 'Créer un match, rejoindre une équipe, inviter (téléphone)', onPick: () => { done(); phoneHooks.openPhone?.('grandcamp'); } });
     items.push({ icon: '👀', label: 'Pas maintenant', onPick: done });
@@ -251,6 +265,7 @@ class GrandCamp implements GameModule {
     if (!v) return;
     if (!this.cast.size || this.cast.size !== this.feed.cast().length) { this.cast.clear(); for (const p of this.feed.cast()) this.cast.set(p.sid, p); }
     if (this.hold >= 0) this.hold += dt;
+    if (this.passHold >= 0) this.passHold += dt;
     if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
     this.drawBodies(v, dt);
     this.drawBall(v, dt);
@@ -371,7 +386,7 @@ class GrandCamp implements GameModule {
     { const f = fovFor(innerWidth, innerHeight); if (this.near0 > 0) { ctx.camera.near = this.near0; this.near0 = -1; } ctx.camera.fov = f; ctx.camera.updateProjectionMatrix(); }
     ctx.follow.snapBehind(ctx.player.facing());
   }
-  private letGo() { this.holdBy.clear(); this.hold = -1; this.sprintBy.clear(); this.keeperBy.clear(); this.containBy.clear(); }
+  private letGo() { this.holdBy.clear(); this.hold = -1; this.passBy.clear(); this.passHold = -1; this.sprintBy.clear(); this.keeperBy.clear(); this.containBy.clear(); }
   /** A phone: the whole screen, on its side, where the browser allows it (asked at a tap; an iPhone's browser has no such thing). */
   private wide() {
     if (typeof document === 'undefined' || !document.body.classList.contains('touch')) return;
@@ -495,7 +510,6 @@ class GrandCamp implements GameModule {
   /** My ring and marker, the ring of the teammate a pass would go to. */
   private drawMarks(v: CampView, dt: number) {
     const pt = this.pitch!, ring = this.ring, mark = this.mark, tg = this.target, team = this.myTeam();
-    void dt;
     if (!ring || !mark || !tg || !v.me || team === null) return;
     const col = TEAM_COLORS[team];
     ring.visible = true; mark.visible = true;
@@ -508,17 +522,24 @@ class GrandCamp implements GameModule {
     // the pass line, while the ball is at my feet: to the teammate a pass would go to now, by where the stick points (src/multiplayer/campEngine.ts
     // passPick — the pass then carries his number, so he is the one who gets it unless an opponent cuts it out)
     const me = this.feed!.me(), has = v.own === me && v.phase === 'play' && this.mode() === 'att';
-    this.passTo = has ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15) : -1;
+    const P = this.prefs, prev = this.passTo;
+    this.passTo = has && P.assist < 2 ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15, P.assist === 0) : -1;
+    if (this.passTo !== prev) this.guideAt = this.clock;
     const to = this.passTo >= 0 ? v.players.find(q => q.sid === this.passTo) ?? null : null, line = this.line, arrow = this.arrow;
-    tg.visible = !!to;
-    if (to) tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z);
+    // the guide only when it helps: a moment when the man it shows changes, while the stick is being steered, while a pass is being weighed —
+    // thin and faint, fading out when the stick is still (the man a pass goes to is still that one)
+    const useful = !!to && P.guide && (this.clock - this.guideAt < 1.1 || this.stickMag > 0.15 || this.passHold >= 0);
+    this.guideA += ((useful ? 1 : 0) - this.guideA) * Math.min(1, dt * (useful ? 14 : 4));
+    tg.visible = !!to && P.guide && this.guideA > 0.02;
+    if (to) { tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z); (tg.material as THREE.MeshBasicMaterial).opacity = 0.45 * this.guideA; }
     if (line && arrow) {
-      line.visible = arrow.visible = !!to;
-      if (to) {
+      line.visible = arrow.visible = !!to && P.guide && this.guideA > 0.02;
+      (line.material as THREE.MeshBasicMaterial).opacity = 0.38 * this.guideA; (arrow.material as THREE.MeshBasicMaterial).opacity = 0.42 * this.guideA;
+      if (to && line.visible) {
         const fx = this.glide.x, fz = this.glide.z, dx = to.x - fx, dz = to.z - fz, D = Math.hypot(dx, dz), ux = dx / (D || 1), uz = dz / (D || 1);
         const a = 0.6, b = Math.max(a + 0.2, D - 0.75), len = b - a, yaw = Math.atan2(dx, dz);
         line.position.set(pt.x + fx + ux * (a + len / 2), PITCH_GRASS + 0.03, pt.z + fz + uz * (a + len / 2));
-        line.rotation.set(0, yaw - Math.PI / 2, 0); line.scale.set(len, 1, 0.13);
+        line.rotation.set(0, yaw - Math.PI / 2, 0); line.scale.set(len, 1, 0.055);
         const map = (line.material as THREE.MeshBasicMaterial).map; if (map) { map.repeat.set(len / 0.9, 1); map.offset.x = -(this.clock * 1.6) % 1; }
         arrow.position.set(pt.x + fx + ux * b, PITCH_GRASS + 0.03, pt.z + fz + uz * b); arrow.rotation.set(0, yaw, 0);
       }
@@ -570,6 +591,7 @@ class GrandCamp implements GameModule {
       case 'save': S.tackle(); break;
       case 'goal': S.net(); S.crowd('goal'); this.cam.shake = 0.5; if (this.view && this.live) this.netHit(this.view); if (e.who !== undefined && e.team !== undefined) this.goalCam = { who: e.who, team: e.team, until: this.clock + 3.2 }; break;
       case 'out': S.whistle(1); break;
+      case 'offside': S.whistle(2); S.react('miss'); break;
       case 'half': S.whistle(2); break;
       case 'full': S.whistle(3); break;
       case 'kickoff': if (this.live) S.whistle(1); break;
@@ -601,7 +623,9 @@ class GrandCamp implements GameModule {
       case 'shot': if (v && pt) fx?.impact(pt.x + v.ball.x, PITCH_GRASS + Math.max(0.2, v.ball.h), pt.z + v.ball.z, 1); return;
       case 'tackle': dust(e.who, 0.6); if (e.d === 'won') hud?.banner(e.who === me ? 'Tacle propre !' : `${short(e.who)} récupère !`, ours ? 'good' : 'bad'); return;
       case 'slide': dust(e.who, 1); if (e.d === 'won') hud?.banner('Tacle glissé !', ours ? 'good' : 'bad'); return;
-      case 'block': dust(e.who, 0.35); hud?.banner(`${short(e.who)} contre !`, ours ? 'good' : 'bad'); return;
+      // (a shot blocked is a moment; a pass that comes off a body is only a sound — it happens all the time)
+      case 'block': dust(e.who, 0.35); if (performance.now() - this.shotAt < 1500) hud?.banner(`${short(e.who)} contre !`, ours ? 'good' : 'bad'); return;
+      case 'offside': hud?.banner(`Hors-jeu${e.who !== undefined ? ` · ${short(e.who)}` : ''}`, 'neutral'); return;
       case 'steal': hud?.banner(e.who === me ? 'Interception !' : `${short(e.who)} intercepte !`, ours ? 'good' : 'bad'); return;
       case 'save': hud?.banner('Quel arrêt !', ours ? 'good' : 'bad'); return;
       case 'post': hud?.banner('Poteau !', 'neutral'); return;
@@ -655,7 +679,12 @@ class GrandCamp implements GameModule {
   }
   private tap(a: CampAction, p = 0.5) { if (this.live) this.act = { a, p }; }
   /** A pass or a lob to the teammate the line points at. */
-  private pass(a: 'pass' | 'lob') { if (this.live) this.act = { a, p: a === 'lob' ? 0.6 : 0.5, ...(this.passTo >= 0 ? { to: this.passTo } : {}) }; }
+  private pass(a: 'pass' | 'lob', p = a === 'lob' ? 0.6 : 0.5) {
+    if (!this.live) return;
+    // assisted: the man the line shows; semi-assisted: him if the stick points his way, else along the stick; manual: along the stick (MANUAL)
+    const to = this.prefs.assist === 2 || this.passTo < 0 ? (this.prefs.assist === 0 ? -1 : MANUAL) : this.passTo;
+    this.act = { a, p, ...(to >= 0 ? { to } : {}) };
+  }
   /**
    * A button goes down (a finger, a key, a controller's button: `by`). With the ball (my team's): ✕ pass, □ shot (held to dose), ○ lob or cross,
    * △ through ball. Without it: ✕ held contain, □ standing tackle, ○ slide, △ held the keeper comes out. SPRINT held, GESTE, CHANGER.
@@ -664,16 +693,24 @@ class GrandCamp implements GameModule {
     if (!this.live) return;
     const def = this.mode() === 'def';
     switch (k) {
-      case 'x': if (def) this.containBy.add(by); else this.pass('pass'); break;
+      case 'x': if (def) this.containBy.add(by); else this.weigh('pass', by); break;
       case 'sq': if (def) this.tap('tackle'); else { this.holdBy.add(by); if (this.hold < 0) this.hold = 0; } break;
-      case 'ci': if (def) this.tap('slide', 0.6); else this.pass('lob'); break;
+      case 'ci': if (def) this.tap('slide', 0.6); else this.weigh('lob', by); break;
       case 'tr': if (def) this.keeperBy.add(by); else this.tap('through'); break;
       case 'sprint': this.sprintBy.add(by); break;
       case 'skill': this.tap('dribble'); break;
       case 'switch': this.tap('switch'); break;
     }
   }
+  /** ✕ or ○ with the ball: struck at once (assisted), or held for its weight (semi-assisted, manual: struck when let go). */
+  private weigh(a: 'pass' | 'lob', by: string) {
+    if (this.prefs.assist === 0) return this.pass(a);
+    this.passBy.add(by); this.passKind = a; if (this.passHold < 0) this.passHold = 0;
+  }
   private up(k: PadKey, by: string) {
+    if ((k === 'x' || k === 'ci') && this.passBy.delete(by) && !this.passBy.size && this.passHold >= 0) {
+      const p = clamp(0.2 + 0.8 * this.passHold / PASS_FULL, 0.2, 1); this.passHold = -1; this.pass(this.passKind, p);
+    }
     if (k === 'x') this.containBy.delete(by);
     else if (k === 'tr') this.keeperBy.delete(by);
     else if (k === 'sprint') this.sprintBy.delete(by);
@@ -736,6 +773,7 @@ class GrandCamp implements GameModule {
     if (mode === this.padKey) return;
     // the ball changed hands: what was held for the other side lets go (a shot being dosed, contain, the keeper)
     if (mode === 'def' && this.hold >= 0) { this.holdBy.clear(); this.hold = -1; }
+    if (mode === 'def' && this.passHold >= 0) { this.passBy.clear(); this.passHold = -1; }
     if (mode === 'att') { this.keeperBy.clear(); this.containBy.clear(); }
     this.padKey = mode; pad.dataset.mode = mode;
   }

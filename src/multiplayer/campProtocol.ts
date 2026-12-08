@@ -401,18 +401,21 @@ export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: num
   const B = CAMP_BODY;
   let m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; m = 1; }
-  const wx = mx * top, wz = mz * top;
+  const v0 = Math.hypot(b.vx, b.vz);
+  let wx = mx * top, wz = mz * top;
+  // the weight (src/multiplayer/campEngine.ts `move`, an average player's numbers): at pace a stick pulled back behind the run is a stop first;
+  // getting going is quick, the last of the pace slower; braking and cutting are sharper; the turn is wider at pace
+  if (v0 > 3.2 && m > 0.2 && mx * b.vx + mz * b.vz < -0.1 * m * v0) { wx *= 0.32; wz *= 0.32; }
   let ax = wx - b.vx, az = wz - b.vz;
-  const a = Math.hypot(ax, az), v0 = Math.hypot(b.vx, b.vz);
-  // braking and cutting are sharper than getting going (src/multiplayer/campEngine.ts `move`: the same numbers)
+  const a = Math.hypot(ax, az);
   const cutting = m * top < v0 || (v0 > 1 && wx * b.vx + wz * b.vz < 0.5 * v0 * m * top);
-  const lim = (cutting ? B.dec : B.acc) * dt;
+  const lim = (cutting ? B.dec : B.acc * (1 - 0.45 * Math.min(1, Math.max(0, v0 / Math.max(top, 1))))) * dt;
   if (a > lim) { ax *= lim / a; az *= lim / a; }
   b.vx += ax; b.vz += az;
   b.x += b.vx * dt; b.z += b.vz * dt;
   if (Math.abs(b.x) > CAMP_CURB.x) { b.x = Math.sign(b.x) * CAMP_CURB.x; b.vx = 0; }
   if (Math.abs(b.z) > CAMP_CURB.z) { b.z = Math.sign(b.z) * CAMP_CURB.z; b.vz = 0; }
-  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * dt;
+  const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
   b.f = wrapAngle(b.f + (d > t ? t : d < -t ? -t : d));
 }
 

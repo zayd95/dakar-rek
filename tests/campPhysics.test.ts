@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH, SURFACE, newBall, stepBall, passSpeed } from '../src/game/footballSim';
-import { CampEngine, NEUTRAL, PROFILES, attrOf, roleOf, type EEvent } from '../src/multiplayer/campEngine';
+import { CampEngine, MANUAL, NEUTRAL, PROFILES, attrOf, roleOf, type EEvent } from '../src/multiplayer/campEngine';
 import { CampMatch } from '../src/multiplayer/campMatch';
 import { campSurface } from '../src/multiplayer/campProtocol';
 import { giveBall, putBall, run, scene, type SceneBody } from './helpers/campWatch';
@@ -148,5 +148,21 @@ describe('Grand Camp: offside', () => {
     const m = new CampMatch([], { seed: 4, perSide: 5, seconds: 120 });
     while (m.sim.phase !== 'over') m.step();
     expect(m.sim.stats.offsides).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('Grand Camp: passing assistance', () => {
+  it('a manual pass goes along the stick — not to the better-placed man the other way — and the teammate it runs to is still helped to it', () => {
+    const e = scene([A({ x: -5, z: 0 }), A({ id: 2, slot: 1, x: 4, z: 3 }), A({ id: 3, slot: 2, x: -6, z: -9 }), D({ x: 14, z: -12 })]);
+    giveBall(e, 1); e.input(1, 1, 0.3); e.ask(1, 'pass', 0.45, MANUAL);
+    const ev = run(e, 2.5);
+    expect(of(ev, 'pass')[0]).toMatchObject({ who: 1, to: 2 });
+    expect(e.owner === 2 || e.last === 2).toBe(true);
+  });
+  it('a manual pass along a stick that points at nobody goes there all the same (no teammate picked for it)', () => {
+    const e = scene([A({ x: -5, z: 0 }), A({ id: 2, slot: 1, x: 4, z: 8 }), D({ x: 14, z: -12 })]);
+    giveBall(e, 1); e.input(1, 0, -1); e.ask(1, 'pass', 0.4, MANUAL);
+    run(e, 0.4);
+    expect(e.ball.vz).toBeLessThan(-3); expect(e.pass).toBeNull();
   });
 });
