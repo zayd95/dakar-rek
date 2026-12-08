@@ -941,6 +941,8 @@ class GrandCamp implements GameModule {
   debug(): Record<string, unknown> {
     return {
       grandCamp: {
+        /** The touchline's cost: ms per update of its crowd (n updates at 60 Hz, the camera as it is). */
+        crowdBench: (n = 120) => { const c = this.crowd, cam = this.ctx?.camera; if (!c || !cam) return null; const t0 = performance.now(); for (let i = 0; i < n; i++) c.update(1 / 60, cam, null); return +((performance.now() - t0) / n).toFixed(3); },
         info: () => {
           const c = campSession.client, v = this.view, s = c?.state, pt = this.pitch;
           const foreign = [...this.bodies.values()].map(b => ({ sid: b.sid, full: b.h.group.visible && (b.h.group.children.find(o => o.name === 'Scene') ?? b.h.group.children[0])?.visible !== false }));
