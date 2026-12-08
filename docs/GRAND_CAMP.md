@@ -5,17 +5,20 @@ Grand Camp is the football of Dakar Rek: five against five on a neighbourhood pi
 ## How it plays
 
 - **You play your team.** In a solo match the stick steers one teammate at a time and control follows the play: after your pass you are its receiver; when a teammate you do not steer gets the ball it becomes yours; on a loose ball or a turnover the match offers you the teammate best placed (never more often than every 0.9 s, and only when clearly better placed). CHANGER takes the next best defender; pressed again it cycles. A white ring and a marker in your team's colour show who you steer, a thin ring the teammate a pass would go to. With friends, a body another person steers is never taken from them.
-- **Camera.** A broadcast's: high on one touchline, looking across the pitch. It follows the ball a little ahead of where it is going, slides across with the play and never turns or zooms, so the stick always means the same thing (your team attacks to the right in a solo match). Made for a phone held on its side; held upright it draws back and says to turn it.
-- **Controls.** The stick and four buttons that never move:
+- **Camera.** On one touchline, close and fairly low (players about an eighth of the screen's height on a phone held on its side), always looking across the pitch, so the stick's « right » is always the same goal (your team attacks to the right). It follows the ball a little ahead of where it goes, keeps the player you steer in the picture, slides toward the goal a team is attacking, draws back a little when the play spreads out, and goes down close to the scorer after a goal. Anything on its own touchline beyond the curb (a tree, a roof) is not drawn.
+- **Controls.** The stick, four PlayStation-style symbols that never change their look or their place, and three small pills:
 
-  | Place | With the ball | Without it |
+  | Button (keys · controller) | With the ball (my team's) | Without it |
   |---|---|---|
-  | Bottom left (E, pad A) | **PASSE**: toward the stick, to the best-placed teammate that way — nobody there, the best placed anywhere. A far teammate with a man on the line gets it lofted. | **CHANGER**: the teammate best placed to defend |
-  | Top left (R, pad Y) | **PROFONDEUR**: a through ball into the space ahead of the furthest runner that way | **GARDIEN** (held): your keeper comes out at the ball |
-  | Top right (F, pad B/X) | **TIR** (hold to dose): toward the stick, helped inside the posts. Longer: harder, higher, less exact. | **TACLE**: the tackle picked for you — standing when the ball is in reach, a slide when the man is getting away; asked a step early it waits half a second for the ball. It can still lose the contest. |
-  | Bottom right (Shift, pad RT) | **SPRINT** held: full pace, the ball played further ahead. A short tap: a **technical move** picked from the stick (side: leg-over; back: drag-back; a defender in front: petit pont; else a knock-on). | **SPRINT** held: **pressing** — your player is helped onto the carrier, goal side, as long as you do not steer away |
+  | **✕** (E or J · A) | Assisted pass: to the teammate the stick points at (nobody there: the best placed anywhere), led into his run | Held: **contain** — your player is taken goal-side of the man on the ball, a step and a half off; with SPRINT too, right up to him |
+  | **□** (F or K · X) | Shot, held to dose: toward the stick, helped inside the posts | **Standing tackle**: the foot goes in when the ball is in reach (asked a step early, it waits half a second); it can lose the contest |
+  | **○** (G or L · B) | Lob or cross to the teammate that way | **Sliding tackle** (up to about 5 m) |
+  | **△** (R or I · Y) | Through ball into the space ahead of the furthest runner that way | Held: **the keeper comes out** at the ball |
+  | **SPRINT** (Shift · RT) | Full pace, the ball played further ahead | Full pace |
+  | **GESTE** (C · RB) | A technical move picked from the stick: to the side a leg-over, back a drag-back, a defender in front a petit pont, else a knock-on | — |
+  | **CHANGER** (Q · LB) | — | The teammate best placed to defend; pressed again, the next |
 
-  Also: Q (pad LB) changes player, C (pad LT) is the technical move. Without SPRINT a person runs at 84 % of full pace, the ball kept close.
+  Help that needs no button: turning with the stick takes the ball round with you (the dribbler goes round to the ball, the next touch goes the new way); a pass coming to you with the stick let go, your player goes to meet it; after your pass the passer runs on for the one-two; a keeper comes out by himself at a man through on goal.
 
 - **The ball is never attached to a player.** It rolls and flies by itself and is played in touches. A dribbled ball is yours while it stays close to your foot; running it straight onto a defender's foot loses it. A defender wins it with a tackle (the foot must reach the ball; a tight ball is a contest: won, spilled loose, or ridden), by blocking it with the body, or by reaching a heavy touch first.
 - **A match**: two halves, 4 minutes of play, first to 5 goals. Kick-ins, corners, the keeper's ball; no offside, no cards. Both keepers are always the AI.
@@ -40,9 +43,11 @@ The organizer still sets the fee (1 000 F by default, free allowed), the size (3
 | `src/multiplayer/campAi.ts` | The football AI: it only gives each body a stick and actions. |
 | `src/multiplayer/campMatch.ts` | One match: people's seats, the AI's bodies, events, snapshots. The server and the device both run this. |
 | `src/online/campLocal.ts` | A solo match on the device (`LocalCamp`), and `CampFeed`: what the world draws a match through. |
-| `src/online/campClient.ts`, `server/camp.ts`, `src/multiplayer/campRules.ts`, `campProtocol.ts` | The players' match on the server: lobby, money, snapshots at 20 Hz (protocol version 3: who steers which body, the buttons held), the client's interpolation and prediction. |
+| `src/online/campClient.ts`, `server/camp.ts`, `src/multiplayer/campRules.ts`, `campProtocol.ts` | The players' match on the server: lobby, money, snapshots at 20 Hz (protocol version 4: who steers which body, the buttons held, the lob and slide actions), the client's interpolation and prediction. |
 | `src/game/grandCamp.ts` | The world's side: every body drawn doing what the match says, the camera, the pad, the band, the marks. |
-| `src/game/campPose.ts`, `src/game/campSound.ts` | The poses (kick, tackle, slide, leg-over, dive…) and the sounds (all synthesized). |
+| `src/game/campKit.ts`, `src/game/campPose.ts` | The kit (shirt, shorts, socks, boots, back number, keepers' colours) and the poses layered on the walk: sprint, braking, dribbling reach, first touch, kicks, tackles, dives, six celebrations. |
+| `src/game/campHud.ts`, `src/game/campFx.ts` | The match's screen: scoreboard, event banners (« PETIT PONT ! », « QUEL ARRÊT ! »…), the BUT ! card, the result plate, the mini-map; dust, shot flashes, confetti. |
+| `src/game/campSound.ts`, `public/assets/audio/camp/` | The sound: each pitch's neighbourhood, footsteps by ground (sand, concrete, turf), ball, whistle, crowd reactions, sabar, players' calls. All synthesized by `scripts/audio/render-camp.mjs` (the voices with espeak-ng, placeholders); any clip can be replaced by a recording through `manifest.json`. |
 
 The engine reuses the ball's physics of `src/game/footballSim.ts` (rolling, flight, bounces, posts, net); the NPCs' evening match of the Corniche still runs on `footballSim.ts` unchanged and steps aside while a Grand Camp is played.
 
