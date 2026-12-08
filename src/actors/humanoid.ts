@@ -4,7 +4,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { WrestlerLook } from '../core/types';
 import { ACCESSORIES, ngembTexture, type Socket } from '../lamb/look';
 import type { Outfit } from './character';
-import { GaitState, runCadence, walkCadence } from './gait';
+import { GaitState, runCadence, walkCadence, type GaitParams } from './gait';
 import { GaitRig } from './gaitRig';
 import { joinNeck } from './neckJoin';
 import { reshapeCharacter } from './proportions';
@@ -732,6 +732,8 @@ export class Humanoid {
   private gaitW = 1;
   /** Every frame in full whatever the distance (ANIM_LOD): the player's own body, the wrestlers of a bout avec frappe. */
   fullRate = false;
+  /** Opt-in (null, the default: the gait as computed): handed to the gait as its `tune` (src/actors/gait.ts GaitState.tune), every frame. */
+  gaitTune: ((p: GaitParams, v: number) => void) | null = null;
   /**
    * Animation level of detail: time the mixer still owes (s), time left before its next update in a slower tier, the
    * gait in use last frame, the ground speed measured. On a frame without a mixer update the bones are set back to the
@@ -1029,6 +1031,7 @@ export class Humanoid {
     if (held) { this.play(held, this.holdFade); if (this.current && this.current.timeScale !== this.holdRate) this.current.timeScale = this.holdRate; this.gaitW = Math.max(0, this.gaitW - dt / 0.2); }
     else if (lod === 0 || this.gaitW > 0) {
       const g = (this.gait ??= new GaitState());
+      g.tune = this.gaitTune;
       if (this.gaitW <= 0) g.reset(o.x, o.z, this.group.rotation.y, this.group.scale.x);        // back on foot from a held pose
       g.update(dt, o.x, o.z, this.group.rotation.y, this.group.scale.x, speed);
       if (g.moving) { this.play(g.run > 0.5 ? (g.v < 5.5 ? 'Jog' : 'Run') : 'Walk', 0.2); if (this.current) this.current.timeScale = (g.p.cadence / 2) * this.current.getClip().duration; }
@@ -1075,7 +1078,7 @@ export class Humanoid {
   reset() {
     this.mixer.stopAllAction();                                              // (the bones go back to their rest values)
     this.current = null; this.clipName = null; this.hold = null;
-    this.gait = null; this.gaitRig = undefined; this.gaitW = 1; this.fullRate = false;     // (the gait's rig takes its rest rotations again at its first use, as a new body's does)
+    this.gait = null; this.gaitRig = undefined; this.gaitW = 1; this.fullRate = false; this.gaitTune = null;     // (the gait's rig takes its rest rotations again at its first use, as a new body's does)
     this.lag = 0; this.due = 0; this.near = true; this.settled = false; this.sinceSwitch = 0; this.relaxW = -1;
     this.lx = NaN; this.lz = NaN; this.v = 0; this.saved = null;
     this.faceOn = true; for (const m of this.face) m.visible = true;
