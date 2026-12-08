@@ -550,6 +550,7 @@ export class CampEngine {
       if (!p.human || p.keeper) this.brain?.(this, p);
       else {
         p.mx = p.ix; p.mz = p.iz;
+        if (this.owner === p.id && p.st === ST.free) this.closeControl(p);
         const ot = this.ownerTeam();
         // SPRINT held without the ball: taken to the man on it (or onto the loose ball); the stick pushed the other way has the last word
         if (p.sprint && this.assist && this.phase === 'play' && p.st === ST.free && ot !== p.team && this.owner !== p.id) {
@@ -807,6 +808,18 @@ export class CampEngine {
     p.rest = this.t + 0.22;
   }
 
+  /**
+   * A person's close control: turned the stick away from where the ball is going, the dribbler does not run off without it — he goes round to
+   * the ball (to a spot just behind it on the new line) and the next touch takes it the new way (`control`, the stick's direction).
+   */
+  private closeControl(p: EPlayer) {
+    const b = this.ball, m = hyp(p.ix, p.iz);
+    if (m < 0.2 || b.net || b.h > FOOT.low) return;
+    const dx = p.ix / m, dz = p.iz / m, rx = b.x + b.vx * 0.12 - p.x, rz = b.z + b.vz * 0.12 - p.z, dist = hyp(rx, rz);
+    if (dist > 3 || (rx * dx + rz * dz) > 0.35 + 0.1 * dist) return;              // the ball is ahead on the new line: run on
+    const tx = rx - dx * 0.42, tz = rz - dz * 0.42, t = hyp(tx, tz) || 1, k = Math.min(m, 0.4 + t * 0.6);
+    p.mx = (tx / t) * k; p.mz = (tz / t) * k;
+  }
   /** The dribbling touches and traps: the nearest foot first; the dribbler's ball is his while it is close (KEEP). */
   private control() {
     const b = this.ball;
@@ -830,7 +843,9 @@ export class CampEngine {
     }
     if (!best) return;
     const p = best;
-    const plan = ctlTouch(p, b, this.t - p.touchAt, Math.abs(wrap(p.f - p.touchF)), ((p.tc++ & 1) === 1 || (p.human && p.sprint)) && p.id === this.owner);
+    // a person's touch goes where the stick points (not where the body happens to face), and stays close unless SPRINT is held
+    const steer = p.human && hyp(p.ix, p.iz) > 0.2, who = steer ? (STEER.x = p.x, STEER.z = p.z, STEER.vx = p.vx, STEER.vz = p.vz, STEER.f = Math.atan2(p.ix, p.iz), STEER) : p;
+    const plan = ctlTouch(who, b, this.t - p.touchAt, Math.abs(wrap(who.f - p.touchF)), (p.human ? p.sprint : (p.tc++ & 1) === 1) && p.id === this.owner);
     if (!plan) return;
     const first = this.owner !== p.id;
     let speed = plan.speed;
@@ -985,6 +1000,7 @@ const V2 = { x: 0, z: 0 }, V3 = { x: 0, z: 0, h: 0 };
  */
 export const CTL = { reach: 1.05, trapReach: 1.35, moving: 0.6, lead: 0.42, rest: 0.55, trap: 0.22, drift: 0.5, turned: 0.4, gapMin: 0.15, gapMax: 0.4 } as const;
 const PLAN = { kind: 'touch' as 'touch' | 'trap', dx: 0, dz: 0, speed: 0 };
+const STEER = { x: 0, z: 0, vx: 0, vz: 0, f: 0 };
 export function ctlTouch(p: { x: number; z: number; f: number; vx: number; vz: number }, b: Ball, since: number, turned: number, long = false) {
   if (b.net || b.h > FOOT.low) return null;
   const fx = Math.sin(p.f), fz = Math.cos(p.f), P = PLAN;

@@ -5,8 +5,7 @@ import type { HubId } from '../core/types';
 import type { Target } from '../interact/types';
 import type { MenuItem } from '../ui/sheet';
 import { hubLayout } from '../world/builder';
-import { Humanoid, humanoidReady, type PersonLook } from '../actors/humanoid';
-import { peerLook } from '../multiplayer/avatars';
+import { Humanoid, humanoidReady } from '../actors/humanoid';
 import { BALL_R, PITCH } from './footballSim';
 import { ballMesh, football, PITCH_FEET, PITCH_GRASS } from './football';
 import { campHooks, campSession } from '../online/campSession';
@@ -22,6 +21,7 @@ import { phoneHooks } from '../ui/phoneHooks';
 import { HUB_NAMES } from '../world/content';
 import { newPoseMem, poseClip, poseLean, poseState, posed, type PoseMem } from './campPose';
 import { CampSound } from './campSound';
+import { campKit, dressKit } from './campKit';
 import { fovFor } from '../core/view';
 import './grandCamp.css';
 
@@ -51,7 +51,6 @@ const SHOT_FULL = 0.75;
 const LEVELS = ['Facile', 'Normal', 'Difficile'] as const;
 /** The ball is drawn larger than life (read from the match's camera, on a phone). */
 const BALL_SCALE = 2.1;
-const KEEPER_COLORS: readonly [number, number] = [0x1a9d54, 0x2a2c33];
 const PREF = 'dakarrek.camp.solo';
 /** SPRINT pressed and let go within this is a technical move (s). */
 const TECH_TAP = 0.22;
@@ -408,7 +407,8 @@ class GrandCamp implements GameModule {
       if (!b) {
         if (made >= MAKE_PER_FRAME || !humanoidReady() || !this.group) continue;
         made++; this.log.made++;
-        const h = new Humanoid(this.kit(who ? { look: who.look, ...(who.app ? { app: who.app } : {}) } : { look: 0 }, team, !!who?.keeper));
+        const h = new Humanoid(campKit(who ? { look: who.look, ...(who.app ? { app: who.app } : {}) } : { look: 0 }, team, !!who?.keeper, p.sid));
+        dressKit(h, team, !!who?.keeper, p.sid);
         h.group.name = 'humanoid_v2'; h.group.userData.campSid = p.sid;
         this.group.add(h.group);
         const nb: Body = { sid: p.sid, h, key, mem: newPoseMem(), seen: frame, p: null, fn: () => {} };
@@ -430,10 +430,6 @@ class GrandCamp implements GameModule {
     for (const [sid, b] of this.bodies) if (b.seen !== frame) { this.dropBody(b); this.bodies.delete(sid); }
   }
   private gap(g: number | null) { if (g === null) return; this.log.kicks++; this.log.gaps.push(+g.toFixed(3)); if (this.log.gaps.length > 200) this.log.gaps.shift(); }
-  /** A player's look in their team's shirt (a keeper: the keeper's colour). */
-  private kit(p: { look: number; app?: string }, team: 0 | 1, keeper: boolean): PersonLook {
-    return { ...peerLook(p), style: 'tee', top: keeper ? KEEPER_COLORS[team] : TEAM_COLORS[team], pattern: 'uni', accent: 0xffffff, bottom: keeper ? 0x16181d : 0x1c1c1f, shoes: 0xf2f2ec };
-  }
   // ------------------------------------------------------------------ the ball, the marks
   private drawBall(v: CampView, dt: number) {
     const ball = this.ball, blob = this.blob, pt = this.pitch!;
