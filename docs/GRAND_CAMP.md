@@ -26,6 +26,27 @@ Grand Camp is the football of Dakar Rek: five against five on a neighbourhood pi
 
   Help that needs no button: turning with the stick takes the ball round with you (the dribbler goes round to the ball, the next touch goes the new way); a pass coming to you with the stick let go, your player goes to meet it; after your pass the passer runs on for the one-two; a keeper comes out by himself at a man through on goal.
 
+- **Four kinds of footballer** (src/multiplayer/campEngine.ts `ARCHETYPES`, `PROFILES`, `LINEUP`): **Ailier technique** (speed, acceleration,
+  agility, a quick touch — knocked off the ball, defends little), **Meneur créatif** (passing, control — light in duels, not quick), **Défenseur
+  physique** (strength, balance, tackling — slow to turn, a heavy touch), **Buteur clinique** (finishing, acceleration — passes and defends
+  poorly). The nine attributes (speed, acceleration, agility, strength, balance, control, passing, finishing, defending) add up to the same total
+  for each and each is the best at something and the worst at something. They move the body (top speed, getting going, turning and cutting —
+  the client's prediction steps with the same, `ATTR_K`), the touch (first touch, the dribble at a sprint), duels (a tackle's reach, who wins it;
+  a carrier shouldered keeps his stride by his balance against the other's strength), and accuracy (passes, shots, the shot's pace). The AI
+  plays to its kind (the striker shoots from further, the playmaker looks for the pass, the winger keeps it and tries his moves, the defender
+  goes in). Every side fields one of each it has room for (3 a side: defender, playmaker, striker; 5: two defenders, winger, playmaker, striker);
+  a person picks theirs on « Ton joueur » after JOUER (four cards, the chosen one's nine bars) and plays in that kind's place — online, the
+  choice is the `join`/`arch` message and the roster says every body's kind (protocol version 6).
+- **Set pieces** (throw-ins, corners, free kicks, goal clearances): the taker **runs to the ball** (never put there), a throw-in's taker lifts it
+  above his head in both hands (feet planted a stride apart, the back toe dragged through the throw) and turns to the play; a button pressed on
+  the way is kept. The two teammates nearest offer themselves — at a throw-in one down the line and one short infield, at a corner one short,
+  at a goal clearance one wide on each side — moving in their spot. When the set piece is yours the best receiver is offered at once
+  (`setPick`: free, the line clear, a sensible distance), a pulsing ring under him and a dotted flight to him; the stick picks another, ✕ plays
+  it; the receiver meets the ball, an opponent can still cut it out.
+- **The touchline** (src/game/campCrowd.ts): 16, 28 or 40 people by graphics quality — supporters along both touchlines (a third in their side's
+  colours), children at the corners and behind the goals, old men at the ends — who react to the match (a goal, the post, a save, a tackle, a
+  petit pont, half and full time) and lean in when the ball nears a goal; behind them the neighbourhood's street goes by. Instanced figures
+  (a few draw calls), no full bodies on a phone.
 - **The ball is never attached to a player.** It rolls and flies by itself and is played in touches. A dribbled ball is yours while it stays close to your foot; running it straight onto a defender's foot loses it. A defender wins it with a tackle (the foot must reach the ball; a tight ball is a contest: won, spilled loose, or ridden), by blocking it with the body, or by reaching a heavy touch first.
 - **The weight of the game.** The ground matters: sand (Pikine, the Corniche, Almadies) is heavy and the ball bounces dead; the Plateau's concrete is quick and lively; Mermoz's turf is true. Passes are struck for the ground they are on. A placed shot from range is curled (opened out past the post, it bends back in); a full one dips; a cross from wide bends in toward the goal. Players have light attributes by role — a defender strong and good in the tackle, a winger quick and agile, a playmaker a clean touch and pass, a striker a finisher — a few per cent of pace, a cleaner or heavier touch, a little more or less accuracy: felt, never deciding. Bodies have weight: quick to get going, the last of the pace slower; at a sprint a stick pulled back is a stop first, the turn wider, the touch only so far round from the run and longer (the longer for a lesser touch). Slow, the turn is sharp. A first touch is heavier with an opponent on top of you, the ball coming from behind, at a sprint.
 - **A match**: two halves, 4 minutes of play, first to 5 goals. Throw-ins (« la touche se joue à la main »: the taker on the line, the ball above his head, ✕ throws it to the man shown, ○ a long one), corners, the keeper's ball; the taker of a restart is put on the ball at once, facing the play. **No offside** (street football: the owner's call) and no cards. Both keepers are always the AI. (The engine keeps an offside rule, off: `EOptions.offside`.)

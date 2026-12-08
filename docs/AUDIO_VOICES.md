@@ -17,6 +17,9 @@ node scripts/audio/voices/build-voices.mjs <bank>    → public/assets/audio/voi
 - A line with no take gets an **espeak-ng placeholder** (`source: "placeholder:espeak-ng"`) so timing and mixing can be checked. The
   runtime **leaves placeholders out**: players never hear them. Add `?voices=placeholder` to the address to hear them while developing.
 - Grand Camp bank today: 136 lines, 6 voices, ~1.4 MB, **all placeholders** — the game is silent on voices until real takes land.
+- The older synthetic player shouts (`calls.mp3`, espeak) are silenced too (`SPEECH_DRAFT` in src/game/campSound.ts) and no longer fetched;
+  the crowd's cheers, groans and applause (non-speech) still play.
+- Recording kit for the actors (scripts per voice, session specs, release form points): `docs/voice-recording/`.
 
 ## Voices of Grand Camp
 
