@@ -1,16 +1,23 @@
 import * as THREE from 'three';
-import type { Humanoid } from '../actors/humanoid';
-import { bend, bodyPoint, crouch, legTo, pointFoot, reach } from '../actors/gesture';
+import type { Clip, Humanoid } from '../actors/humanoid';
+import { bend, bodyPoint, crouch, legTo, nod, pointFoot, reach } from '../actors/gesture';
 import { BALL_R } from './footballSim';
 import { poseKick } from './football';
 import { KICK_KINDS, SKILL_KINDS, ST, TACKLE_SET } from '../multiplayer/campEngine';
 import type { CampViewPlayer } from '../online/campClient';
+import { campKitInfo } from './campKit';
 
 /**
  * Grand Camp 2: a body doing what the match says it does (src/multiplayer/campEngine.ts ST), on top of its run: the leg of a pass or a shot swung
  * onto the ball (football.ts `poseKick`: the instep on the ball at the contact), a tackle's lunging foot, a slide on the ground, a stumble, a
  * leg-over round the ball, the sole of a drag-back, a keeper's dive and hands, a goal celebrated. One function for every body of a match — the
  * player's own and everyone else's — so a move looks the same whoever makes it.
+ *
+ * Layers over the computed gait (src/actors/gaitRig.ts), each with a weight eased in the body's memory so that nothing snaps: the athlete's run
+ * (arms driven from the shoulder, elbows bent, the sprint's knee lift and heel kick), the plant of a hard stop (hips down, chest back), the
+ * dribble's carriage (low, over the ball, arms out, eyes down) and its touches (the nearer foot meeting the ball when it is pushed on), the first
+ * touch (the side of the foot offered to a ball coming in, drawn back as it arrives), and six celebrations picked by the pitch number.
+ * Allocation-free per frame: module scratch vectors, the bones looked up once per body.
  */
 export interface PoseMem {
   k: unknown; s0: THREE.Vector3;
@@ -18,17 +25,96 @@ export interface PoseMem {
   st: number; key: object; contact: THREE.Vector3; struck: boolean;
   /** The body's lean, eased: back (a slide, lying down), to the side (a dive), and its lift off the ground. */
   tiltX: number; tiltZ: number; lift: number;
+  /** The frame's time step (poseLean), the speed eased and its change (m/s²), the weights of the plant, the dribble and the first touch. */
+  dt: number; sp: number; acc: number; brake: number; drib: number; trap: number; trapSide: 1 | -1;
+  /** The ball last frame and its velocity (world), a touch's age (s: ≥ touchLen none), foot and where the ball was. */
+  bx: number; by: number; bz: number; bvx: number; bvz: number; seen: boolean; touchT: number; touchSide: 1 | -1; touchAt: THREE.Vector3;
+  /** The celebration's weight (eased in as it starts); a keeper's set position (a shot coming). */
+  cheer: number; ready: number;
 }
-export const newPoseMem = (): PoseMem => ({ k: null, s0: new THREE.Vector3(), st: -1, key: {}, contact: new THREE.Vector3(), struck: false, tiltX: 0, tiltZ: 0, lift: 0 });
+export const newPoseMem = (): PoseMem => ({ k: null, s0: new THREE.Vector3(), st: -1, key: {}, contact: new THREE.Vector3(), struck: false, tiltX: 0, tiltZ: 0, lift: 0,
+  dt: 1 / 60, sp: 0, acc: 0, brake: 0, drib: 0, trap: 0, trapSide: 1, bx: 0, by: 0, bz: 0, bvx: 0, bvz: 0, seen: false, touchT: 9, touchSide: 1, touchAt: new THREE.Vector3(), cheer: 0, ready: 0 });
 
 const UP = new THREE.Vector3(0, 1, 0);
 const N = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), H1 = new THREE.Vector3(), H2 = new THREE.Vector3(), B = new THREE.Vector3();
+const A1 = new THREE.Vector3(), A2 = new THREE.Vector3(), D1 = new THREE.Vector3(), GU = new THREE.Vector3(), AX = new THREE.Vector3();
+const QW = new THREE.Quaternion(), QP = new THREE.Quaternion(), QA = new THREE.Quaternion();
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** `cur` eased toward `to` at `rate` (1/s), frame-rate independent. */
+const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
+/** The pitch number's hash (0–1): which celebration, which arm. */
+const hash = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+/** The jog's and the sprint's ground speeds (campEngine BODY.run 7, RUN_EASY 0.84). */
+const JOG = 5.9, SPRINT = 6.9;
+/** A touch's pose lasts this long (s). */
+const TOUCH_LEN = 0.2;
+
+interface Bones { upL: THREE.Object3D; foL: THREE.Object3D; upR: THREE.Object3D; foR: THREE.Object3D; thL: THREE.Object3D; shL: THREE.Object3D; ftL: THREE.Object3D;
+  thR: THREE.Object3D; shR: THREE.Object3D; ftR: THREE.Object3D; spine: THREE.Object3D; head: THREE.Object3D }
+const boneCache = new WeakMap<Humanoid, Bones | null>();
+function bonesOf(h: Humanoid): Bones | null {
+  let b = boneCache.get(h);
+  if (b !== undefined) return b;
+  const g = (n: string) => h.bone(n);
+  const o = { upL: g('upper_arm.L'), foL: g('forearm.L'), upR: g('upper_arm.R'), foR: g('forearm.R'), thL: g('thigh.L'), shL: g('shin.L'), ftL: g('foot.L'),
+    thR: g('thigh.R'), shR: g('shin.R'), ftR: g('foot.R'), spine: g('spine'), head: g('head') };
+  b = Object.values(o).every(Boolean) ? (o as Bones) : null;
+  boneCache.set(h, b);
+  return b;
+}
+/** Turns `bone` by `angle` about the world axis `axis` (unit), keeping its children's world matrices up to date. */
+function turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
+  if (Math.abs(angle) < 1e-4) return;
+  bone.getWorldQuaternion(QW); bone.parent!.getWorldQuaternion(QP);
+  QA.setFromAxisAngle(axis, angle);
+  bone.quaternion.copy(QP.invert().multiply(QA).multiply(QW));
+  bone.updateMatrixWorld(true);
+}
+/** The angle of a limb bone (from `a` to `b`'s origin) about the body's right axis: 0 hanging down, + swung forward. */
+function swingOf(a: THREE.Object3D, b: THREE.Object3D) {
+  a.getWorldPosition(A1); b.getWorldPosition(A2); D1.subVectors(A2, A1);
+  return Math.atan2(D1.dot(N), -D1.y);
+}
+/**
+ * The athlete's arms over the gait's: the swing from the shoulder times `k`, the elbow bent `elbow` more, the upper arm lifted out `out` (rad)
+ * from the side (a dribbler's balance, an airplane), all about the body's own axes (N forward, R right: set by the caller).
+ */
+function arms(b: Bones, k: number, elbow: number, out: number, bias = 0) {
+  for (const s of [1, -1] as const) {
+    const up = s > 0 ? b.upR : b.upL, fo = s > 0 ? b.foR : b.foL;
+    if (k !== 1 || bias) { const a = swingOf(up, fo); turn(up, R, clamp(a * (k - 1) + bias, -1.2, 1.2)); }
+    if (out) turn(up, N, -s * out);                                          // about forward: the right arm out to the right, the left to the left
+    if (elbow) turn(fo, R, elbow);
+  }
+}
+/** The sprint's legs: the swinging leg's knee driven up and its heel kicked up behind (the foot off the ground only: the planted one keeps its place). */
+function sprintLegs(h: Humanoid, b: Bones, w: number, skip: 1 | -1 | 0) {
+  const gy = h.group.position.y;
+  for (const s of [1, -1] as const) {
+    if (s === skip) continue;
+    const th = s > 0 ? b.thR : b.thL, sh = s > 0 ? b.shR : b.shL, ft = s > 0 ? b.ftR : b.ftL;
+    ft.getWorldPosition(A1);
+    const air = smooth(0.1, 0.22, A1.y - gy) * w;
+    if (air <= 0.01) continue;
+    const a = swingOf(th, sh);
+    turn(th, R, (a > 0 ? 0.26 : 0.1) * air);                                // the knee up in front
+    turn(sh, R, -0.55 * air);                                                 // the heel up behind
+  }
+}
+
+/** The celebrations (by pitch number): arms out like a plane, a finger to the sky, the old jump for joy, sabar steps, jumps, the knee slide. */
+export type CheerKind = 'plane' | 'sky' | 'joy' | 'sabar' | 'jump' | 'knees';
+const CHEERS: readonly CheerKind[] = ['plane', 'sky', 'joy', 'sabar', 'jump', 'knees'];
+export const cheerKind = (sid: number): CheerKind => CHEERS[((sid % CHEERS.length) + CHEERS.length) % CHEERS.length];   // (neighbouring numbers: different ones)
 
 /** The clip a state holds the body in (null: its own run). */
-export function poseClip(p: CampViewPlayer): 'Celebrate' | 'Lie' | null {
-  if (p.st === ST.cheer) return Math.hypot(p.vx, p.vz) < 1.4 ? 'Celebrate' : null;
+export function poseClip(p: CampViewPlayer): Clip | null {
+  if (p.st === ST.cheer) {
+    if (Math.hypot(p.vx, p.vz) >= 1.4) return null;
+    const c = cheerKind(p.sid);
+    return c === 'joy' ? 'Celebrate' : c === 'knees' ? (p.t > 0.4 ? 'Kneel' : null) : null;
+  }
   if (p.st === ST.down) return p.t < p.d - 0.28 ? 'Lie' : null;
   return null;
 }
@@ -37,27 +123,174 @@ export function poseClip(p: CampViewPlayer): 'Celebrate' | 'Lie' | null {
  * leaned (its yaw order is then YXZ: lean after turn).
  */
 export function poseLean(h: Humanoid, mem: PoseMem, p: CampViewPlayer, dt: number, groundY: number) {
+  mem.dt = dt > 0 ? Math.min(dt, 0.1) : mem.dt;
+  const sp = Math.hypot(p.vx, p.vz), ddt = mem.dt;
+  // the speed's change, smoothed: a hard stop shows as a strong deceleration
+  mem.acc = ease(mem.acc, (sp - mem.sp) / ddt, 18, ddt); mem.sp = sp;
+  const stop = p.st === ST.free && sp > 0.6 ? smooth(12, 26, -mem.acc) : 0;
+  mem.brake = stop > mem.brake ? ease(mem.brake, stop, 25, ddt) : ease(mem.brake, stop, 4, ddt);
   let tx = 0, tz = 0, lift = 0;
   if (p.st === ST.slide) { tx = -1.05; lift = 0.1; }
   else if (p.st === ST.dive) {
     const u = smooth(0, 0.22, p.t) * (1 - smooth(p.d - 0.25, p.d, p.t));
-    tz = -p.side * 1.3 * u; lift = (0.25 + Math.min(1.2, Math.max(0, p.lz * 0 + 0)) ) * u * 0.6;
-  } else if (p.st === ST.stun) tx = 0.16 * Math.sin(Math.min(1, p.t / Math.max(0.1, p.d)) * Math.PI);
-  else if (p.st === ST.free) {
-    // the run: the chest goes forward with the pace (a sprint: well over the ball), the body banks into a turn
-    const sp = Math.hypot(p.vx, p.vz);
+    tz = -p.side * 1.3 * u; lift = 0.15 * u;
+  } else if (p.st === ST.stun) {
+    const w = Math.sin(Math.min(1, p.t / Math.max(0.1, p.d)) * Math.PI);
+    tx = 0.16 * w; tz = (hash(p.sid, 31) < 0.5 ? 1 : -1) * 0.12 * w;
+  } else if (p.st === ST.follow && KICK_KINDS[p.k] === 'shot') {
+    // the striker's skip through the ball
+    const u = clamp(p.t / Math.max(0.05, p.d), 0, 1);
+    lift = 0.05 * Math.sin(u * Math.PI); tx = 0.08 * Math.sin(u * Math.PI);
+  } else if (p.st === ST.free || p.st === ST.cheer) {
+    // the run: the chest goes forward with the pace (a sprint: well over the ball), the body banks into a turn, sits back into a hard stop
     if (sp > 1.5) {
-      tx = 0.02 + 0.15 * Math.min(1, Math.max(0, (sp - 2.5) / 4.2));
+      tx = 0.03 + 0.1 * smooth(2.5, JOG, sp) + 0.09 * smooth(JOG, SPRINT, sp);
       const off = Math.atan2(Math.sin(Math.atan2(p.vx, p.vz) - p.f), Math.cos(Math.atan2(p.vx, p.vz) - p.f));
-      tz = -Math.max(-0.2, Math.min(0.2, off * 0.45)) * Math.min(1, sp / 6);
+      tz = -Math.max(-0.22, Math.min(0.22, off * 0.5)) * Math.min(1, sp / 6);
+    }
+    tx -= 0.26 * mem.brake;
+    if (p.st === ST.cheer) {
+      const c = cheerKind(p.sid);
+      if (c === 'plane') tz += 0.22 * Math.sin(p.t * 2.4) * mem.cheer;                      // banking, wings out
+      if (c === 'jump' && sp < 1.4) lift = 0.32 * Math.abs(Math.sin(p.t * Math.PI / 0.7)) * smooth(0.3, 0.6, p.t);
+      if (c === 'sabar' && sp < 1.4) lift = 0.05 * Math.abs(Math.sin(p.t * Math.PI * 2.2)) * mem.cheer;
+      if (c === 'knees' && sp < 1.4) tx -= 0.2 * smooth(0.4, 0.9, p.t);                       // on the knees, the back arched
     }
   }
-  const k = Math.min(1, dt * (p.st === ST.free ? 7 : 16));
+  const k = Math.min(1, dt * (p.st === ST.free || p.st === ST.cheer ? 7 : 16));
   mem.tiltX += (tx - mem.tiltX) * k; mem.tiltZ += (tz - mem.tiltZ) * k; mem.lift += (lift - mem.lift) * k;
   const g = h.group;
   g.rotation.order = 'YXZ';
   g.rotation.x = Math.abs(mem.tiltX) > 1e-3 ? mem.tiltX : 0; g.rotation.z = Math.abs(mem.tiltZ) > 1e-3 ? mem.tiltZ : 0;
   g.position.y = groundY + mem.lift;
+}
+
+/** The ball's motion (world), measured from frame to frame: a touch is a sudden change of its velocity near a foot. */
+function watchBall(mem: PoseMem, ball: THREE.Vector3): number {
+  const dt = mem.dt;
+  let kick = 0;
+  if (mem.seen && dt > 0) {
+    const vx = (ball.x - mem.bx) / dt, vz = (ball.z - mem.bz) / dt;
+    if (Math.hypot(vx - mem.bvx, vz - mem.bvz) < 40) { kick = Math.hypot(vx - mem.bvx, vz - mem.bvz); mem.bvx = vx; mem.bvz = vz; }
+    else { mem.bvx = 0; mem.bvz = 0; }                                       // a jump of the ball (a restart): no velocity
+  }
+  mem.touchAt.set(mem.bx, mem.by, mem.bz);
+  mem.bx = ball.x; mem.by = ball.y; mem.bz = ball.z; mem.seen = true;
+  return kick;
+}
+
+/**
+ * On the move (free, or celebrating on the run): the athlete's run, the plant, the dribble and its touches, the first touch. `ball`: its centre.
+ */
+function poseRun(h: Humanoid, b: Bones, mem: PoseMem, p: CampViewPlayer, ball: THREE.Vector3, kick: number) {
+  const dt = mem.dt, sp = Math.hypot(p.vx, p.vz), g = h.group.position;
+  const run = smooth(2.2, JOG, sp), sprint = smooth(JOG - 0.3, SPRINT, sp);
+  // the ball, from the body: at the feet and in front (a dribble), coming in (a first touch)
+  const rx = ball.x - g.x, rz = ball.z - g.z, d = Math.hypot(rx, rz), low = ball.y - g.y < 0.55;
+  const ahead = d > 1e-3 ? (rx * N.x + rz * N.z) / d : 0;
+  const atFoot = p.st === ST.free && low && d < 1.25 && ahead > 0.1 && sp > 0.4;
+  mem.drib = ease(mem.drib, atFoot ? 1 : 0, atFoot ? 8 : 4, dt);
+  const close = d > 1e-3 ? -(rx * mem.bvx + rz * mem.bvz) / d : 0;           // the ball's speed toward the body
+  const keeper = !!campKitInfo(h)?.keeper;
+  // a keeper sets himself (knees bent, weight forward, hands low and ready) for a ball struck at him
+  mem.ready = ease(mem.ready, keeper && p.st === ST.free && d < 22 && d > 0.8 && close > 6 && ball.y - g.y < 2.6 ? 1 : 0, 9, dt);
+  const coming = p.st === ST.free && low && d < 3.2 && d > 0.35 && close > 3.5 && !atFoot && mem.ready < 0.3;
+  if (coming && mem.trap < 0.05) mem.trapSide = (rx * R.x + rz * R.z) >= 0 ? 1 : -1;   // the foot on the ball's side
+  mem.trap = ease(mem.trap, coming ? 1 : 0, coming ? 9 : 7, dt);
+  // a touch: the ball pushed on near a foot
+  if (p.st === ST.free && kick > 1.6 && d < 1.1 && low && mem.touchT >= TOUCH_LEN * 0.6) { mem.touchT = 0; mem.touchSide = (rx * R.x + rz * R.z) >= 0 ? 1 : -1; }
+  else mem.touchT += dt;
+  // the body: the plant's hips down and chest back, the dribbler low and over the ball, eyes down
+  const dr = mem.drib;
+  crouch(h, 0.075 * mem.brake + 0.045 * dr + 0.03 * mem.trap + 0.14 * mem.ready);
+  bend(h, 0.14 * dr + 0.08 * mem.trap - 0.06 * mem.brake + 0.24 * mem.ready);
+  // the arms: driven from the shoulders, elbows at a right angle in a sprint; out for balance on the ball, forward to brace a stop
+  const k = 1 + (0.35 * run + 0.55 * sprint) * (1 - 0.6 * dr);
+  arms(b, k, 0.25 * run + 0.4 * sprint + 0.2 * dr, 0.22 * dr + 0.15 * mem.trap + 0.25 * mem.brake, 0.35 * mem.brake);
+  const touching = mem.touchT < TOUCH_LEN;
+  sprintLegs(h, b, sprint * (1 - dr) * (1 - mem.brake), touching ? mem.touchSide : mem.trap > 0.2 ? mem.trapSide : 0);
+  // a touch: the foot to where the ball was, the toes down along the push
+  if (touching) {
+    const w = Math.sin((mem.touchT / TOUCH_LEN) * Math.PI) * 0.75, leg = mem.touchSide > 0 ? 'R' : 'L';
+    T.copy(mem.touchAt).addScaledVector(N, -(BALL_R + 0.02)); T.y = Math.max(g.y + 0.09, mem.touchAt.y - 0.02);
+    legTo(h, leg, T, P.copy(N).addScaledVector(UP, 0.4), w);
+    pointFoot(h, leg, P.copy(N).addScaledVector(UP, -0.5).normalize(), w);
+  } else if (mem.trap > 0.02) {
+    // the first touch: the inside of the foot offered across the ball's line, a little off the ground, drawn back as it arrives (the cushion)
+    const leg = mem.trapSide > 0 ? 'R' : 'L', s = mem.trapSide, reachOut = 0.18 + 0.2 * clamp((d - 0.4) / 2.4, 0, 1);
+    T.set(rx, 0, rz).normalize();
+    P.copy(g).addScaledVector(T, reachOut).addScaledVector(R, s * 0.12); P.y = g.y + 0.1 + 0.06 * clamp((ball.y - g.y - BALL_R) / 0.3, 0, 1);
+    legTo(h, leg, P, H1.copy(N).addScaledVector(UP, 0.3).addScaledVector(R, s * 0.6), mem.trap * 0.85);
+    pointFoot(h, leg, H1.copy(N).multiplyScalar(0.3).addScaledVector(R, s).normalize(), mem.trap * 0.85);
+  }
+  if (mem.ready > 0.02) {
+    reach(h, 'R', bodyPoint(h, 0.38, 0.95, 0.3, H1), H2.set(0, -1, 0).add(R), mem.ready);
+    reach(h, 'L', bodyPoint(h, 0.38, 0.95, -0.3, H1), H2.set(0, -1, 0).sub(R), mem.ready);
+  }
+  if (dr > 0.02) nod(h, 0.28 * dr);
+}
+
+/** A celebration over the clip (`kind`: by pitch number); `w` its weight. */
+function poseCheer(h: Humanoid, p: CampViewPlayer, w: number) {
+  const kind = cheerKind(p.sid), t = p.t, moving = Math.hypot(p.vx, p.vz) >= 1.4;
+  const lr: 1 | -1 = hash(p.sid, 22) < 0.5 ? 1 : -1;
+  switch (kind) {
+    case 'plane': {
+      // wings out, level with the shoulders, the palms down
+      reach(h, 'R', bodyPoint(h, -0.05, 1.42, 0.85, H1), P.set(0, 1, 0), w);
+      reach(h, 'L', bodyPoint(h, -0.05, 1.42, -0.85, H2), P.set(0, 1, 0), w);
+      break;
+    }
+    case 'sky': {
+      // a finger to the sky, the other hand on the badge, the face up
+      const pt = Math.sin(t * 3) * 0.05;
+      reach(h, lr > 0 ? 'R' : 'L', bodyPoint(h, 0.12, 2.15 + pt, lr * 0.3, H1), P.copy(R).multiplyScalar(lr), w);
+      if (!moving) reach(h, lr > 0 ? 'L' : 'R', bodyPoint(h, 0.2, 1.35, -lr * 0.1, H2), P.set(0, -1, 0).addScaledVector(R, -lr), w * 0.9);
+      nod(h, -0.35 * w);
+      break;
+    }
+    case 'joy': {
+      // the Celebrate clip standing; on the run, both fists pumped
+      if (moving) {
+        const u = 0.5 + 0.5 * Math.sin(t * 9);
+        reach(h, 'R', bodyPoint(h, 0.1, 1.55 + 0.45 * u, 0.3, H1), P.copy(R), w);
+        reach(h, 'L', bodyPoint(h, 0.1, 1.55 + 0.45 * (1 - u), -0.3, H2), P.copy(R).negate(), w);
+      }
+      break;
+    }
+    case 'sabar': {
+      // sabar steps: a knee thrown up high in turn, the arms flung up and out with it, the body bouncing
+      const ph = t * Math.PI * 2.2, a = Math.sin(ph), leg = a > 0 ? 'R' : 'L', s = a > 0 ? 1 : -1, up = Math.abs(a);
+      if (!moving) {
+        crouch(h, 0.05 + 0.04 * up);
+        T.copy(bodyPoint(h, 0.32, 0.22 + 0.35 * up, s * 0.16, T));
+        legTo(h, leg, T, P.copy(N).addScaledVector(UP, 0.6), w * smooth(0.15, 0.6, up));
+      }
+      reach(h, s > 0 ? 'L' : 'R', bodyPoint(h, 0.25, 1.75 + 0.25 * up, -s * 0.55, H1), P.copy(R).multiplyScalar(-s), w);
+      reach(h, s > 0 ? 'R' : 'L', bodyPoint(h, 0.2, 1.05, s * 0.5, H2), P.set(0, -1, 0), w * 0.7);
+      bend(h, 0.12 * w * up);
+      break;
+    }
+    case 'jump': {
+      // jumps, both arms up, the knees tucked at the top
+      const top = Math.abs(Math.sin(t * Math.PI / 0.7)) * (moving ? 0 : 1);
+      reach(h, 'R', bodyPoint(h, 0.1, 2.05, 0.35, H1), P.copy(R), w);
+      reach(h, 'L', bodyPoint(h, 0.1, 2.05, -0.35, H2), P.copy(R).negate(), w);
+      if (top > 0.2) {
+        legTo(h, 'R', bodyPoint(h, 0.12, 0.38, 0.14, T), P.copy(N).addScaledVector(UP, 0.5), w * smooth(0.2, 0.8, top));
+        legTo(h, 'L', bodyPoint(h, 0.12, 0.38, -0.14, T), P.copy(N).addScaledVector(UP, 0.5), w * smooth(0.2, 0.8, top));
+      }
+      break;
+    }
+    case 'knees': {
+      // on the knees (the Kneel clip), the arms wide and up, the head back to the crowd
+      const s = moving ? 0.6 : smooth(0.4, 0.9, t);
+      reach(h, 'R', bodyPoint(h, 0.05, (moving ? 1.6 : 1.25) + 0.15 * Math.sin(t * 2), 0.8, H1), P.set(0, 1, 0), w * s);
+      reach(h, 'L', bodyPoint(h, 0.05, (moving ? 1.6 : 1.25) + 0.15 * Math.sin(t * 2 + 1), -0.8, H2), P.set(0, 1, 0), w * s);
+      nod(h, -0.4 * w * s);
+      break;
+    }
+  }
 }
 
 /**
@@ -72,7 +305,21 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
   }
   const yaw = h.group.rotation.y, side = p.side;
   N.set(Math.sin(yaw), 0, Math.cos(yaw)); R.set(-Math.cos(yaw), 0, Math.sin(yaw));
+  const kick = watchBall(mem, ball);
+  mem.cheer = ease(mem.cheer, p.st === ST.cheer ? 1 : 0, 5, mem.dt);
+  const bn = bonesOf(h);
   switch (p.st) {
+    case ST.free: case ST.cheer: {
+      if (!bn) return null;
+      h.group.updateMatrixWorld(true);
+      if (p.st === ST.free) poseRun(h, bn, mem, p, ball, kick);
+      else {
+        mem.drib = mem.trap = mem.ready = 0; mem.touchT = 9;
+        if (Math.hypot(p.vx, p.vz) >= 1.4) poseRun(h, bn, mem, p, ball, 0);
+        poseCheer(h, p, mem.cheer);
+      }
+      return null;
+    }
     case ST.windup: case ST.follow: {
       const kind = KICK_KINDS[p.k] ?? 'pass';
       if (kind === 'throw') {
@@ -84,41 +331,59 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
         return null;
       }
       const pk = kind === 'shot' || kind === 'clear' ? 'shot' : 'pass';
+      const strong = pk === 'shot' ? 1 : kind === 'lob' || kind === 'through' ? 0.6 : 0.35;
       if (p.st === ST.windup && !p.hit) {
         mem.contact.copy(ball);
         const u = clamp(p.t / Math.max(0.05, p.d), 0, 1);
         poseKick(h, mem, mem.key, pk, side, yaw, ball, true, false, u, 0);
+        // the kicking side's arm drawn back with the leg (more for a strike)
+        reach(h, side > 0 ? 'R' : 'L', bodyPoint(h, -0.3 * strong, 1.0 + 0.1 * strong, side * 0.38, H1), P.copy(R).multiplyScalar(side).addScaledVector(UP, -0.3), 0.5 * strong * smooth(0, 0.6, u));
         return null;
       }
       // the contact (once), then the follow-through: the foot on the ball where it was when struck
       const now = !mem.struck; mem.struck = true;
       const post = p.st === ST.follow ? clamp(p.t / Math.max(0.05, p.d), 0, 1) : 0;
-      return poseKick(h, mem, mem.key, pk, side, yaw, mem.contact, false, now, 1, post);
+      const gap = poseKick(h, mem, mem.key, pk, side, yaw, mem.contact, false, now, 1, post);
+      // the arms come through: the kicking side's forward across the body, the other out wide for balance
+      const w = strong * Math.sin(Math.min(1, post * 1.3 + 0.2) * Math.PI) * 0.6;
+      if (w > 0.01) {
+        reach(h, side > 0 ? 'R' : 'L', bodyPoint(h, 0.35, 1.15, -side * 0.05, H1), P.set(0, -1, 0).addScaledVector(R, side), w);
+        reach(h, side > 0 ? 'L' : 'R', bodyPoint(h, -0.05, 1.3, -side * 0.7, H2), P.set(0, -1, 0).addScaledVector(R, -side), w);
+      }
+      return gap;
     }
     case ST.tackle: {
-      // the set, the lunging foot to the ball (or a stride ahead), the recovery
+      // the set, the lunging foot to the ball (or a stride ahead), the recovery; the arms out wide for balance on the lunge
       const reachT = TACKLE_SET + 0.17, before = p.t < reachT && !p.hit;
       const near = Math.hypot(ball.x - h.group.position.x, ball.z - h.group.position.z) < 1.5 && ball.y - h.group.position.y < 0.7;
       const at = near ? B.copy(ball) : bodyPoint(h, 0.85, BALL_R + 0.02, -side * 0.1, B);
       const now = !before && !mem.struck; if (!before) mem.struck = true;
+      crouch(h, 0.07 * smooth(TACKLE_SET, reachT, p.t) * (1 - smooth(reachT + 0.1, p.d, p.t)));
       bend(h, 0.22 * smooth(0, reachT, p.t));
       poseKick(h, mem, mem.key, 'tackle', side, yaw, at, before, now, clamp(p.t / reachT, 0, 1), before ? 0 : clamp((p.t - reachT) / Math.max(0.05, p.d - reachT), 0, 1));
+      const w = smooth(0, 0.15, p.t) * (1 - smooth(p.d - 0.12, p.d, p.t));
+      reach(h, side > 0 ? 'L' : 'R', bodyPoint(h, -0.1, 1.15, -side * 0.7, H1), P.set(0, -1, 0).addScaledVector(R, -side), 0.7 * w);
+      reach(h, side > 0 ? 'R' : 'L', bodyPoint(h, 0.25, 1.0, side * 0.55, H2), P.set(0, -1, 0).addScaledVector(R, side), 0.5 * w);
       return null;
     }
     case ST.slide: {
-      // on the hip, the leading leg stretched out along the ground
+      // on the hip, the leading leg stretched out along the ground, the trailing one folded under; a hand down to the ground behind, the other up
       const w = smooth(0, 0.12, p.t);
       crouch(h, 0.2 * w);                                                       // the trailing leg folded under
       const toe = bodyPoint(h, 1.0, 0.1, -side * 0.12, T);
       legTo(h, side > 0 ? 'R' : 'L', toe, P.copy(UP).addScaledVector(N, 0.2), w);
       pointFoot(h, side > 0 ? 'R' : 'L', P.copy(N).addScaledVector(UP, 0.25).normalize(), w);
+      reach(h, side > 0 ? 'L' : 'R', bodyPoint(h, -0.35, 0.25, -side * 0.45, H1), P.copy(R).multiplyScalar(-side).addScaledVector(UP, 0.5), 0.8 * w);
+      reach(h, side > 0 ? 'R' : 'L', bodyPoint(h, 0.25, 1.35, side * 0.5, H2), P.set(0, -1, 0), 0.6 * w);
       return null;
     }
     case ST.stun: {
-      const w = Math.sin(clamp(p.t / Math.max(0.1, p.d), 0, 1) * Math.PI);
-      crouch(h, 0.07 * w); bend(h, 0.3 * w);
-      reach(h, 'R', bodyPoint(h, 0.2, 1.1, 0.6, H1), P.set(0, -1, 0), 0.6 * w);
-      reach(h, 'L', bodyPoint(h, 0.2, 1.1, -0.6, H2), P.set(0, -1, 0), 0.6 * w);
+      // knocked off balance: the chest folds, the arms thrown out unevenly to catch it, the head snaps
+      const w = Math.sin(clamp(p.t / Math.max(0.1, p.d), 0, 1) * Math.PI), s = hash(p.sid, 31) < 0.5 ? 1 : -1;
+      crouch(h, 0.08 * w); bend(h, 0.3 * w);
+      reach(h, 'R', bodyPoint(h, 0.15, 1.2 + 0.3 * s, 0.65, H1), P.set(0, -1, 0), 0.75 * w);
+      reach(h, 'L', bodyPoint(h, 0.25, 1.2 - 0.3 * s, -0.6, H2), P.set(0, -1, 0), 0.75 * w);
+      nod(h, -0.25 * w);
       return null;
     }
     case ST.skill: {
@@ -140,6 +405,7 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
         crouch(h, 0.05 * w);
         legTo(h, leg, T, P.copy(N).addScaledVector(UP, 0.7), smooth(0, 0.25, u) * (1 - smooth(0.6, 0.95, u)));
         bend(h, -0.08 * w);
+        reach(h, side > 0 ? 'L' : 'R', bodyPoint(h, 0.1, 1.15, -side * 0.6, H1), P.set(0, -1, 0), 0.5 * w);
       } else {
         // petit pont: a poke with the toe, then the shoulder dropped to go round
         if (u < 0.35) poseKick(h, mem, mem.key, 'touch', side, yaw, c, true, false, u / 0.35, 0);
@@ -149,11 +415,21 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
     }
     case ST.dive: {
       const w = smooth(0, 0.18, p.t) * (1 - smooth(p.d - 0.2, p.d, p.t));
-      // both hands toward the ball while it is near, else out along the dive
+      // the body's own up (the group leans into the dive): the arms stretched past the head, along it
+      GU.set(0, 1, 0).applyQuaternion(h.group.quaternion);
       const near = Math.hypot(ball.x - h.group.position.x, ball.z - h.group.position.z) < 2.2;
-      const at = near ? T.copy(ball) : bodyPoint(h, 0.2, 1.5, side * 0.2, T);
-      reach(h, 'R', H1.copy(at).addScaledVector(R, 0.1), P.copy(UP), w);
-      reach(h, 'L', H2.copy(at).addScaledVector(R, -0.1), P.copy(UP), w);
+      if (near) T.copy(ball);
+      else { bn?.head.getWorldPosition(T); T.addScaledVector(GU, 0.45).addScaledVector(N, 0.15); }
+      AX.copy(N).negate();
+      reach(h, 'R', H1.copy(T).addScaledVector(R, 0.1), AX, w);
+      reach(h, 'L', H2.copy(T).addScaledVector(R, -0.1), AX, w);
+      // the legs long and together under the body, the upper one a little raised
+      if (bn) {
+        bn.thR.getWorldPosition(A1); A1.addScaledVector(GU, -0.9).addScaledVector(R, -0.04 + (side < 0 ? 0.12 : 0));
+        legTo(h, 'R', A1, N, 0.7 * w);
+        bn.thL.getWorldPosition(A2); A2.addScaledVector(GU, -0.9).addScaledVector(R, 0.04 - (side > 0 ? 0.12 : 0));
+        legTo(h, 'L', A2, N, 0.7 * w);
+      }
       return null;
     }
     case ST.hold: {
@@ -165,5 +441,8 @@ export function poseState(h: Humanoid, mem: PoseMem, p: CampViewPlayer, ball: TH
   }
   return null;
 }
-/** Whether a state needs the overlay every frame (the humanoid's level of detail must not skip it). */
-export const posed = (p: CampViewPlayer) => p.st === ST.windup || p.st === ST.follow || p.st === ST.tackle || p.st === ST.slide || p.st === ST.stun || p.st === ST.skill || p.st === ST.dive || p.st === ST.hold;
+/**
+ * Whether a state needs the overlay every frame (the humanoid's level of detail must not skip it): every state but lying on the ground (the run
+ * and the celebrations are layered too).
+ */
+export const posed = (p: CampViewPlayer) => p.st !== ST.down;

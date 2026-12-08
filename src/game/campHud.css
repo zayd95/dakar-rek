@@ -3,8 +3,9 @@
    except the goal card, its pill and the solo ✕ (the stick and the buttons below stay free). */
 .chud { --ch-y:#f6c915; --ch-y2:#f2c12e; --ch-g:#1f9d55; --ch-r:#d9322b; --ch-k:#111; --ch-paper:#fff7e0;
   --ch-font:var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
-  position:absolute; inset:0; z-index:4; pointer-events:none; display:none; overflow:hidden; font-family:var(--ch-font); color:#fff; }
+  position:absolute; inset:0; z-index:4; display:none; overflow:hidden; font-family:var(--ch-font); color:#fff; }
 .chud.on { display:block; }
+#ui > .chud { pointer-events:none; }   /* above the joystick and the pad: only its own buttons take touches (style.css gives #ui > * pointer-events) */
 .chud b, .chud em, .chud small, .chud span { font-family:inherit; }
 
 /* ------------------------------------------------------------------ the scoreboard */

@@ -437,7 +437,7 @@ class GrandCamp implements GameModule {
       if (!b) {
         if (made >= MAKE_PER_FRAME || !humanoidReady() || !this.group) continue;
         made++; this.log.made++;
-        const h = new Humanoid(campKit(who ? { look: who.look, ...(who.app ? { app: who.app } : {}) } : { look: 0 }, team, !!who?.keeper, p.sid));
+        const h = new Humanoid(campKit(who ? { look: who.look, ...(who.app ? { app: who.app } : {}), ai: who.ai } : { look: 0 }, team, !!who?.keeper, p.sid));
         dressKit(h, team, !!who?.keeper, p.sid);
         h.group.name = 'humanoid_v2'; h.group.userData.campSid = p.sid;
         this.group.add(h.group);
@@ -810,6 +810,8 @@ class GrandCamp implements GameModule {
         /** A button as a finger has it (the checks' scripted player). */
         btn: (k: PadKey, on: boolean) => { if (on) this.down(k, 'check'); else this.up(k, 'check'); },
         cam: () => ({ ...this.cam, side: this.camSide() }), camP: this.camP,
+        /** The match's screen and sound (checks): the goal card up, the sound's own summary. */
+        hudInfo: () => ({ goal: this.hud?.goalShown ?? false }), sound: () => this.sound.info(),
       },
     };
   }
