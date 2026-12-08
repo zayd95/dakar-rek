@@ -4,20 +4,31 @@
 @font-face { font-family: 'CT Anton'; src: url('../assets/fonts/anton-latin.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'CT Marker'; src: url('../assets/fonts/permanent-marker-latin.woff2') format('woff2'); font-display: swap; }
 
-html.ct-on body > *:not(#c):not(.ct) { visibility: hidden !important; }
+html.ct-on body > *:not(#c):not(.ct):not(.ct-dip) { visibility: hidden !important; }
+/* the cut between two shots: the picture back from black */
+.ct-dip { position: fixed; inset: 0; z-index: 59; background: #000; opacity: 0; pointer-events: none; }
+.ct-dip[hidden] { display: none; }
+.ct-dip.go { animation: ct-dip .55s ease-out; }
+@keyframes ct-dip { 0% { opacity: 1; } 100% { opacity: 0; } }
 .ct { --y: #f6c915; --g: #1f9d55; --r: #d9322b; --b: #2a6fdb; --o: #f08a24; --k: #141414; --paper: #fff4dc; --wall: #e9dcc0;
   --poster: 'CT Anton', 'AvenirNextCondensed-Heavy', 'Futura-CondensedExtraBold', Impact, 'Arial Narrow Bold', sans-serif;
   --hand: 'CT Marker', 'Marker Felt', 'Chalkboard SE', cursive;
   position: fixed; inset: 0; z-index: 60; color: #fff; font-family: var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: 16px; overflow: hidden;
-  padding: max(40px, calc(env(safe-area-inset-top) + 30px)) max(18px, env(safe-area-inset-right)) max(34px, calc(env(safe-area-inset-bottom) + 26px)) max(18px, env(safe-area-inset-left));
+  padding: max(40px, calc(env(safe-area-inset-top) + 30px)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .ct[hidden] { display: none; }
 
 /* the light and the air: shade on the menu's side, the golden hour's warmth, grain */
 .ct-shade, .ct-warm, .ct-grain { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .ct-shade { background: linear-gradient(100deg, rgba(20, 10, 4, .55) 0%, rgba(20, 10, 4, .12) 40%, rgba(20, 10, 4, .05) 58%, rgba(20, 10, 4, .6) 100%), radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, .55), transparent 60%); }
-.ct-warm { background: linear-gradient(180deg, rgba(255, 150, 40, .38) 0%, rgba(255, 110, 60, .14) 45%, rgba(20, 110, 120, .2) 100%); mix-blend-mode: soft-light; }
+.ct-warm { background: linear-gradient(180deg, var(--sky, rgba(255, 150, 40, .38)) 0%, var(--mid, rgba(255, 110, 60, .14)) 45%, var(--low, rgba(20, 110, 120, .2)) 100%); mix-blend-mode: soft-light; transition: opacity .6s; }
+/* each district its own air: the Corniche's sea at sunset, Pikine's dust, the Plateau's concrete, Mermoz's green, the Almadies' pink ocean light */
+.ct[data-hub="corniche"] { --sky: rgba(255, 150, 40, .38); --mid: rgba(255, 110, 60, .12); --low: rgba(10, 120, 140, .28); }
+.ct[data-hub="pikine"] { --sky: rgba(255, 120, 30, .46); --mid: rgba(200, 90, 30, .22); --low: rgba(120, 60, 20, .22); }
+.ct[data-hub="plateau"] { --sky: rgba(255, 175, 90, .3); --mid: rgba(120, 140, 170, .16); --low: rgba(40, 70, 120, .3); }
+.ct[data-hub="mermoz"] { --sky: rgba(255, 190, 60, .34); --mid: rgba(90, 170, 70, .16); --low: rgba(20, 110, 60, .28); }
+.ct[data-hub="almadies"] { --sky: rgba(255, 110, 140, .38); --mid: rgba(255, 150, 90, .14); --low: rgba(20, 90, 160, .3); }
 .ct-grain { opacity: .14; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .ct[data-screen="splash"] { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 18px; }
@@ -42,8 +53,8 @@ html.ct-on body > *:not(#c):not(.ct) { visibility: hidden !important; }
 .ct-tag { position: relative; margin: .5em 0 0 1.4em; font-family: var(--hand); font-size: clamp(17px, 4.6vmin, 28px); color: var(--paper); transform: rotate(-3deg);
   text-shadow: 2px 2px 0 var(--r), 0 3px 6px rgba(0, 0, 0, .6); white-space: nowrap; }
 .ct-sun { position: absolute; z-index: -1; left: 50%; top: 46%; width: 150%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, rgba(246, 201, 21, .55) 0deg 7deg, rgba(240, 138, 36, .18) 7deg 14deg);
-  -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%); mask: radial-gradient(circle, #000 18%, transparent 68%); animation: ct-turn 60s linear infinite; }
+  background: repeating-conic-gradient(from 0deg, rgba(246, 201, 21, .4) 0deg 7deg, rgba(240, 138, 36, .12) 7deg 14deg);
+  -webkit-mask: radial-gradient(circle, #000 14%, transparent 62%); mask: radial-gradient(circle, #000 14%, transparent 62%); animation: ct-turn 60s linear infinite; }
 @keyframes ct-turn { to { transform: translate(-50%, -50%) rotate(360deg); } }
 .ct-splat { position: absolute; z-index: -1; left: 50%; top: 45%; width: 118%; transform: translate(-50%, -50%); pointer-events: none; opacity: .95; }
 
@@ -91,14 +102,22 @@ html.ct-on body > *:not(#c):not(.ct) { visibility: hidden !important; }
 .ct-key.x { color: #2f6fe4; } .ct-key.sq { color: #d23fb4; } .ct-key.ci { color: #d9322b; } .ct-key.tr { color: #13a374; }
 .ct button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-/* the names of the pitches going by along the foot, as painted on a fence */
-.ct-ticker { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; height: max(26px, calc(env(safe-area-inset-bottom) + 20px)); overflow: hidden; background: var(--k);
-  border-top: 3px solid var(--y); display: flex; align-items: flex-start; pointer-events: none; }
-.ct-ticker > div { display: flex; gap: 14px; white-space: nowrap; padding-top: 3px; animation: ct-tick 38s linear infinite; font-family: var(--poster); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--paper); }
-.ct-ticker i { font-style: normal; color: var(--y); }
-@keyframes ct-tick { to { transform: translateX(-50%); } }
+/* the teams' shirts beside their names */
+.ct-teams { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.ct-shirt { width: 20px; height: 18px; flex: none; }
 
-@media (prefers-reduced-motion: reduce) { .ct-start, .ct-sun, .ct-bunting, .ct-ticker > div { animation: none; } }
+/* a district on its way: its name on the dark, the ball bouncing */
+.ct-travel { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(20, 12, 6, .82), rgba(10, 6, 3, .96)); animation: ct-in .25s ease-out; }
+.ct-travel small { font-family: var(--hand); font-size: 20px; color: var(--y); }
+.ct-travel b { font-family: var(--poster); font-weight: 400; font-size: clamp(54px, 17vmin, 120px); text-transform: uppercase; line-height: .95; color: var(--paper); -webkit-text-stroke: 3px var(--k); paint-order: stroke fill; transform: rotate(-3deg); }
+.ct-bounce { width: 26px; height: 26px; margin-top: 10px; border-radius: 50%; border: 2px solid var(--k);
+  background: radial-gradient(circle at 50% 50%, var(--k) 0 22%, transparent 23%), radial-gradient(circle at 20% 24%, var(--k) 0 12%, transparent 13%), radial-gradient(circle at 80% 24%, var(--k) 0 12%, transparent 13%), #fff;
+  animation: ct-bounce .55s cubic-bezier(.3, 0, .7, 1) infinite alternate; }
+@keyframes ct-bounce { from { transform: translateY(0); } to { transform: translateY(-26px) rotate(160deg); } }
+@keyframes ct-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .ct-start, .ct-sun, .ct-bunting, .ct-bounce, .ct-dip.go { animation: none; } }
 
 /* a phone held upright: the name above, the menu below */
 @media (orientation: portrait) {
@@ -109,7 +128,7 @@ html.ct-on body > *:not(#c):not(.ct) { visibility: hidden !important; }
 }
 /* a phone on its side (about 390 px high): everything on one screen, JOUER always in sight */
 @media (max-height: 460px) and (orientation: landscape) {
-  .ct { padding-top: max(34px, calc(env(safe-area-inset-top) + 26px)); padding-bottom: max(30px, calc(env(safe-area-inset-bottom) + 24px)); }
+  .ct { padding-top: max(34px, calc(env(safe-area-inset-top) + 26px)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .ct-panel { gap: 6px; padding: 2px 6px 4px; overflow: visible; }
   .ct-card { padding: 3px 6px; border-width: 3px; box-shadow: 4px 4px 0 rgba(0, 0, 0, .55); }
   .ct-pitch-txt small { font-size: 12px; } .ct-pitch-txt b { font-size: 26px; } .ct-pitch-txt span { font-size: 11px; }

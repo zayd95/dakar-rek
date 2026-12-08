@@ -213,6 +213,11 @@ class GrandCamp implements GameModule {
     Object.assign(this.prefs, p);
     try { localStorage.setItem(PREF, JSON.stringify(this.prefs)); } catch { /* this session only */ }
   }
+  /** The start screen's sound (src/game/campTitle.ts): the pitch's neighbourhood and its people murmuring (null: silence). */
+  titleAmbience(hub: HubId | null) {
+    if (hub) this.sound.surface(hub === 'mermoz' ? 'turf' : hub === 'plateau' ? 'concrete' : 'sand');
+    this.sound.ambience(hub); this.sound.murmur(!!hub);
+  }
   /** A match of mine is being played (or its result shown). */
   get busy() { return this.live || !!this.local; }
   private offer() {

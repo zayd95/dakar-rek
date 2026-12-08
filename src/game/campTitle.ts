@@ -6,15 +6,17 @@ import { HUB_NAMES } from '../world/content';
 import { PITCH_GRASS } from './football';
 import { grandCamp, SOLO_TEAMS } from './grandCamp';
 import { campSurface } from '../multiplayer/campProtocol';
+import { TEAM_COLORS } from '../ui/phone/apps/campText';
 import './campTitle.css';
 
 /**
  * Grand Camp as a game of its own (the standalone build: VITE_CAMP_STANDALONE=1): its start screen, as a street-football game has one.
  *
  * - A splash first — the name, « Touche pour jouer » — the tap that also lets the sound start on a phone.
- * - Then the main menu over the pitch itself, filmed live from its touchline (the camera slides along it slowly, the district round it):
- *   JOUER, the pitch (the five districts, each its own ground — the pitch behind changes with it), the format, the level, the settings
- *   (the pass guide, the help with a pass), the controls, and « Avec des amis » (the servers' matches: not in this build yet).
+ * - Then the main menu over the pitch itself, filmed live as a cinematographer would before a match (`SHOTS`, cut from one to the next):
+ *   JOUER, the pitch (the five districts, each its own ground, teams, light and sound — the screen answers at once, the district's name on the
+ *   dark while its pitch comes), the format, the level, the settings (the pass guide, the help with a pass), the controls. (« Avec des amis »,
+ *   the servers' matches, appears once the standalone game has them.)
  * - A match is the solo match of src/game/grandCamp.ts, unchanged; its result (or « Quitter ») comes back here.
  *
  * Nothing of the city's interface shows while it is open (the phone, the minimap, the stick). Outside the standalone build it is never opened.
@@ -49,8 +51,21 @@ const DECOR = `<div class="ct-shade"></div><div class="ct-warm"></div><div class
 /** Paint flicked at the wall round the name. */
 const SPLASH = `<svg class="ct-splat" viewBox="0 0 400 220" aria-hidden="true">${[[34, 40, 9, '#d9322b'], [58, 58, 4, '#d9322b'], [22, 64, 3, '#d9322b'], [360, 30, 11, '#1f9d55'], [338, 52, 4, '#1f9d55'], [378, 60, 3, '#1f9d55'], [372, 186, 8, '#f6c915'], [350, 200, 3, '#f6c915'], [30, 182, 6, '#2a6fdb'], [48, 200, 3, '#2a6fdb']]
   .map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join('')}<path d="M34 49 q2 22 -1 34" stroke="#d9322b" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M360 41 q-2 18 1 26" stroke="#1f9d55" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
-/** The names of the pitches going by at the foot of the screen, as on a painted fence. */
-const TICKER = `<div class="ct-ticker" aria-hidden="true"><div>${Array(2).fill(['Corniche', 'Pikine', 'Plateau', 'Mermoz', 'Almadies', 'Navétanes', 'Foot de quartier', 'Dakar'].map(t => `<span>${t}</span>`).join('<i>★</i>')).join('<i>★</i>')}</div></div>`;
+/** A shirt in a team's colour, beside its name. */
+const shirt = (c: number) => `<svg class="ct-shirt" viewBox="0 0 24 22" aria-hidden="true"><path d="M8 1l-6 3.5 2.5 5 2.5-1.3V21h10V8.2l2.5 1.3 2.5-5L16 1c-.8 1.8-2.2 2.8-4 2.8S8.8 2.8 8 1z" fill="#${c.toString(16).padStart(6, '0')}" stroke="#141414" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+/**
+ * The shots of the pitch, as a cinematographer would take them before a match (pitch space: x along it, z across, y up from the grass; the
+ * camera's place, then the point it looks at), `u` 0 → 1 through the shot: wide along the touchline; down among the players warming up; on the
+ * people gathering on the far touchline; low behind a goal, up the pitch; a crane from the street that rises to show the pitch.
+ */
+const SHOT_S = 7;
+const SHOTS: readonly ((u: number) => readonly number[])[] = [
+  u => [-15 + 30 * u, 9.5, 24, -6 + 12 * u, 0.4, -1.5],
+  u => [-7 + 9 * u, 1.5, 8.5, 3 + 9 * u, 1.1, -2],
+  u => [-11 + 20 * u, 2.4, -6, -6 + 20 * u, 1.4, -19],
+  u => [-23.5, 2.6 + 0.8 * u, -7 + 14 * u, 0, 0.9, 0],
+  u => [4 - 4 * u, 3 + 14 * u, 31 - 6 * u, 0, 0.5 + 1.5 * (1 - u), -2],
+];
 
 class CampTitle implements GameModule {
   readonly name = 'campTitle';
@@ -62,7 +77,9 @@ class CampTitle implements GameModule {
   /** The pitch chosen, and whether the district it is in is the one loaded (JOUER waits for it). */
   private hub: HubId = 'corniche';
   private loading: HubId | null = null;
-  private t = 0;
+  private t = 0; private shot = -1;
+  /** The black of a cut between two shots (its own element: the menu above it is redrawn at will). */
+  private dip: HTMLElement | null = null;
   /** Back to the menu asked from a match: it opens as soon as the match has let go of the pitch. */
   private wanted = false;
   update() { if (this.wanted && !this.open && !grandCamp.busy) { this.wanted = false; this.show('menu'); } }
@@ -81,7 +98,7 @@ class CampTitle implements GameModule {
   hubLoaded(_ctx: GameCtx, hub: HubWorld) {
     if (!STANDALONE) return;
     if (this.loading === hub.id) this.loading = null;
-    if (this.open) this.render();
+    if (this.open) { this.t = 0; this.shot = -1; grandCamp.titleAmbience(hub.id); this.render(); }
   }
 
   /** Opens the start screen (`splash`: the first time, the name and « Touche pour jouer »). */
@@ -90,35 +107,48 @@ class CampTitle implements GameModule {
     this.open = true; this.screen = screen;
     document.documentElement.classList.add('ct-on');
     this.ctx.setMode('busy');
-    if (!this.el) { this.el = document.createElement('div'); this.el.className = 'ct'; this.el.addEventListener('click', e => this.click(e)); document.body.appendChild(this.el); addEventListener('keydown', e => this.key(e)); }
-    this.el.hidden = false;
+    if (!this.el) {
+      this.el = document.createElement('div'); this.el.className = 'ct'; this.el.addEventListener('click', e => this.click(e)); document.body.appendChild(this.el); addEventListener('keydown', e => this.key(e));
+      this.dip = document.createElement('div'); this.dip.className = 'ct-dip'; this.dip.setAttribute('aria-hidden', 'true'); document.body.appendChild(this.dip);
+    }
+    this.el.hidden = false; if (this.dip) this.dip.hidden = false;
+    this.t = 0; this.shot = -1;
+    if (screen !== 'splash') grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub);
     this.render();
   }
   private close() {
     this.open = false;
     document.documentElement.classList.remove('ct-on');
     if (this.el) this.el.hidden = true;
+    if (this.dip) this.dip.hidden = true;
     this.ctx.setMode('play');
   }
 
-  // ------------------------------------------------------------------ the camera: along the touchline, slowly, the pitch filling the frame
+  // ------------------------------------------------------------------ the camera: a cinematographer's shots of the pitch, cut from one to the next
   camera(ctx: GameCtx, dt: number): boolean {
     if (!this.open) return false;
     const sp = hubLayout(ctx.world()?.id ?? this.hub).specials.find(s => s.kind === 'pitch');
     if (!sp) return false;
     this.t += Math.min(dt, 0.1);
-    const s = Math.sin(this.t * 0.09), y = PITCH_GRASS;
-    ctx.camera.position.set(sp.x + 15 * s, y + 9.5 + 1.5 * Math.sin(this.t * 0.05), sp.z + 24);
-    ctx.camera.lookAt(sp.x + 6 * s, y + 0.4, sp.z - 1.5);
+    const n = Math.floor(this.t / SHOT_S), u = (this.t % SHOT_S) / SHOT_S;
+    if (n !== this.shot) { this.shot = n; this.flash(); }
+    const s = SHOTS[n % SHOTS.length](u), y = PITCH_GRASS;
+    ctx.camera.position.set(sp.x + s[0], y + s[1], sp.z + s[2]);
+    ctx.camera.lookAt(sp.x + s[3], y + s[4], sp.z + s[5]);
     ctx.camera.updateMatrixWorld();
     return true;
+  }
+  /** A cut: the picture comes back from black (a short dip), as between two shots on television. */
+  private flash() {
+    const d = this.dip; if (!d) return;
+    d.classList.remove('go'); void d.offsetWidth; d.classList.add('go');
   }
 
   // ------------------------------------------------------------------ what the screen says
   private render() {
     const el = this.el; if (!el) return;
-    el.dataset.screen = this.screen;
-    if (this.screen === 'splash') { el.innerHTML = `${DECOR}${this.logo('big')}<button type="button" class="ct-start" data-act="start">Touche pour jouer</button>${TICKER}`; return; }
+    el.dataset.screen = this.screen; el.dataset.hub = this.hub;
+    if (this.screen === 'splash') { el.innerHTML = `${DECOR}${this.logo('big')}<button type="button" class="ct-start" data-act="start">Touche pour jouer</button>`; return; }
     const P = grandCamp.soloPrefs(), hub = this.hub, teams = SOLO_TEAMS[hub] ?? ['Rouge', 'Jaune'], ground = GROUND[campSurface(hub)];
     const here = this.ctx.world()?.id === hub && !this.loading;
     const chip = (act: string, label: string, on: boolean, extra = '') => `<button type="button" class="ct-chip${on ? ' on' : ''}" data-act="${act}"${extra} aria-pressed="${on}">${label}</button>`;
@@ -127,7 +157,7 @@ class CampTitle implements GameModule {
       body = `
         <div class="ct-card ct-pitch">
           <button type="button" class="ct-arrow" data-act="prev" aria-label="Terrain précédent">‹</button>
-          <div class="ct-pitch-txt"><small>Terrain</small><b>${esc(place(hub))}</b><span>${esc(ground)} · ${esc(teams[0])} <i>contre</i> ${esc(teams[1])}</span></div>
+          <div class="ct-pitch-txt"><small>Terrain · ${esc(ground)}</small><b>${esc(place(hub))}</b><span class="ct-teams">${shirt(TEAM_COLORS[0])}${esc(teams[0])} <i>contre</i> ${esc(teams[1])}${shirt(TEAM_COLORS[1])}</span></div>
           <button type="button" class="ct-arrow" data-act="next" aria-label="Terrain suivant">›</button>
         </div>
         <div class="ct-row"><small>Format</small>${chip('side:3', '3 c 3', P.side === 3)}${chip('side:5', '5 c 5', P.side === 5)}</div>
@@ -136,7 +166,6 @@ class CampTitle implements GameModule {
         <div class="ct-row ct-small">
           <button type="button" class="ct-link" data-act="settings">Réglages</button>
           <button type="button" class="ct-link" data-act="controls">Commandes</button>
-          <button type="button" class="ct-link" data-act="friends" disabled title="Bientôt">Avec des amis <em>bientôt</em></button>
         </div>`;
     } else if (this.screen === 'settings') {
       body = `
@@ -158,7 +187,9 @@ class CampTitle implements GameModule {
         <p class="ct-note">Le joueur change tout seul en défense et accélère tout seul quand le champ est libre : CHANGER et SPRINT restent là si tu veux. GESTE : un geste technique selon le stick. Clavier : ZQSD/WASD, E ✕ · F □ · G ○ · R △.</p>
         <button type="button" class="ct-link ct-back" data-act="menu">‹ Retour</button>`;
     }
-    el.innerHTML = `${DECOR}${this.logo('small')}<div class="ct-panel">${body}</div>${TICKER}`;
+    // a district on its way: its name on the dark between the two pitches, the ball bouncing
+    const travel = this.loading ? `<div class="ct-travel"><small>Direction</small><b>${esc(place(this.loading))}</b><span class="ct-bounce" aria-hidden="true"></span></div>` : '';
+    el.innerHTML = `${DECOR}${this.logo('small')}<div class="ct-panel">${body}</div>${travel}`;
   }
   private logo(size: 'big' | 'small') {
     // spray-painted on a wall: the sun painted behind it, splashes of paint round it, the star of the flag
@@ -172,7 +203,7 @@ class CampTitle implements GameModule {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]'); if (!b || (b as HTMLButtonElement).disabled) return;
     const [act, v] = (b.dataset.act ?? '').split(':');
     switch (act) {
-      case 'start': this.screen = 'menu'; break;
+      case 'start': this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); break;
       case 'prev': case 'next': this.pick(PITCHES[(PITCHES.indexOf(this.hub) + (act === 'next' ? 1 : PITCHES.length - 1)) % PITCHES.length]); break;
       case 'side': grandCamp.setSoloPrefs({ side: +v === 3 ? 3 : 5 }); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
@@ -185,7 +216,7 @@ class CampTitle implements GameModule {
   }
   private key(e: KeyboardEvent) {
     if (!this.open) return;
-    if (this.screen === 'splash') { this.screen = 'menu'; this.render(); return; }
+    if (this.screen === 'splash') { this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); this.render(); return; }
     if (this.screen === 'menu' && e.code === 'Enter') this.play();
     else if (this.screen === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { this.pick(PITCHES[(PITCHES.indexOf(this.hub) + (e.code === 'ArrowRight' ? 1 : PITCHES.length - 1)) % PITCHES.length]); this.render(); }
     else if (e.code === 'Escape' && this.screen !== 'menu') { this.screen = 'menu'; this.render(); }
