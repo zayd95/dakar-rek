@@ -65,7 +65,7 @@ const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 /** The pad: the four symbols (✕ □ ○ △, never changing) and three small pills. */
 type PadKey = 'x' | 'sq' | 'ci' | 'tr' | 'sprint' | 'skill' | 'switch';
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
-const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
+export const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
 interface Body { sid: number; h: Humanoid; key: string; mem: PoseMem; seen: number; p: CampViewPlayer | null; fn: (h: Humanoid) => void }
 
 const BW = new THREE.Vector3(), AXIS = new THREE.Vector3(), QB = new THREE.Quaternion(), CF = new THREE.Vector3(), CL = new THREE.Vector3();
@@ -205,6 +205,16 @@ class GrandCamp implements GameModule {
   }
   /** The preview build: the match offered as soon as the player stands at the pitch. */
   previewOffer() { if (!this.live && this.pitch && this.ctx.mode() === 'play') this.offer(); }
+  /** The standalone game's start screen (src/game/campTitle.ts): back to it after a match (null: the city's way — stay at the pitch). */
+  home: (() => void) | null = null;
+  /** The solo match's settings and the passing settings, as the start screen shows and changes them (kept on the device). */
+  soloPrefs() { return { ...this.prefs }; }
+  setSoloPrefs(p: Partial<GrandCamp['prefs']>) {
+    Object.assign(this.prefs, p);
+    try { localStorage.setItem(PREF, JSON.stringify(this.prefs)); } catch { /* this session only */ }
+  }
+  /** A match of mine is being played (or its result shown). */
+  get busy() { return this.live || !!this.local; }
   private offer() {
     const ctx = this.ctx, P = this.prefs, save = () => { try { localStorage.setItem(PREF, JSON.stringify(P)); } catch { /* this session only */ } };
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
@@ -417,7 +427,8 @@ class GrandCamp implements GameModule {
     ctx.menu(draw ? 'Match nul' : won ? 'Victoire !' : 'Défaite', `${scoreText(L.teams(), sc)} · niveau ${LEVELS[L.level]}`, [
       { icon: '🔁', label: 'Rejouer', detail: 'Même terrain, mêmes règles', onPick: () => { done(); this.endSolo(); this.stop(ctx); this.live = false; this.startSolo(); } },
       ...(won && L.level < 2 ? [{ icon: '🔥', label: `Rejouer en ${LEVELS[L.level + 1]}`, onPick: () => { done(); this.prefs.level = (L.level + 1) as 1 | 2; this.endSolo(); this.stop(ctx); this.live = false; this.startSolo(); } }] : []),
-      { icon: '🚪', label: 'Quitter le terrain', onPick: () => { done(); this.endSolo(); } },
+      this.home ? { icon: '🏠', label: 'Menu principal', detail: 'Changer de terrain, de format, de niveau', onPick: () => { done(); this.endSolo(); this.home?.(); } }
+        : { icon: '🚪', label: 'Quitter le terrain', onPick: () => { done(); this.endSolo(); } },
     ]);
   }
   /** Leaves the solo match being played (the scoreboard's ✕). */
@@ -426,7 +437,7 @@ class GrandCamp implements GameModule {
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
     ctx.menu('Quitter le match ?', 'Le match solo s’arrête ici.', [
       { icon: '⚽', label: 'Continuer à jouer', onPick: done },
-      { icon: '🚪', label: 'Quitter', onPick: () => { done(); this.endSolo(); } },
+      { icon: '🚪', label: this.home ? 'Menu principal' : 'Quitter', onPick: () => { done(); this.endSolo(); this.home?.(); } },
     ]);
   }
 

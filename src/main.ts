@@ -72,6 +72,7 @@ import { online, onlineHooks, setOnline } from './online/api';
 import { campSession } from './online/campSession';
 import { POUCE_COUNTERS, pouceWanted, setPouceOn } from './economy/pouce';
 import { grandCamp } from './game/grandCamp';
+import { STANDALONE, campTitle } from './game/campTitle';
 import { FramePace } from './core/framePace';
 import { visitDeps } from './online/visit';
 import { fakeOnlineRequested, installFakeOnline } from './online/fake';
@@ -319,7 +320,7 @@ async function loadRdaBodies() {
   rdaLoad = { level, ok, ms: Math.round(performance.now() - t0) };
 }
 /** New Game (no save, not a ?debug run): the character studio (src/ui/characterStudio.ts) opens at once, before the assets finish loading. Test links can force the body (src/core/testParams.ts). */
-const creating = isNewGame && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
+const creating = isNewGame && !STANDALONE && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
 function settleAvatar(made: StudioResult | null) {
   if (TEST.avatar === 'homme' || TEST.avatar === 'femme') state.data.avatar = TEST.avatar;
   else if (made) { applyCharacter(made); reportWrite(writeSave(store, state.data)); }   // saved at once (the world is not built yet): leaving before the first autosave keeps the character
@@ -392,7 +393,7 @@ const extra = new THREE.Group(); scene.add(extra);
 let mode: 'play' | 'menu' | 'busy' | 'scene' = 'play';
 /** Set once the module context (`ctx`, below) exists. */
 let ctxReady = false;
-let hourOverride: number | null = TEST.hour;
+let hourOverride: number | null = TEST.hour ?? (STANDALONE ? 17.6 : null);   // (Grand Camp on its own: the golden hour of a street match)
 /** Checks: days moved forward on the city's calendar (the vehicles economy's debts and once-a-day errands are dated by city day). */
 let dayShift = 0;
 /** Walkable interiors of this hub, and the one the player is in. */
@@ -1928,7 +1929,7 @@ function frameStep(now: number, dt: number, draw = true) {
     if (previewT > 0) { previewT -= dt; if (previewT <= 0 && emoteT <= 0) hideProxy(); }
 
     player.group.position.copy(pos); player.group.rotation.y = facing; player.animate(dt, speed);
-    if (playerBody) { playerBody.group.visible = !ngembBody && !grandCamp.playing; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
+    if (playerBody) { playerBody.group.visible = !ngembBody && !grandCamp.playing && !campTitle.open; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
     if (ngembBody) { ngembBody.group.position.copy(pos); ngembBody.group.rotation.y = facing; ngembBody.animate(dt, speed); }
   } else { player.animate(0, 0); if (playerBody) playerBody.group.visible = false; if (ngembBody) ngembBody.group.visible = false; }
   let tSys = profOn ? performance.now() : 0;
@@ -1992,9 +1993,11 @@ resize(); applyQuality();
 /** The modules are initialised and the first hub is loaded (the debug API's trips wait for it). */
 let started = false, markStarted = () => {};
 const whenStarted = new Promise<void>(r => { markStarted = r; });
+// Grand Camp as a game of its own (VITE_CAMP_STANDALONE=1, src/game/campTitle.ts): no character studio, no fly-in over Pikine — its start screen
+// on the last pitch played. The preview build (VITE_CAMP_PREVIEW=1) is the same game, with its models packed for the Claude host.
 // The preview on the Claude host, which serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as
 // they are fetched — when the plain .glb is not there (a static host such as Vercel serves it as it is).
-if (import.meta.env.VITE_CAMP_PREVIEW === '1') {
+if (import.meta.env.VITE_CAMP_PREVIEW === '1' || STANDALONE) {
   const plain = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -2009,7 +2012,7 @@ if (import.meta.env.VITE_CAMP_PREVIEW === '1') {
   };
 }
 // Grand Camp 2's private preview build (VITE_CAMP_PREVIEW=1 at build time, never the public game): it opens at the Corniche's pitch, the match offered.
-if (import.meta.env.VITE_CAMP_PREVIEW === '1') void whenStarted.then(() => setTimeout(() => {
+if (import.meta.env.VITE_CAMP_PREVIEW === '1' && !STANDALONE) void whenStarted.then(() => setTimeout(() => {
   const sp = hubLayout('corniche').specials.find(s => s.kind === 'pitch');
   if (sp) { loadHub('corniche', { x: sp.x, z: sp.z - 15.5, yaw: 0 }); setTimeout(() => grandCamp.previewOffer(), 2500); }
 }, 800));
@@ -2025,8 +2028,9 @@ async function start() {
   settleAvatar(made);
   for (const m of MODULES) m.init?.(ctx);
   if (humanoidReady()) await makePlayerBody();
-  const startHub = invitedHub ?? state.data.hub;
-  if (invitedHub || isNewGame || (state.data.x === 0 && state.data.z === 0)) loadHub(startHub);
+  const startHub = STANDALONE ? campTitle.startHub() : invitedHub ?? state.data.hub;
+  if (STANDALONE) loadHub(startHub, campTitle.spot(startHub));
+  else if (invitedHub || isNewGame || (state.data.x === 0 && state.data.z === 0)) loadHub(startHub);
   else loadHub(startHub, { x: state.data.x, z: state.data.z, yaw: state.data.yaw });
   const welcome = () => {
     if (isNewGame) hud.toast('Bienvenue à Pikine ! Tonton Ibou t’attend devant ta chambre.');
@@ -2034,7 +2038,8 @@ async function start() {
     else if (restored.includes('monthly')) hud.toast('Ton bail au mois a été retrouvé (et ce qui restait dû) : la partie avait été ouverte avec une version plus ancienne du jeu.');
   };
   // 1.0.1: the first launch on this device flies in over Pikine once the character is made (src/game/opening.ts); the welcome comes with the HUD, when it lands
-  if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
+  if (STANDALONE) campTitle.show('splash');
+  else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
   started = true; markStarted();
   requestAnimationFrame(frame);

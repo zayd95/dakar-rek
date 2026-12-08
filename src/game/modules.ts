@@ -71,6 +71,7 @@ import { meals } from './meals';
 import { perform } from './perform';
 import { football } from './football';
 import { grandCamp } from './grandCamp';
+import { campTitle } from './campTitle';
 import { mermozModule } from '../districts/mermoz';
 import { tradeModule } from '../districts/trade';
 import { almadiesModule } from '../districts/almadies';
@@ -270,6 +271,7 @@ const clock: GameModule = { name: 'clock', init: ctx => { ctx.state.hour = ctx.h
 export const MODULES: GameModule[] = [
   clock,                // the city hour for content actions' opening hours (src/world/content.ts `during`)
   opening,              // 1.0.1: the first launch's fly-in over Pikine; first in the list: its camera wins while it flies (src/game/opening.ts)
+  campTitle,            // Grand Camp's own start screen in its standalone build (src/game/campTitle.ts): its camera films the pitch behind the menu
   wolofModule,
   ESTATE_MODULE,        // before the parked cars (assetKit): the homes' gates and directory entries are places they keep clear of
   banaModule,           // the player's bana-bana table by the Maïga du marché (src/economy/banaModule.ts): before the street dressing, which keeps off its ground
