@@ -110,3 +110,42 @@ The engine reuses the ball's physics of `src/game/footballSim.ts` (rolling, flig
 - **Cost**: the match engine takes 0.15–0.19 ms per 20 Hz tick (three 1/60 s steps) in Node on a desktop. Frame rates in this repository's browser runs are software-rendered (no GPU) and say nothing about a phone: the preview build shows the phone's own measure (« Mesure de fluidité », on by default there) at the top left of a match, and says « repli 30 img/s » when the match has gone to the steady 30.
 
 These are numbers from scripts and software rendering, not from phones and not from people playing: the feel still has to be judged by hand.
+
+## Football 2.0 (9 December 2026): Petit Camp and Grand Camp on one engine
+
+**Formats** (src/multiplayer/campFormats.ts — data, read by the engine, the AI, the server, the client's prediction and the drawing):
+
+| | players | pitch | goals | rules | length |
+|---|---|---|---|---|---|
+| Petit Camp 3 c 3 | 3 + keeper a side | the district's street pitch, 40 × 30 m | 6 × 2.48 m | no offside, throw-ins | 4 min, first to 5 |
+| Petit Camp 5 c 5 | 5 + keeper | 40 × 30 m | 6 × 2.48 m | no offside | 4 min, first to 5 |
+| Grand Camp 7 c 7 | 6 + keeper | 60 × 40 m, the stadium | 5 × 2 m | offside | 6 min |
+| Grand Camp 11 c 11 | 10 + keeper | 100 × 64 m, the stadium | 7.32 × 2.44 m | offside | 8 min |
+
+Grand Camp is played in a Navétanes stadium (src/game/campStadium.ts) built for the format, outside the city (nothing of the street's
+life runs into it): the grass with every line of the format, the goals and nets, terraces of supporters waving their side's flags, a wall of
+invented neighbourhood sponsors, dugouts, floodlights. The camera stands further back on a bigger pitch.
+
+**Formations** (each side its own; the AI's opponents vary theirs): 7 c 7 2-3-1, 3-2-1, 2-2-2; 11 c 11 4-3-3, 4-4-2, 4-2-3-1. Every place
+wants a kind of footballer (five kinds now: winger, playmaker, defender, striker, the balanced all-rounder); a person plays in the place of
+the kind they chose.
+
+**Tactics on a big pitch**: the block moves with the ball and keeps its distances; one back line steps up and drops as one (never more than
+~22 m behind the ball) and marks from the line; zonal marking in midfield; one presser at a time, the next covering; width in possession,
+the wide backs overlapping; front men time runs in behind the line, the carrier slips them through; space ahead is carried into.
+
+**Tempo** (after the first-time player's test): the man on the ball gets time and space — pressers jog in and show him the way (2.3–3 m)
+instead of sitting on him, tightening only the longer he stands still; markers stay further goal-side; one defender meets a pass's receiver;
+the easy run is 80 % of full pace; the run's own sprint only on real open grass; a gentler first touch under pressure. Difficulty is the AI's
+reading and timing, never its pace.
+
+**Measured** (AI matches in this repository's harnesses, scratchpad scripts tempo2.ts and fmt.ts; desktop emulation for the frame costs):
+
+- receiver's space at the touch (5 c 5, AI): nearest opponent median 3.2 → 3.7 m, open teammates 2.0 → 2.25; 3 c 3 2.9 → 3.7 m;
+- goals a match: 3 c 3 2.7 · 5 c 5 4.0 · 7 c 7 2.8 (9.5 shots) · 11 c 11 1.5 (4.8 shots, 8 minutes); back line's spread 1.1 m (7 c 7);
+- engine: 0.15 ms (7 c 7) and 0.22 ms (11 c 11) a tick; snapshot 0.7 KB (7 c 7), 1.0 KB (11 c 11);
+- a frame (desktop Chromium, software WebGL — relative only): 5 c 5 4.0 ms work + 17 ms draw; 7 c 7 2.1 + 5.7; 11 c 11 3.0 + 4.8 (the
+  stadium hides the city); 11 c 11 draws 16 full bodies and 6 figures;
+- online 7 c 7 under 120 ms latency, 3 % loss: events identical on both clients and the server, median correction 0.26 m.
+
+Not yet measured on a real phone; not yet tested by people.
