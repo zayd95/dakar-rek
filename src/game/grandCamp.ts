@@ -1096,6 +1096,8 @@ class GrandCamp implements GameModule {
           return { sid: f.me(), own: v.own, ownTeam: v.ownTeam, taker: v.taker, phase: v.phase, clock: v.clock, score: v.score, ball: { x: pt.x + v.ball.x, z: pt.z + v.ball.z, h: v.ball.h, vx: v.ball.vx, vz: v.ball.vz }, me: v.me ? { x: pt.x + v.me.x, z: pt.z + v.me.z, f: v.me.f } : null,
             players: v.players.map(p => ({ sid: p.sid, team: p.team, x: pt.x + p.x, z: pt.z + p.z, st: p.st, k: KICK_KINDS[p.k] })), team: this.myTeam() };
         },
+        /** Each match body's gait this frame (the running checks): where it stands, how fast the match moves it, the gait's own reading. */
+        gaits: () => [...this.bodies.values()].map(b => ({ sid: b.sid, x: b.h.group.position.x, z: b.h.group.position.z, f: b.h.group.rotation.y, vx: b.p?.vx ?? 0, vz: b.p?.vz ?? 0, st: b.p?.st ?? 0, g: b.h.gaitInfo(), clip: (b.h as unknown as { clipName: string }).clipName })),
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */
         solo: (o?: Parameters<GrandCamp['startSolo']>[0]) => this.startSolo(o),
         endSolo: () => this.endSolo(),

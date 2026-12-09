@@ -119,11 +119,14 @@ function tuneRun(g: GaitParams, v: number, m: PoseMem) {
   const cad = (2.5 + 0.12 * w) * (1 + 0.1 * dr) * (1 + 0.05 * go);
   const L = (a: number, b: number) => a + (b - a) * r;
   g.cadence = L(g.cadence, cad); g.step = v / g.cadence;
-  // the stance: 0.5-0.62 m of ground passed over the planted foot (a short contact at a sprint: 0.09 s)
-  g.duty = L(g.duty, clamp(((0.5 + 0.02 * Math.min(w, 6)) / u) * g.cadence * 0.5, 0.12, 0.42));
+  // the stance: 0.72-0.84 m of ground passed over the planted foot. A sprinter's real contact (0.09 s) leaves both feet off the ground 70 % of
+  // the time: on a footballer seen from the stands that reads as hopping. A footballer runs lower and longer on the ground (the ball, the
+  // contact, the turn ready): a foot down about a quarter of the cycle at a sprint, a third at a jog
+  g.duty = L(g.duty, clamp(((0.72 + 0.02 * Math.min(w, 6)) / u) * g.cadence * 0.5, 0.2, 0.42));
   g.kick = L(g.kick, (0.08 + 0.045 * w) * (1 - 0.3 * dr));
   g.drive = L(g.drive, 0.16 + 0.045 * w);
-  g.hipY = L(g.hipY, 0.935); g.bob = L(g.bob, -(0.016 + 0.003 * w));
+  // (the bounce kept small: 4 cm from top to bottom at a sprint, not 7 — a footballer's head stays level, over the ball)
+  g.hipY = L(g.hipY, 0.895); g.bob = L(g.bob, -(0.008 + 0.001 * w));   // (hips a little lower: the knees always a little bent, the athlete's carriage — the leg reaches the planted foot without the hips dropping)
   g.lean = L(g.lean, (5 + 1.1 * w + 7 * go + 2 * dr - 12 * br) * DEG);
   g.arm = L(g.arm, (14 + 3.8 * w) * (1 - 0.35 * dr) * DEG);
   g.elbow = L(g.elbow, (70 + 3 * w) * DEG); g.elbowSwing = L(g.elbowSwing, 10 * DEG);
@@ -140,7 +143,7 @@ function kneeDrive(b: Bones, mem: PoseMem, w: number, skip: 1 | -1 | 0, gy: numb
     const air = smooth(1.5, 4, s > 0 ? mem.vR : mem.vL) * smooth(0.14, 0.24, A1.y - gy) * w;
     if (air <= 0.01) continue;
     const a = swingOf(th, sh);
-    if (a > -0.2) turn(th, R, 0.42 * air * smooth(-0.2, 0.4, a));                   // the knee up in front, more the further it has come through
+    if (a > -0.2) turn(th, R, 0.24 * air * smooth(-0.2, 0.4, a));                   // (less than a sprinter's: both knees up at once is a hop)                   // the knee up in front, more the further it has come through
   }
 }
 const F0 = new THREE.Vector3(), F1 = new THREE.Vector3(), K0 = new THREE.Vector3(), K1 = new THREE.Vector3(), HP = new THREE.Vector3();
