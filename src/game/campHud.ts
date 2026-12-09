@@ -257,10 +257,11 @@ export class CampHud {
   }
   private hintEl: HTMLElement | null = null; private hintMode = 'off';
   /** How to do the moves, on screen: what GESTE gives with each direction of the stick now (`chain`: the bigger moves; `air`: the ball is up). */
-  hint(mode: 'off' | 'base' | 'chain' | 'air') {
+  hint(mode: 'off' | 'base' | 'chain' | 'air', touch = false) {
     const h = this.hintEl ?? (this.hintEl = this.el?.querySelector<HTMLElement>('.chud-hint') ?? null);
-    if (!h || mode === this.hintMode) return;
-    this.hintMode = mode;
+    const key = mode + (touch ? ':t' : '');
+    if (!h || key === this.hintMode) return;
+    this.hintMode = key;
     h.className = `chud-hint${mode === 'off' ? '' : ' on'}${mode === 'chain' ? ' chain' : ''}`;
     if (mode === 'off') return;
     const M: Record<string, [string, string][]> = {
@@ -268,7 +269,9 @@ export class CampHud {
       chain: [['↑', 'Baobab · Gorée'], ['↗', 'Sabar'], ['→', 'Mbalax']],
       air: [['↑', 'Baobab'], ['•', 'Jongle'], ['□', 'Volée']],
     };
-    h.innerHTML = `<small>${mode === 'chain' ? 'Enchaîne' : 'Geste'}</small>` + M[mode].map(([k, n]) => `<span><i>${k}</i>${n}</span>`).join('');
+    // (a finger on GESTE: a tap or a swipe, whatever the stick does)
+    if (touch) { M.base = [['tape', 'Petit pont · Faux-Lion'], ['↑', 'Baobab · Gorée'], ['← →', 'La Vague'], ['↓', 'Reflux']]; M.chain = [['tape', 'Sabar'], ['↑', 'Baobab · Gorée'], ['← →', 'Mbalax'], ['↓', 'Reflux']]; M.air = [['tape', 'Jongle'], ['↑', 'Baobab'], ['□', 'Volée']]; }
+    h.innerHTML = `<small>${mode === 'chain' ? 'Enchaîne' : touch ? 'Geste : glisse' : 'Geste'}</small>` + M[mode].map(([k, n]) => `<span><i>${k}</i>${n}</span>`).join('');
   }
   /** A Style moment: the move's name, its points and the chain. */
   pop(v: StylePop) {

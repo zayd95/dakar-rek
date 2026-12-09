@@ -37,7 +37,10 @@ describe('Petit Camp mobile skill intents', () => {
     const left = setup(), right = setup();
     left.e.ask(left.p.id, 'skill', TOUCH_SKILL.left);
     right.e.ask(right.p.id, 'skill', TOUCH_SKILL.right);
-    expect(left.p.side).toBe(-1); expect(right.p.side).toBe(1);
+    // (the side attacking +x is filmed from behind it: the screen's right is +z — a swipe right takes the ball there)
+    for (let i = 0; i < 30; i++) { left.e.step(); right.e.step(); }
+    expect(left.e.ball.z).toBeLessThan(-1); expect(right.e.ball.z).toBeGreaterThan(1);
+    expect(left.p.side).toBe(-right.p.side);
     const grand = setup('grand7');
     grand.e.ask(grand.p.id, 'skill', TOUCH_SKILL.down);
     expect(SKILL_KINDS[grand.p.k]).toBe('knock');

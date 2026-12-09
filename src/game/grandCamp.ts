@@ -1276,7 +1276,7 @@ class GrandCamp implements GameModule {
       hud.style(street ? { style: S.style, meter: S.meter, burn: [fr(0), fr(1)], mine: this.myTeam() } : null);
       // how to: the moves GESTE gives now, by the stick — the bigger ones while a chain is live (or DOFF burns)
       const me = feed?.me() ?? null, mine = street && this.prefs.mode === 'practice' && this.prefs.hints && v && me !== null && v.own === me && v.phase === 'play', tm = this.myTeam();
-      hud.hint(!mine ? 'off' : v!.ball.h > 0.45 ? 'air' : now - this.mySkillAt < 1800 || (tm !== null && fr(tm) > 0) ? 'chain' : 'base'); }
+      hud.hint(!mine ? 'off' : v!.ball.h > 0.45 ? 'air' : now - this.mySkillAt < 1800 || (tm !== null && fr(tm) > 0) ? 'chain' : 'base', feed?.kind === 'local' && typeof document !== 'undefined' && document.body.classList.contains('touch')); }
     hud.score({ teams, colors: [TEAM_COLORS[0], TEAM_COLORS[1]], score: sc, clock: v ? clockText(v.clock) : '0:00', period: per, solo: feed?.kind === 'local', ...(net ? { net } : {}) });
   }
   private wasOrIs() { return this.live || this.wasPlay || (!!this.resultShown && this.resultShown === campSession.client?.state.match) || !!campSession.client?.state.roster; }

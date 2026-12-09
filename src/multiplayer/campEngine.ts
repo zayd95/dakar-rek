@@ -669,7 +669,9 @@ export class CampEngine {
     if (this.t - p.skillAt < (hot ? 0.3 : street ? 0.4 : 0.55)) return;
     const stick = hyp(p.mx, p.mz) > 0.3, chain = street && (hot || this.t - p.skillAt < 1.8);
     const gesture = street && p.human ? decodeTouchSkill(power) : null;
-    const b = this.ball, rel = gesture === 'left' ? -Math.PI / 2 : gesture === 'right' ? Math.PI / 2 : gesture === 'down' ? Math.PI : gesture ? 0 : stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
+    // (a swipe to the side is the screen's side, as the court is filmed — down its length toward the goal attacked: right is +z for the side going +x)
+    const swipe = gesture === 'left' || gesture === 'right' ? ((gesture === 'right' ? 1 : -1) * this.dir(p.team) > 0 ? 0 : Math.PI) : null;
+    const b = this.ball, rel = swipe !== null ? wrap(swipe - p.f) : gesture === 'down' ? Math.PI : gesture ? 0 : stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
     // the defender in front, if one is close
     let opp: EPlayer | null = null, od = 2.7;
     for (const o of this.players) {
@@ -692,7 +694,7 @@ export class CampEngine {
     else if (ar >= 0.45) kind = chain ? 'elastico' : 'stepover';
     else kind = man ? (chain || od <= 0.9 ? 'sombrero' : 'nutmeg') : chain ? 'rainbow' : 'knock';
     p.skillAt = this.t; p.k = SKILL_KINDS.indexOf(kind); p.hit = false; p.ask = null;
-    const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : gesture ? p.f + rel : p.aim;
+    const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : swipe !== null ? swipe : gesture ? p.f + rel : p.aim;
     p.lx = Math.sin(exit); p.lz = Math.cos(exit); p.side = rel >= 0 ? 1 : -1;
     this.stats.skills++;
     this.emit('skill', { who: p.id, team: p.team, d: kind });
