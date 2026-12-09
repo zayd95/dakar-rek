@@ -161,7 +161,7 @@ export class CampHud {
         '<span class="chud-tm t0"><b></b></span><span class="chud-sc s0"><b>0</b></span>' +
         '<span class="chud-ck"><b class="chud-clock">0:00</b><small class="chud-per"></small></span>' +
         '<span class="chud-sc s1"><b>0</b></span><span class="chud-tm t1"><b></b></span>' +
-        '<button type="button" class="chud-x" aria-label="Quitter le match">✕</button>' +
+        '<button type="button" class="chud-x" aria-label="Pause"><i></i><i></i></button>' +
         '<small class="chud-net"></small>' +
       '</div>' +
       '<div class="chud-bn" aria-live="polite"></div>' +
@@ -209,7 +209,7 @@ export class CampHud {
     if (d.clock) sb.querySelector('.chud-clock')!.textContent = v.clock;
     if (d.period) sb.querySelector('.chud-per')!.textContent = v.period;
     if (d.net) { const n = sb.querySelector<HTMLElement>('.chud-net')!; n.textContent = v.net ?? ''; sb.classList.toggle('net', !!v.net); }
-    if (d.solo) sb.classList.toggle('solo', v.solo && !!this.onQuit);
+    if (d.solo) sb.classList.toggle('solo', !!this.onQuit);
     sb.setAttribute('aria-label', `${v.teams[0]} ${v.score[0]} – ${v.score[1]} ${v.teams[1]} · ${v.clock} · ${v.period}`);
   }
 

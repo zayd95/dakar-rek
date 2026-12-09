@@ -70,8 +70,9 @@ export function standSlots(p: CampCrowdPlace, n: number, seed = 1): CrowdSlot[] 
   const r = rng(seed * 13 + 5), out: CrowdSlot[] = [], D = p.dims!, T = p.terraces!, rows = [...new Set(T.map(t => Math.abs(t.z)))].sort((a, b) => a - b);
   const span = D.hx * 0.82;
   for (let k = 0; out.length < n && k < 4000; k++) {
-    const row = rows[Math.min(rows.length - 1, Math.floor(Math.pow(r(), 1.4) * rows.length))], side = (k % 2 ? 1 : -1) as 1 | -1;
-    const t = T.find(q => q.side === side && Math.abs(Math.abs(q.z) - row) < 1e-6)!, x = p.cx + (r() * 2 - 1) * span, z = p.cz + t.z + (r() - 0.5) * 0.3;
+    const row = rows[Math.min(rows.length - 1, Math.floor(Math.pow(r(), 1.4) * rows.length))], sides = [...new Set(T.map(q => q.side))], side = sides[k % sides.length];
+    const t = T.find(q => q.side === side && Math.abs(Math.abs(q.z) - row) < 1e-6); if (!t) continue;
+    const x = p.cx + (r() * 2 - 1) * span, z = p.cz + t.z + (r() - 0.5) * 0.3;
     if (out.some(o => Math.hypot(o.x - x, o.z - z) < 0.7)) continue;
     out.push({ id: `cs${out.length}`, x, y: t.y, z, yaw: side > 0 ? Math.PI : 0, seated: false, tags: [side < 0 ? 's0' : 's1', x < p.cx ? 'west' : 'east', ...(r() < 0.12 ? ['kids'] : [])] });
   }

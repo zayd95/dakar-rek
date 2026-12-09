@@ -30,6 +30,7 @@
 .chud-x { display:none; position:absolute; right:-34px; top:50%; margin-top:-13px; width:26px; height:26px; border:2px solid var(--ch-k); border-radius:50%; background:rgba(14,16,20,.82); color:#fff;
   font:800 12px/1 var(--ch-font); align-items:center; justify-content:center; pointer-events:auto; cursor:pointer; padding:0; }
 .chud-sb.solo .chud-x { display:inline-flex; }
+.chud-x { gap:3px; } .chud-x i { display:block; width:3px; height:10px; border-radius:1px; background:currentColor; }
 /* a goal: the digit pops, the scorers' block pulses */
 .chud-sc.pop > b { animation:chPop .75s cubic-bezier(.2,1.6,.4,1) both; }
 .chud-sc.pop { animation:chFlash .9s ease-out both; }

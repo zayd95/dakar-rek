@@ -1,3 +1,4 @@
+import type { HubId } from '../core/types';
 import * as THREE from 'three';
 import type { PitchDims } from './footballSim';
 
@@ -19,18 +20,34 @@ export const STADIUM_GRASS = 0.16;
 /** The terraces: how many steps, their rise and tread (m), how far from the touchline the first one starts. */
 export const TERRACE = { steps: 5, rise: 0.42, tread: 0.9, from: 5.5 } as const;
 
+/** Each district's own stadium: its name, its pitch (grass, or the sand of a Navétanes ground), its walls and steps, what stands beyond. */
+export interface StadiumStyle {
+  name: string; surface: 'grass' | 'sand';
+  stripes: [string, string]; ground: number; wall: number; band: [number, number]; steps: [number, number];
+  /** Terraces on each touchline (north, south). */
+  sides: [boolean, boolean];
+  beyond: 'houses' | 'towers' | 'sea' | 'palms';
+}
+export const STADIUMS: Record<HubId, StadiumStyle> = {
+  pikine: { name: 'Stade de Pikine', surface: 'sand', stripes: ['#c9a46a', '#c19c62'], ground: 0xb48a56, wall: 0xd9b98a, band: [0xc8302a, 0xe8d6b4], steps: [0xb5a58d, 0xa59680], sides: [true, true], beyond: 'houses' },
+  corniche: { name: 'Stade de la Corniche', surface: 'grass', stripes: ['#3f8a3a', '#46933f'], ground: 0xd8c690, wall: 0xf2f0ea, band: [0x1f6fb3, 0xf2f0ea], steps: [0xc9c4ba, 0xbab5ab], sides: [true, false], beyond: 'sea' },
+  plateau: { name: 'Stade du Plateau', surface: 'grass', stripes: ['#3a8236', '#428c3d'], ground: 0xbcb4a2, wall: 0xb9bcc0, band: [0x2b2f3a, 0xd6d2c8], steps: [0xa9aaa8, 0x9a9b99], sides: [true, true], beyond: 'towers' },
+  mermoz: { name: 'Stade de Mermoz', surface: 'grass', stripes: ['#2f9a46', '#37a44e'], ground: 0xd8c49a, wall: 0xe8eef4, band: [0x2f6fb3, 0xe8eef4], steps: [0xc3c8cf, 0xb4b9c0], sides: [true, true], beyond: 'houses' },
+  almadies: { name: 'Stade des Almadies', surface: 'grass', stripes: ['#45913c', '#4d9a44'], ground: 0xe3d3a3, wall: 0xf3ead3, band: [0x1a7a3c, 0xf3ead3], steps: [0xd6ccb6, 0xc8bea8], sides: [false, true], beyond: 'palms' },
+};
+
 const BOARDS = ['ASC JÀMM', 'NAVÉTANES', 'THIÉBOU JËN CHEZ FATOU', 'QUINCAILLERIE NDIAYE', 'TAXI BAGGAGE', 'ASC DIAMONO', 'BOUTIQUE SERIGNE', 'GARAGE MODOU', 'CRÉDIT TÉLÉPHONE', 'SÀMM SA MBIR'];
 
 /** The grass's texture: stripes across the length, every line of the pitch, at `ppm` pixels a metre. */
-function grassTexture(P: PitchDims, ppm: number): THREE.CanvasTexture {
+function grassTexture(P: PitchDims, ppm: number, st: StadiumStyle): THREE.CanvasTexture {
   const W = Math.round(2 * P.ex * ppm), H = Math.round(2 * P.ez * ppm);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d')!;
   const X = (x: number) => (x + P.ex) * ppm, Z = (z: number) => (z + P.ez) * ppm;
   // the stripes: 12 to the length, two greens
   const n = 12, sw = (2 * P.hx) / n;
-  g.fillStyle = '#3f8a3a'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#3a8236' : '#46933f'; g.fillRect(X(-P.hx + i * sw), Z(-P.hz), sw * ppm + 1, 2 * P.hz * ppm); }
+  g.fillStyle = st.stripes[0]; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? st.stripes[0] : st.stripes[1]; g.fillRect(X(-P.hx + i * sw), Z(-P.hz), sw * ppm + 1, 2 * P.hz * ppm); }
   // the run-off beyond the lines, a little worn
   g.fillStyle = 'rgba(120,100,60,0.18)';
   g.fillRect(0, 0, W, Z(-P.hz) - 1); g.fillRect(0, Z(P.hz) + 1, W, H - Z(P.hz)); g.fillRect(0, 0, X(-P.hx) - 1, H); g.fillRect(X(P.hx) + 1, 0, W - X(P.hx), H);
@@ -106,15 +123,15 @@ export interface Stadium {
 }
 
 /** Builds the ground for a pitch, centred on (cx, cz). */
-export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low' | 'medium' | 'high'): Stadium {
+export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low' | 'medium' | 'high', st: StadiumStyle = STADIUMS.pikine): Stadium {
   const g = new THREE.Group(); g.name = 'camp_stadium'; g.position.set(cx, 0, cz); g.userData.noLod = true;
   const disp: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T) => { disp.push(o); return o; };
   // the sand all round, wide enough that the fog takes over before its edge
-  const sand = new THREE.Mesh(keep(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ color: 0xc9a774 })));
+  const sand = new THREE.Mesh(keep(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ color: st.ground })));
   sand.position.y = 0.1; sand.receiveShadow = true; g.add(sand);
   // the grass and its lines
-  const tex = keep(grassTexture(P, quality === 'low' ? 6 : quality === 'medium' ? 9 : 12));
+  const tex = keep(grassTexture(P, quality === 'low' ? 6 : quality === 'medium' ? 9 : 12, st));
   const grass = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 * P.ex, 2 * P.ez).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ map: tex })));
   grass.position.y = STADIUM_GRASS; grass.receiveShadow = true; g.add(grass);
   // the structures: terraces, the wall, the dugouts, the masts' feet — one mesh with vertex colours
@@ -122,22 +139,24 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   const wallX = P.ex + 3, wallZ = P.ez + TERRACE.from - 1.2, len = 2 * P.hx * 0.86;
   const terraces: Stadium['terraces'] = [];
   for (const side of [-1, 1] as const) {
+    if (!st.sides[side < 0 ? 0 : 1]) continue;
     for (let i = 0; i < TERRACE.steps; i++) {
       const z = side * (P.ez + TERRACE.from + i * TERRACE.tread + TERRACE.tread / 2), y = (i + 1) * TERRACE.rise;
-      L.push({ x: 0, y: y / 2 + 0.1, z, w: len, h: y, d: TERRACE.tread, c: i % 2 ? 0xb9b2a6 : 0xa8a196 });
+      L.push({ x: 0, y: y / 2 + 0.1, z, w: len, h: y, d: TERRACE.tread, c: i % 2 ? st.steps[0] : st.steps[1] });
       terraces.push({ z, side, y: y + 0.1 });
     }
     // the back wall of the terrace, painted in the colours of the flag in long bands
-    L.push({ x: 0, y: (TERRACE.steps * TERRACE.rise + 1.6) / 2 + 0.1, z: side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.2), w: len, h: TERRACE.steps * TERRACE.rise + 1.6, d: 0.3, c: side > 0 ? 0x1a7a3c : 0xd8cfbf });
+    L.push({ x: 0, y: (TERRACE.steps * TERRACE.rise + 1.6) / 2 + 0.1, z: side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.2), w: len, h: TERRACE.steps * TERRACE.rise + 1.6, d: 0.3, c: side > 0 ? st.band[0] : st.band[1] });
     // the dugouts, at the halfway line
-    for (const s of [-1, 1]) L.push({ x: s * 6, y: 1.1, z: side > 0 ? P.ez + 2.2 : -(P.ez + 2.2), w: 5, h: 2, d: 1.6, c: 0x2a4f7a });
   }
+  // the dugouts, at the halfway line on the north side
+  for (const s of [-1, 1]) L.push({ x: s * 6, y: 1.1, z: -(P.ez + 2.2), w: 5, h: 2, d: 1.6, c: st.band[0] });
   // the low wall round the ground (ends behind the goals too)
   for (const side of [-1, 1]) {
-    L.push({ x: 0, y: 0.55, z: side * wallZ, w: 2 * wallX, h: 0.9, d: 0.25, c: 0xe8e2d4 });
-    L.push({ x: side * wallX, y: 0.55, z: 0, w: 0.25, h: 0.9, d: 2 * wallZ, c: 0xe8e2d4 });
+    L.push({ x: 0, y: 0.55, z: side * wallZ, w: 2 * wallX, h: 0.9, d: 0.25, c: st.wall });
+    L.push({ x: side * wallX, y: 0.55, z: 0, w: 0.25, h: 0.9, d: 2 * wallZ, c: st.wall });
     // behind each goal, a high wall of breeze block (the balls stay in)
-    L.push({ x: side * (wallX + 6), y: 2.2, z: 0, w: 0.4, h: 4.2, d: 2 * wallZ + 12, c: 0xcfc6b4 });
+    L.push({ x: side * (wallX + 6), y: 2.2, z: 0, w: 0.4, h: 4.2, d: 2 * wallZ + 12, c: st.wall });
   }
   // the floodlights: four masts at the corners
   const mastH = P.hx >= 45 ? 22 : 16;
@@ -145,11 +164,23 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
     L.push({ x: sx * (P.hx * 0.75), y: mastH / 2, z: sz * (wallZ + 6.5), w: 0.45, h: mastH, d: 0.45, c: 0x7d8288 });
     L.push({ x: sx * (P.hx * 0.75), y: mastH + 0.9, z: sz * (wallZ + 6.5), w: 3.2, h: 1.8, d: 0.4, c: 0xdfe3e6 });
   }
-  // beyond: low houses, their roofs above the wall
-  const r = mulberry(7 + Math.round(P.hx));
-  for (let i = 0; i < (quality === 'low' ? 18 : 34); i++) {
-    const side = i % 2 ? 1 : -1, along = (r() - 0.5) * (2 * P.ex + 60), out = wallZ + 16 + r() * 22, w = 6 + r() * 9, h = 3 + r() * 5, d = 6 + r() * 6;
-    L.push({ x: along, y: h / 2 + 0.1, z: side * out, w, h, d, c: [0xd9a47c, 0xe3c9a6, 0x9db3cf, 0xe58aa0, 0xd9d2c4, 0x8fcf9a][i % 6] });
+  // beyond: the district's own skyline — low houses, the Plateau's towers, the Corniche's and the Almadies' ocean, palms
+  const r = mulberry(7 + Math.round(P.hx) + st.name.length);
+  const nB = quality === 'low' ? 18 : 34;
+  for (let i = 0; i < nB; i++) {
+    const side = i % 2 ? 1 : -1;
+    if ((st.beyond === 'sea' || st.beyond === 'palms') && side > 0) continue;                        // (the sea side: open)
+    const along = (r() - 0.5) * (2 * P.ex + 60), out = wallZ + 16 + r() * 22, tall = st.beyond === 'towers' ? 14 + r() * 26 : 3 + r() * 5;
+    const w = st.beyond === 'towers' ? 9 + r() * 10 : 6 + r() * 9, d = 6 + r() * 6;
+    L.push({ x: along, y: tall / 2 + 0.1, z: side * out, w, h: tall, d, c: [0xd9a47c, 0xe3c9a6, 0x9db3cf, 0xe58aa0, 0xd9d2c4, 0x8fcf9a, 0xc7d5df][i % 7] });
+  }
+  if (st.beyond === 'palms') for (let i = 0; i < 14; i++) {
+    const x = (r() - 0.5) * (2 * P.ex + 30), z = wallZ + 8 + r() * 10, h = 7 + r() * 4;
+    L.push({ x, y: h / 2, z, w: 0.35, h, d: 0.35, c: 0x8a6a48 }); L.push({ x, y: h + 0.2, z, w: 4, h: 0.5, d: 4, c: 0x3f8a3a });
+  }
+  if (st.beyond === 'sea' || st.beyond === 'palms') {
+    const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(900, 320).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ color: 0x2f7fb0 })));
+    sea.position.set(0, 0.13, wallZ + 190); g.add(sea);
   }
   const solid = new THREE.Mesh(keep(boxes(L)), keep(new THREE.MeshLambertMaterial({ vertexColors: true })));
   solid.castShadow = quality !== 'low'; solid.receiveShadow = true; g.add(solid);
