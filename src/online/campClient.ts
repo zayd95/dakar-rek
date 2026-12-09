@@ -259,6 +259,8 @@ export class CampClient {
     const b: CampBody = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f };
     // a body in a move of its own (a tackle's lunge, a slide, on the ground, celebrating) goes where the server takes it
     if (me.st !== 0 && me.st !== 1 && me.st !== 2 && me.st !== 7) return b;
+    // (penalties: the stick aims, it does not run — the server places everyone)
+    if (s!.phase === 'shootout') return b;
     // the run, as the engine steps it (1/60 s steps; slower with the ball at the foot)
     const sub = Math.max(1, Math.round(60 / this.hz)), ball = s!.own === sid;
     // (SPRINT held without the ball in defence is the server's pressing help: not predicted, the server's body is followed)

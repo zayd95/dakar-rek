@@ -282,9 +282,9 @@ describe('Grand Camp control: the change by itself at a loose ball', () => {
     expect(m.bodyOf(1)).toBe(1);
   });
   it('in a whole match no two changes by themselves at a loose ball come closer together than the cooldown', () => {
-    // a person who runs after the ball and never plays it (so every change of body is the match's own doing), three seeds
+    // a person who runs after the ball and never plays it (so every change of body is the match’s own doing), over several seeds (the keeper rolls the ball out to feet now: loose balls are rarer)
     let autos = 0;
-    for (const seed of [3, 4, 5]) {
+    for (const seed of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) {
       const m = new CampMatch([{ sid: 1, team: 0 }], { seed, perSide: 5, hz: 60 }), e = m.sim;
       let body = m.bodyOf(1), last = -9;
       for (let i = 0; i < 60 * 90 && m.stage !== 'over'; i++) {
@@ -445,7 +445,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
 
 describe('Grand Camp control: on the wire', () => {
   it('a real match’s `ctl` survives the wire as it changes; the client accepts the frame; version 3', () => {
-    expect(CAMP_VERSION).toBe(8);
+    expect(CAMP_VERSION).toBe(9);
     const m = match([{ sid: 1, team: 0 }, { sid: 7, team: 1 }]), e = m.sim, [a] = ais(m, 0), opp = ais(m, 1);
     put(m, 1, 12, -8); put(m, a, -6.5, 0.4); put(m, opp[0], -5, 0, -Math.PI / 2); put(m, 7, 15, 10);
     giveBall(e, opp[0], 0.4); m.step();

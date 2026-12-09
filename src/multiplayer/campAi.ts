@@ -151,6 +151,8 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
   if (e.pass && e.pass.to === p.id) return receive(e, p, r);
   const rank = r.order.indexOf(p);
   if (team === p.team) {
+    // our keeper has it: the back line splits and the midfield drops to give him a ball to play (building from the back)
+    if (o && o.keeper && e.phase === 'play' && !e.street) return buildUp(e, p, o);
     // our ball: a loose pass of ours is met by its receiver; the others find space
     return support(e, p);
   }
@@ -176,6 +178,8 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
     return mark(e, p, r, q);
   }
   if (!o) { const s = shape(e, p, false, T2); go(p, s.x, s.z, 0.8, 0.8); return; }
+  // the keeper holds it: nobody runs at him — back into shape, a man each (the first ball out is pressed instead)
+  if (o.keeper && o.st === ST.hold) return mark(e, p, r, null);
   // (Petit Camp, no keeper: « △ » held by a person of the side — the teammate best placed goes to the man on the ball, goal-side, and tries for it;
   // the goal's guard keeps the goal unless he is the only one near)
   if (e.street && !e.players.some(q => q.keeper) && e.rushUntil[p.team] > e.t && !p.human) {
@@ -435,6 +439,9 @@ function showFor(e: CampEngine, p: EPlayer): boolean {
 /** The teammates worth a pass, the best one: free, the line to him clear, further up; a person gets the ball (more so when calling). */
 function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
   const b = e.ball, d = e.dir(p.team);
+  // pressed in our own half: the ball back to the keeper is a real option (he plays it on with his feet: CampEngine.backPass)
+  let pressed = 99; for (const o of e.players) if (o.team !== p.team && !o.keeper) pressed = Math.min(pressed, hyp(o.x - p.x, o.z - p.z));
+  const backOk = !set && !e.street && pressed < 3.2 && b.x * d < -e.P.hx * 0.25;
   let best: PassOpt | null = null;
   for (const q of e.players) {
     if (q.team !== p.team || q === p || q.st === ST.down) continue;
@@ -457,7 +464,7 @@ function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
     const prog = (q.x - b.x) * d, gd = hyp(d * e.P.hx - q.x, q.z);
     const lob = risk > 0.5 && D > 12 && open > 3.5;
     const big = Math.max(0, e.P.hx / 20 - 1);
-    let score = prog * (0.22 + 0.08 * big) - (prog < -3 ? big * 0.6 : 0) + Math.min(open, 6) * 0.42 - (lob ? 0.9 : risk * 2.6) - Math.abs(D - 10) * 0.06 + (gd < 13 ? 1.3 : 0) - (q.keeper ? 2 : 0);
+    let score = prog * (0.22 + 0.08 * big) - (prog < -3 ? big * 0.6 : 0) + Math.min(open, 6) * 0.42 - (lob ? 0.9 : risk * 2.6) - Math.abs(D - 10) * 0.06 + (gd < 13 ? 1.3 : 0) - (q.keeper ? (backOk && open > 5 && risk < 0.3 ? -1.2 : 2) : 0);
     if (q.human) score += 0.9 + (q.call > e.t ? 3.2 : 0) + (open > 3 && prog > 0 ? 0.8 : 0);
     if (!best || score > best.score) best = { p: q, score, lob };
   }
@@ -587,6 +594,54 @@ function dribble(e: CampEngine, p: EPlayer): { dx: number; dz: number; score: nu
   return best;
 }
 
+// ------------------------------------------------------------------ building from the back
+/**
+ * Our keeper has the ball: the deepest two split wide to the edges of his box, the next one drops into the space in front of it to show, the
+ * others push up into their shape (the wide men high, a forward on the last line for the long one). Each moves to stand free of his marker.
+ */
+function buildUp(e: CampEngine, p: EPlayer, g: EPlayer) {
+  const d = e.dir(p.team), own = -d * e.P.hx, f = e.shapes[p.team], big = e.P.hx > 40;
+  // (the side's places from the deepest)
+  const order = e.players.filter(q => q.team === p.team && !q.keeper && q.st !== ST.down).sort((a, c) => f[clamp(a.slot, 0, f.length - 1)][0] - f[clamp(c.slot, 0, f.length - 1)][0] || a.id - c.id);
+  const i = order.indexOf(p), box = big ? 17 : 11;
+  let tx: number, tz: number;
+  if (i === 0 || i === 1) {
+    // the two centre-backs: either side of the box's edge, level with it
+    const side = order.length > 1 ? (f[clamp(order[0].slot, 0, f.length - 1)][1] <= f[clamp(order[1].slot, 0, f.length - 1)][1] ? (i === 0 ? -1 : 1) : (i === 0 ? 1 : -1)) : 1;
+    tx = own + d * (box - 1); tz = side * (big ? 20 : 12);
+  } else if (i === 2) {
+    // the one who drops: in front of the box, on the keeper's side of the pitch
+    tx = own + d * (box + (big ? 9 : 6)); tz = clamp(g.z * 0.4, -6, 6);
+  } else {
+    const s = shape(e, p, true, T2); tx = s.x; tz = s.z;
+  }
+  // free of the nearest opponent: a step away from him
+  let near: EPlayer | null = null, nd = 4;
+  for (const o of e.players) if (o.team !== p.team && !o.keeper) { const dd = hyp(o.x - tx, o.z - tz); if (dd < nd) { nd = dd; near = o; } }
+  if (near) { const k = (4 - nd) / (nd || 1); tx += (tx - near.x) * k * 0.8; tz += (tz - near.z) * k * 0.8; }
+  tx = clamp(tx, -e.P.hx + 2, e.P.hx - 2); tz = clamp(tz, -e.P.hz + 1.2, e.P.hz - 1.2);
+  go(p, onside(e, p, tx), tz, 0.85, 0.5);
+  face(p, g.x, g.z);
+  if (i === 2 && hyp(p.x - tx, p.z - tz) < 2) p.call = e.t + 0.3;
+}
+/**
+ * The keeper's choice with the ball: in his hands — rolled out to a defender free at the edge of the box, thrown to a man further out, or kicked
+ * long to the forward when nobody short is free; at his feet — passed to a free defender, lofted forward, or cleared when he is pressed.
+ */
+function gkChoose(e: CampEngine, p: EPlayer, hands: boolean, press = 99) {
+  const d = e.dir(p.team), up = d > 0 ? Math.PI / 2 : -Math.PI / 2;
+  if (!hands && press < 3.2) { const q = e.gkTarget(p, up, 1.3, 20, 60); e.gkFeet(p, q ? 'lob' : 'clear', q?.id ?? -1, q ? -1 : up + (p.z >= 0 ? 0.35 : -0.35) * d, 1); return; }
+  const short = e.gkTarget(p, up, 1.75, 5, hands ? 22 : 26);
+  const mid = hands ? e.gkTarget(p, up, 1.4, 16, 38) : null;
+  const open = (q: EPlayer | null) => { if (!q) return 0; let m = 9; for (const o of e.players) if (o.team !== p.team) m = Math.min(m, hyp(o.x - q.x, o.z - q.z)); return m; };
+  if (short && open(short) > (hands ? 4 : 5)) { if (hands) e.gkHand(p, 'roll', short.id, -1); else e.gkFeet(p, 'pass', short.id, -1, 0.5); return; }
+  if (mid && open(mid) > 4.5) { e.gkHand(p, 'throw', mid.id, -1); return; }
+  const long = e.gkTarget(p, up, 1.2, 25, 70);
+  if (hands) e.gkHand(p, 'punt', long?.id ?? -1, up);
+  else if (press > 7 && p.held < 1.6 && short) return;                                // (time: he waits for a man to come free)
+  else e.gkFeet(p, 'lob', long?.id ?? -1, up, 1);
+}
+
 // ------------------------------------------------------------------ the keeper
 function keeper(e: CampEngine, p: EPlayer, opp: TeamRead) {
   const b = e.ball, d = e.dir(p.team), own = -d * e.P.hx, a = p.ai;
@@ -595,22 +650,36 @@ function keeper(e: CampEngine, p: EPlayer, opp: TeamRead) {
   if (p.st === ST.hold) {
     p.mx = p.mz = 0;
     turnTo(own + d * 10, 0);
-    if (p.t < p.d) return;
-    // thrown to a free teammate (a person first), else kicked long
-    let best: EPlayer | null = null, bs = -Infinity;
-    for (const q of e.players) {
-      if (q.team !== p.team || q === p) continue;
-      const D = hyp(q.x - p.x, q.z - p.z);
-      if (D < 5 || D > 24) continue;
-      let open = 8;
-      for (const o of e.players) if (o.team !== p.team) open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
-      const sc = open - D * 0.12 + (q.human ? 1.5 : 0) + (q.call > e.t ? 3 : 0);
-      if (open > 3.2 && sc > bs) { bs = sc; best = q; }
-    }
-    e.release2(p, best?.id ?? -1, !best);
+    // he holds it, looks up while his side shows for it (a person of his side chooses with a button: CampEngine.gkCommand); then the best ball
+    const person = e.players.some(q => q.team === p.team && q.human);
+    if (p.t < (person ? 4.2 : p.d)) return;
+    gkChoose(e, p, true);
     return;
   }
   if (p.st !== ST.free) return;
+  // the ball at his feet (a pass back to him: no hands): a touch to settle, a look, then a pass to a man free — or cleared when he is pressed
+  if (e.owner === p.id && e.phase === 'play') {
+    p.mx = p.mz = 0;
+    turnTo(own + d * 12, b.z * 0.3);
+    let press = 99; for (const o of e.players) if (o.team !== p.team) press = Math.min(press, hyp(o.x - p.x, o.z - p.z));
+    const person = e.players.some(q => q.team === p.team && q.human);
+    if (!e.canKick(p) || p.held < (press < 3.5 ? 0.15 : person ? 1.1 : 0.45)) return;
+    if (a.think > 0) return;
+    a.think = 0.2;
+    gkChoose(e, p, false, press);
+    return;
+  }
+  // our ball, back in our half: he steps up behind it — the pass back is always on
+  if (e.ownerTeam() === p.team && e.owner >= 0 && e.phase === 'play' && (b.x - own) * d < e.P.hx * 0.9) {
+    const o2 = e.get(e.owner);
+    if (o2 && !o2.keeper) {
+      const back = clamp(((o2.x - own) * d) * 0.22, 2, e.P.hx > 40 ? 11 : 7);
+      go(p, own + d * back, clamp(o2.z * 0.3, -e.P.post * 1.4, e.P.post * 1.4), 0.6, 0.3); turnTo(b.x, b.z);
+      return;
+    }
+  }
+  // a ball played back to him: he goes to meet it (on his feet)
+  if (e.pass && e.pass.to === p.id && e.phase === 'play') { meet(e, p, T1); go(p, T1.x, T1.z, 1, 0.08); turnTo(b.x, b.z); return; }
   if (e.phase !== 'play') { go(p, own + d * 0.9, 0, 0.6, 0.2); turnTo(b.x, b.z); return; }
   const dist = hyp(b.x - own, b.z), sp = hyp(b.vx, b.vz);
   // a shot: where it crosses his line, a dive after the time it takes him to see it

@@ -177,6 +177,7 @@ export class CampHud {
         '<small class="chud-net"></small>' +
       '</div>' +
       '<div class="chud-sty" aria-hidden="true"><b class="chud-sp p0">0</b><span class="chud-dm d0"><i></i></span><em>STYLE</em><span class="chud-dm d1"><i></i></span><b class="chud-sp p1">0</b></div>' +
+      '<div class="chud-pk" role="status" aria-live="polite"></div>' +
       '<div class="chud-pop" aria-live="off"></div>' +
       '<div class="chud-hint" aria-hidden="true"></div>' +
       '<button type="button" class="chud-doff" aria-label="DOFF"><b>DOFF</b><small>prêt</small></button>' +
@@ -187,6 +188,7 @@ export class CampHud {
     this.bannerEl = el.querySelector('.chud-bn');
     this.miniWrap = el.querySelector('.chud-mini');
     this.mini = el.querySelector('canvas');
+    this.pk = el.querySelector('.chud-pk');
     this.sty = el.querySelector('.chud-sty'); this.popEl = el.querySelector('.chud-pop'); this.doffBtn = el.querySelector('.chud-doff'); this.burnEl = el.querySelector('.chud-burn');
     if (this.doffBtn && typeof this.doffBtn.addEventListener === 'function') this.doffBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); opts.onDoff?.(); });
     const x = el.querySelector('.chud-x');
@@ -230,6 +232,26 @@ export class CampHud {
     if (d.net) { const n = sb.querySelector<HTMLElement>('.chud-net')!; n.textContent = v.net ?? ''; sb.classList.toggle('net', !!v.net); }
     if (d.solo) sb.classList.toggle('solo', !!this.onQuit);
     sb.setAttribute('aria-label', `${v.teams[0]} ${v.score[0]} – ${v.score[1]} ${v.teams[1]} · ${v.clock} · ${v.period}`);
+  }
+
+  // ------------------------------------------------------------ Grand Camp: the shootout's score
+  private pk: HTMLElement | null = null; private pkKey = '';
+  /** Under the score while penalties are taken: each side's kicks so far (scored, missed; the five to come as empty marks), whose turn (null: hidden). */
+  pens(v: { teams: [string, string]; kicks: [boolean[], boolean[]]; turn: 0 | 1 | null } | null) {
+    const el = this.el, pk = this.pk; if (!el || !pk) return;
+    const key = v ? `${v.kicks[0].map(Number).join('')}|${v.kicks[1].map(Number).join('')}|${v.turn}|${v.teams.join('|')}` : '';
+    if (key === this.pkKey) return;
+    this.pkKey = key;
+    el.classList.toggle('pens', !!v);
+    if (!v) { pk.innerHTML = ''; return; }
+    const n = Math.max(5, v.kicks[0].length, v.kicks[1].length);
+    const row = (i: 0 | 1) => {
+      const k = v.kicks[i], marks = Array.from({ length: n }, (_, j) => j < k.length ? `<i class="${k[j] ? 'ok' : 'no'}"></i>` : j === k.length && v.turn === i ? '<i class="nx"></i>' : '<i></i>').join('');
+      const goals = k.filter(Boolean).length;
+      return `<span class="chud-pr${v.turn === i ? ' up' : ''}" style="--tc:${hex(this.colors[i])}"><b>${teamCode(v.teams[i])}</b><span class="chud-pm">${marks}</span><em>${goals}</em></span>`;
+    };
+    pk.innerHTML = row(0) + row(1);
+    pk.setAttribute('aria-label', `Tirs au but · ${v.teams[0]} ${v.kicks[0].filter(Boolean).length} – ${v.kicks[1].filter(Boolean).length} ${v.teams[1]}`);
   }
 
   // ------------------------------------------------------------ Petit Camp: Style, the chain, DOFF

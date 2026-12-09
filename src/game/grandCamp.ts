@@ -125,6 +125,8 @@ const BW = new THREE.Vector3(), AXIS = new THREE.Vector3(), QB = new THREE.Quate
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** An angle brought into −π…π. */
+const wrapA = (a: number) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
 class GrandCamp implements GameModule {
   readonly name = 'grandCamp';
   private ctx!: GameCtx;
@@ -152,7 +154,9 @@ class GrandCamp implements GameModule {
   private pad: HTMLElement | null = null; private padShown = false; private padKey = '';
   private offEvent: (() => void) | null = null; private boundFeed: CampFeed | null = null;
   private wasPlay = false; private resultShown: string | null = null; private awayT = 0; private unreadyAsked = false; private overAt = 0; private localOverT = 0;
-  private cam = { x: 0, z: 0, d: 18, ok: false, shake: 0, close: false, cx: 0, cy: 8, cz: 0, lx: 0, lz: 0, pro: false };
+  private cam = { x: 0, z: 0, d: 18, ok: false, shake: 0, close: false, cx: 0, cy: 8, cz: 0, lx: 0, lz: 0, pro: false, pen: false };
+  /** The notch on my ring that shows which way my body faces (turned smoothly to it). */
+  private dirTip: THREE.Mesh | null = null; private tipYaw = 0;
   /** After a goal: whose celebration the camera goes close to, until when (the module's clock, s). */
   private goalCam: { who: number; team: 0 | 1; until: number } | null = null;
   private near0 = -1;
@@ -187,6 +191,11 @@ class GrandCamp implements GameModule {
   }
   private doffReady() { const t = this.myTeam(); return t !== null && !!this.dims().street && this.sty.meter[t] >= 1 && this.sty.burn[t] < performance.now(); }
   private containBy = new Set<string>();
+  /** Grand Camp's shootout as the events tell it: each side's kicks, whose kick now (its taker), whether it is struck, how the last one went. */
+  private pen: { kicks: [boolean[], boolean[]]; team: 0 | 1; who: number; shot: boolean; res: string | null } | null = null;
+  /** The stick on the ground (world x, z; length ≤ 1): it aims a penalty. */
+  private stickW = { x: 0, z: 0 };
+  private aim: THREE.Mesh | null = null; private aimA = 0;
   private pitchT: Target | null = null;
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
    *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
@@ -241,6 +250,12 @@ class GrandCamp implements GameModule {
     };
     this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.46, 0.51, 0xffffff, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8); this.thru = flat(0.5, 0.74, 0xffd24a, 0.9);
     { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
+    // the way my body faces: a small notch on the ring's outer edge, in the ring's own white — part of the ring, not a floating arrow
+    {
+      const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute([-0.2, 0, 0.68, 0.2, 0, 0.68, 0, 0, 1.04], 3));
+      this.dirTip = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+      this.dirTip.visible = false; this.dirTip.userData.noLod = true; this.dirTip.renderOrder = 2;
+    }
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.mark.rotation.x = Math.PI; this.mark.visible = false; this.mark.userData.noLod = true;
     // the pass line: a dashed ribbon on the ground from my feet to the teammate a pass would go to, an arrowhead at his end
@@ -257,7 +272,7 @@ class GrandCamp implements GameModule {
       this.arc = new THREE.Points(ap, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
       this.arc.visible = false; this.arc.userData.noLod = true; this.arc.renderOrder = 3; this.arc.frustumCulled = false;
     }
-    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!, this.arc!, this.thru!);
+    g.add(this.ball, this.blob, this.halo, this.ring, this.dirTip!, this.target, this.mark, this.line!, this.arrow!, this.arc!, this.thru!);
     ctx.extra.add(g);
     this.group = g;
     this.fx = new CampFx(g, ctx.quality() === 'low' ? 'low' : ctx.quality() === 'high' ? 'high' : 'medium');
@@ -379,7 +394,7 @@ class GrandCamp implements GameModule {
     this.crowd.group.visible = on;
     if (!on) return;
     const v = this.view, pt = this.pitch;
-    this.crowd.tension(v && v.phase === 'play' ? clamp((Math.abs(v.ball.x) - 10) / 8, 0, 1) : 0);
+    this.crowd.tension(v && v.phase === 'play' ? clamp((Math.abs(v.ball.x) - 10) / 8, 0, 1) : v && v.phase === 'shootout' ? (this.pen && !this.pen.res ? 1 : 0.35) : 0);
     this.crowd.update(dt, ctx.camera, v && pt ? { x: pt.x + v.ball.x, z: pt.z + v.ball.z } : null);
   }
   /** A match of mine is being played (or its result shown). */
@@ -493,7 +508,7 @@ class GrandCamp implements GameModule {
     if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
     this.drawBodies(v, dt);
     this.drawBall(v, dt);
-    if (this.demo) { for (const m of [this.halo, this.ring, this.mark, this.target, this.line, this.arrow, this.arc]) if (m) m.visible = false; this.passTo = -1; if (v.me) { this.glide.x = v.me.x; this.glide.z = v.me.z; } } else this.drawMarks(v, dt);
+    if (this.demo) { for (const m of [this.halo, this.ring, this.dirTip, this.mark, this.target, this.line, this.arrow, this.arc]) if (m) m.visible = false; this.passTo = -1; if (v.me) { this.glide.x = v.me.x; this.glide.z = v.me.z; } } else this.drawMarks(v, dt);
     this.taps(v);
     this.netSwing(dt);
     this.drawExtras(v, dt);
@@ -503,7 +518,7 @@ class GrandCamp implements GameModule {
   pilot(_ctx: GameCtx, _dt: number, move: { x: number; z: number }) {
     const feed = this.feed;
     if (!this.live || !this.pitch || !feed) return null;
-    this.stickMag = Math.hypot(move.x, move.z);
+    this.stickMag = Math.hypot(move.x, move.z); this.stickW.x = move.x; this.stickW.z = move.z;
     if (this.stickMag > 0.12) this.face = Math.atan2(move.x, move.z);
     this.autoSprint(move, _dt);
     // DOFF has priority for one frame, without overwriting a queued pass, shot or skill.
@@ -554,6 +569,8 @@ class GrandCamp implements GameModule {
       cam.close = true;
       return true;
     }
+    if (v.phase === 'shootout') return this.penCam(ctx, dt, v, D, sh);
+    cam.pen = false;
     if (CP.preset === 'pro' || CP.preset === 'street') return this.proCam(ctx, dt, v, D, T, CP, side, sh);
     cam.pro = false;
     // where to look: the ball, a little ahead of a pass; pulled toward my body; toward the goal a team is attacking
@@ -585,6 +602,22 @@ class GrandCamp implements GameModule {
     this.lens(ctx, T.fov, beyond > 0 ? Math.max(0.3, Math.hypot(beyond, up) * 0.82 - 1.2) : 0.3);
     ctx.camera.position.copy(CF); ctx.camera.lookAt(CL);
     ctx.follow.yaw = stickYaw(CP.preset, side, 1);
+    return true;
+  }
+  /**
+   * Penalties: low behind the spot and a little to one side, the goal filling the picture — the taker's run, the keeper's line, the net. The stick's
+   * up is toward the goal (its right the picture's right): it aims the kick, and it chooses the keeper's side. When the ball is in, it eases in.
+   */
+  private penCam(ctx: GameCtx, dt: number, v: CampView, D: PitchDims, sh: number): boolean {
+    const cam = this.cam, pt = this.pitch!, spot = D.hx - (D.hx > 40 ? 11 : 9), done = !!this.pen?.res;
+    const tx = spot - (done ? 5.2 : 7.4), ty = done ? 1.9 : 2.35, tz = done ? 0.6 : 1.1;
+    const k = !cam.ok || !cam.pen ? 1 : 1 - Math.exp(-dt * 2.2);
+    cam.cx += (tx - cam.cx) * k; cam.cy += (ty - cam.cy) * k; cam.cz += (tz - cam.cz) * k; cam.ok = true; cam.close = true; cam.pen = true;
+    CF.set(pt.x + cam.cx, PITCH_GRASS + cam.cy + sh, pt.z + cam.cz);
+    CL.set(pt.x + D.hx + 0.5, PITCH_GRASS + 1.05, pt.z + (done ? clamp(v.ball.z * 0.3, -1.5, 1.5) : 0));
+    this.lens(ctx, D.hx > 40 ? 38 : 42, 0.3);
+    ctx.camera.position.copy(CF); ctx.camera.lookAt(CL);
+    ctx.follow.yaw = Math.PI / 2;
     return true;
   }
   /**
@@ -679,7 +712,7 @@ class GrandCamp implements GameModule {
     const lines = ['Avec le ballon : ✕ passe · □ tir (maintiens pour la force) · ○ centre · △ profondeur', 'Sans le ballon : ✕ maintenu pour contenir · □ tacle · ○ tacle glissé · CHANGER de joueur'];
     lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 3500 + i * 6500));
   }
-  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow, this.arc, this.thru]) if (m) m.visible = false; this.passTo = -1; }
+  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.dirTip, this.mark, this.target, this.line, this.arrow, this.arc, this.thru]) if (m) m.visible = false; this.passTo = -1; }
   /** « △ »: where the through ball was put, for a moment — a sand ring on the grass that the runner and the ball meet at. */
   private thru: THREE.Mesh | null = null; private thruAt: { x: number; z: number; t: number } | null = null;
   private drawThru() {
@@ -803,8 +836,9 @@ class GrandCamp implements GameModule {
     const base = { vx: p.vx, vz: p.vz, layer: null as string | null, dribble: v.own === p.sid && p.st === ST.free, move: null as string | null, u: 0 };
     switch (p.st) {
       case ST.windup: case ST.follow: {
-        const kind = KICK_KINDS[p.k], clip = kind === 'shot' ? (b.power ? 'PowerShot' : 'Shot') : kind === 'lob' || kind === 'clear' ? 'Long' : kind === 'throw' ? 'ThrowIn' : 'Pass';
-        const name = clip === 'ThrowIn' ? clip : clip + b.foot, c = cont(clip);
+        // (a keeper's ball from his hands: rolled out, thrown overarm, kicked out of them)
+        const kind = KICK_KINDS[p.k], clip = kind === 'roll' ? 'GkRoll' : kind === 'punt' ? 'GkPunt' : kind === 'throw' && keeper ? 'GkThrow' : kind === 'shot' ? (b.power ? 'PowerShot' : 'Shot') : kind === 'lob' || kind === 'clear' ? 'Long' : kind === 'throw' ? 'ThrowIn' : 'Pass';
+        const name = clip === 'ThrowIn' || clip.startsWith('Gk') ? clip : clip + b.foot, c = cont(clip);
         return { ...base, move: name, u: p.st === ST.windup ? u * c : c + u * (1 - c) };
       }
       case ST.tackle: return { ...base, move: 'Tackle' + b.foot, u };
@@ -882,6 +916,8 @@ class GrandCamp implements GameModule {
   /** My ring and marker, the ring of the teammate a pass would go to. */
   private drawMarks(v: CampView, dt: number) {
     const pt = this.pitch!, ring = this.ring, mark = this.mark, tg = this.target, team = this.myTeam();
+    if (v.phase === 'shootout' || this.aimA > 0.01) this.drawAim(v, dt);
+    if (v.phase === 'shootout') { for (const m of [ring, mark, tg, this.line, this.arrow, this.arc, this.dirTip]) if (m) m.visible = false; this.passTo = -1; return; }
     if (!ring || !mark || !tg || !v.me || team === null) return;
     const col = TEAM_COLORS[team];
     ring.visible = true; mark.visible = true;
@@ -889,6 +925,14 @@ class GrandCamp implements GameModule {
     const charge = this.hold >= 0 ? clamp(this.hold / SHOT_FULL, 0, 1) : 0;
     ring.scale.setScalar(1 + charge * 0.55);
     (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : 0xffffff);
+    // the notch turns with my body's real facing (eased, never a snap), and grows and colours with the ring
+    const tip = this.dirTip;
+    if (tip) {
+      const f = v.me.f, jump = !tip.visible;
+      this.tipYaw = jump ? f : this.tipYaw + wrapA(f - this.tipYaw) * Math.min(1, dt * 16);
+      tip.visible = true; tip.position.copy(ring.position); tip.position.y += 0.002; tip.rotation.set(0, this.tipYaw, 0); tip.scale.setScalar(1 + charge * 0.55);
+      (tip.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : 0xffffff);
+    }
     mark.position.set(pt.x + this.glide.x, PITCH_FEET + 2.3 + Math.sin(performance.now() / 260) * 0.06, pt.z + this.glide.z);
     (mark.material as THREE.MeshBasicMaterial).color.setHex(col);
     // the pass line, while the ball is at my feet: to the teammate a pass would go to now, by where the stick points (src/multiplayer/campEngine.ts
@@ -921,6 +965,25 @@ class GrandCamp implements GameModule {
         arrow.position.set(pt.x + fx + ux * b, PITCH_GRASS + 0.03, pt.z + fz + uz * b); arrow.rotation.set(0, yaw, 0);
       }
     }
+  }
+  /**
+   * Our penalty: where the stick aims it, on the goal itself — a thin sand ring on the plane of the posts (across with the stick's side, higher
+   * with it pushed up), as the engine reads the stick (src/multiplayer/campEngine.ts `penAsk`); held □ grows it. Gone once it is struck.
+   */
+  private drawAim(v: CampView, dt: number) {
+    const pt = this.pitch, g = this.group; if (!pt || !g) return;
+    if (!this.aim) {
+      this.aim = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 32), new THREE.MeshBasicMaterial({ color: 0xd8b47f, transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+      this.aim.rotation.y = -Math.PI / 2; this.aim.renderOrder = 4; this.aim.userData.noLod = true; this.aim.visible = false; g.add(this.aim);
+    }
+    const team = this.myTeam(), P = this.pen, mine = v.phase === 'shootout' && !!P && team !== null && P.team === team && !P.shot && !P.res;
+    this.aimA += ((mine ? 1 : 0) - this.aimA) * Math.min(1, dt * (mine ? 8 : 5));
+    const m = this.aim; m.visible = this.aimA > 0.02; if (!m.visible) return;
+    const D = this.dims(), post = D.post - 0.32, bar = D.bar - 0.25, s = this.stickW, on = Math.hypot(s.x, s.z) > 0.25;
+    const z = on ? clamp(s.z, -1, 1) * post : 0, h = 0.25 + (on ? clamp(s.x, 0, 1) : 0.35) * (bar - 0.25);
+    const charge = this.hold >= 0 ? clamp(this.hold / SHOT_FULL, 0, 1) : 0;
+    m.position.set(pt.x + D.hx - 0.05, PITCH_GRASS + h, pt.z + z); m.scale.setScalar(1 + 0.08 * Math.sin(this.clock * 6) + charge * 0.6);
+    (m.material as THREE.MeshBasicMaterial).opacity = 0.85 * this.aimA; (m.material as THREE.MeshBasicMaterial).color.setHex(charge > 0.85 ? 0xf2c12e : 0xd8b47f);
   }
   /** A set piece's flight to the man offered: dots along it, from the hands (a throw-in's arc) or the ball (a pass along the grass, a cross). */
   private drawArc(v: CampView, to: CampViewPlayer | null, dt: number) {
@@ -979,7 +1042,7 @@ class GrandCamp implements GameModule {
     if (!feed || !ctx) return;
     const S = this.sound, me = feed.me();
     switch (e.k) {
-      case 'pass': if (e.d !== 'throw') S.kick(e.d === 'lob' || e.d === 'clear' ? 0.6 : 0.35); break;
+      case 'pass': if (e.d !== 'throw' && e.d !== 'gk-throw' && e.d !== 'roll') S.kick(e.d === 'lob' || e.d === 'clear' || e.d === 'punt' ? 0.6 : 0.35); break;
       case 'shot': S.kick(0.95); break;
       case 'tackle': case 'slide': case 'block': S.tackle(); break;
       case 'post': S.post(); break;
@@ -1011,15 +1074,20 @@ class GrandCamp implements GameModule {
     // the people: a teammate shouting for it, the crowd reacting to what it saw
     if (e.k === 'pass' && ours && e.to !== undefined && e.to !== me && Math.random() < 0.35) S.call('here');
     if (e.k === 'pass' && e.d === 'through' && e.at && ours && !this.demo) { this.thruAt = { x: e.at[0], z: e.at[1], t: this.clock }; S.kick(0.55); }
-    if (e.k === 'shot') this.shotAt = performance.now();
+    if (e.k === 'shot') { this.shotAt = performance.now(); if (e.d === 'pen' && this.pen) this.pen.shot = true; }
     if (e.k === 'out' && e.d === 'goal-kick' && performance.now() - this.shotAt < 2500) S.react('miss');
     if (e.k === 'skill' && e.who === me) this.mySkillAt = performance.now();
     if (e.k === 'skill' && (e.d === 'nutmeg' || e.who === me)) { S.react(e.d === 'nutmeg' ? 'nutmeg' : 'dribble'); if (ours && Math.random() < 0.5) S.call('nice'); }
     if ((e.k === 'tackle' || e.k === 'slide') && e.d === 'won') S.react('tackle');
     if (e.k === 'save') S.react('save');
+    // our keeper has it in his hands (Grand Camp): the first few times, how to tell him where it goes — the same buttons
+    if (ours && !this.demo && !this.dims().street && (e.k === 'catch' || (e.k === 'save' && e.d === 'catch' ))) {
+      let n = 0; try { n = Number(localStorage.getItem('dakarrek.camp.gktips') ?? '0') || 0; if (n < 3) localStorage.setItem('dakarrek.camp.gktips', String(n + 1)); } catch { n = 3; }
+      if (n < 3) ctx.toast('🧤 Ton gardien a le ballon : ✕ court · ○ long · □ dégagement · △ profondeur');
+    }
     if (e.k === 'post') S.react('post');
     if (e.k === 'goal') { S.react('goal'); S.call('goal'); }
-    if (e.k === 'full' && !this.demo) { const sc = e.sc ?? v?.score ?? [0, 0]; S.react(team !== null && sc[team] > sc[1 - team] ? 'win' : team !== null && sc[team] < sc[1 - team] ? 'lose' : 'post'); }
+    if (e.k === 'full' && !this.demo) { const sc = e.sc ?? v?.score ?? [0, 0], won = e.team !== undefined && e.d?.startsWith('tab:') ? (e.team === team ? 1 : -1) : team !== null ? Math.sign(sc[team] - sc[1 - team]) : 0; S.react(won > 0 ? 'win' : won < 0 ? 'lose' : 'post'); }
     // Petit Camp's Style: the side's total and meter ride on the event; a moment worth showing is shown
     // Style is reset when a new feed is attached, never on a restart.
     if (e.k === 'style' && e.team !== undefined && e.d) {
@@ -1057,6 +1125,22 @@ class GrandCamp implements GameModule {
         else if (e.who === me) hud?.banner(e.d === 'stepover' ? 'Passement de jambes !' : 'Beau geste !', 'good');
         return;
       case 'half': hud?.banner('Mi-temps', 'neutral'); return;
+      case 'shootout': {
+        this.pen = { kicks: [[], []], team: e.team ?? 0, who: -1, shot: false, res: null };
+        hud?.banner('Tirs au but !', 'neutral'); S.whistle(2); S.crowd('goal');
+        let n = 0; try { n = Number(localStorage.getItem('dakarrek.camp.pentips') ?? '0') || 0; if (n < 2) localStorage.setItem('dakarrek.camp.pentips', String(n + 1)); } catch { n = 2; }
+        if (n < 2) { ctx.toast('🎯 Ton tir : vise avec le stick (côté et hauteur) · □ maintenu = puissance'); setTimeout(() => { if (this.live) ctx.toast('🧤 Leur tir : stick du côté choisi + un bouton pour plonger'); }, 4200); }
+        return;
+      }
+      case 'pen': {
+        const P = this.pen ??= { kicks: [[], []], team: e.team ?? 0, who: -1, shot: false, res: null }, T = e.team ?? 0;
+        if (e.d === 'set') { P.team = T; P.who = e.who ?? -1; P.shot = false; P.res = null; S.whistle(1); return; }
+        P.kicks[T].push(e.d === 'goal'); P.res = e.d ?? 'miss';
+        if (e.d === 'goal') { hud?.banner(ours ? 'But !' : `But · ${teams[T]}`, ours ? 'good' : 'bad'); S.net(); S.crowd('goal'); this.cam.shake = 0.3; if (this.view && this.live) this.netHit(this.view); if (pt && ours) fx?.confetti(pt.x + this.dims().hx, pt.z); }
+        else hud?.banner(e.d === 'save' ? (ours ? 'Arrêté…' : 'Quel arrêt !') : e.d === 'post' ? 'Poteau !' : (ours ? 'À côté…' : 'À côté !'), ours ? 'bad' : 'good');
+        if (e.d !== 'goal') S.react(e.d === 'save' ? 'save' : e.d === 'post' ? 'post' : 'miss');
+        return;
+      }
       case 'goal': {
         const m = momentOf(e, teams, name, me);
         this.log.moments.push(`goal:${m?.title ?? ''}`); if (this.log.moments.length > 60) this.log.moments.shift();
@@ -1067,8 +1151,12 @@ class GrandCamp implements GameModule {
         return;
       }
       case 'full': {
-        const sc = (e.sc ?? v?.score ?? [0, 0]) as [number, number], win = team === null || sc[0] === sc[1] ? null : sc[team] > sc[1 - team];
-        this.log.moments.push('full'); hud?.result({ title: win === null ? 'Match nul' : win ? 'Victoire !' : 'Défaite', line: scoreText(teams, sc), win });
+        const sc = (e.sc ?? v?.score ?? [0, 0]) as [number, number], tab = e.d?.startsWith('tab:') ? e.d.slice(4).replace('-', '–') : null;
+        // (level, then penalties: the shootout's winners)
+        const win = team === null ? null : tab && e.team !== undefined ? e.team === team : sc[0] === sc[1] ? null : sc[team] > sc[1 - team];
+        this.log.moments.push('full');
+        if (tab && e.team !== undefined) hud?.banner(`${teams[e.team]} gagne aux tirs au but !`, win ? 'good' : 'bad');
+        hud?.result({ title: tab ? (win ? 'Victoire aux tirs au but' : 'Défaite aux tirs au but') : win === null ? 'Match nul' : win ? 'Victoire !' : 'Défaite', line: scoreText(teams, sc) + (tab ? ` · t.a.b. ${tab}` : ''), win });
         return;
       }
     }
@@ -1117,6 +1205,8 @@ class GrandCamp implements GameModule {
   private mode(): 'att' | 'def' {
     const v = this.view, team = this.myTeam();
     if (!v || team === null) return 'att';
+    // penalties: our kick, or our keeper's
+    if (v.phase === 'shootout') return this.pen && this.pen.team !== team ? 'def' : 'att';
     // a set piece: the side taking it attacks (its taker's side), whoever touched it last
     if ((v.phase === 'restart' || v.phase === 'kickoff') && v.taker >= 0) { const tt = v.players.find(q => q.sid === v.taker)?.team ?? this.cast.get(v.taker)?.team; if (tt === 0 || tt === 1) return tt === team ? 'att' : 'def'; }
     const t = v.ownTeam !== -1 ? v.ownTeam : this.lastTeam;
@@ -1136,6 +1226,13 @@ class GrandCamp implements GameModule {
    */
   private down(k: PadKey, by: string) {
     if (!this.live) return;
+    // penalties: our kick — □ held for the power (✕ ○ △ a placed one), the stick aims; their kick — any of the four, our keeper dives where the stick points
+    if (this.view?.phase === 'shootout' && (k === 'x' || k === 'sq' || k === 'ci' || k === 'tr')) {
+      if (this.mode() === 'def') this.tap('pass', 0.5);
+      else if (k === 'sq') { this.holdBy.add(by); if (this.hold < 0) this.hold = 0; }
+      else this.tap('shot', 0.62);
+      return;
+    }
     const def = this.mode() === 'def';
     switch (k) {
       case 'x': if (def) this.containBy.add(by); else this.weigh('pass', by); break;
@@ -1291,7 +1388,7 @@ class GrandCamp implements GameModule {
     if (!this.hud && typeof document !== 'undefined' && document.getElementById('ui')) this.hud = new CampHud(document.getElementById('ui'), { onDoff: () => this.requestDoff(), onQuit: () => this.pause(), now: () => this.clock * 1000 });
     const hud = this.hud; if (!hud) return;
     const c = campSession.client, v = this.view, feed = this.feed;
-    const period = (vv: CampView | null) => !vv ? 'Coup d’envoi' : vv.phase === 'over' ? 'Terminé' : vv.phase === 'half' ? 'Mi-temps' : vv.half === 1 ? '1re mi-temps' : '2e mi-temps';
+    const period = (vv: CampView | null) => !vv ? 'Coup d’envoi' : vv.phase === 'shootout' ? 'Tirs au but' : vv.phase === 'over' ? 'Terminé' : vv.phase === 'half' ? 'Mi-temps' : vv.half === 1 ? '1re mi-temps' : '2e mi-temps';
     let teams: [string, string], sc: [number, number], per: string, net = '';
     if (playing && feed?.kind === 'local') { teams = feed.teams(); sc = v?.score ?? [0, 0]; per = period(v); }
     else {
@@ -1309,6 +1406,7 @@ class GrandCamp implements GameModule {
       // how to: the moves GESTE gives now, by the stick — the bigger ones while a chain is live (or DOFF burns)
       const me = feed?.me() ?? null, mine = street && this.prefs.mode === 'practice' && this.prefs.hints && v && me !== null && v.own === me && v.phase === 'play', tm = this.myTeam();
       hud.hint(!mine ? 'off' : v!.ball.h > 0.45 ? 'air' : now - this.mySkillAt < 1800 || (tm !== null && fr(tm) > 0) ? 'chain' : 'base', feed?.kind === 'local' && typeof document !== 'undefined' && document.body.classList.contains('touch')); }
+    hud.pens(this.pen && v && (v.phase === 'shootout' || v.phase === 'over') ? { teams, kicks: this.pen.kicks, turn: v.phase === 'shootout' ? this.pen.team : null } : null);
     hud.score({ teams, colors: [TEAM_COLORS[0], TEAM_COLORS[1]], score: sc, clock: v ? clockText(v.clock) : '0:00', period: per, solo: feed?.kind === 'local', ...(net ? { net } : {}) });
   }
   private wasOrIs() { return this.live || this.wasPlay || (!!this.resultShown && this.resultShown === campSession.client?.state.match) || !!campSession.client?.state.roster; }

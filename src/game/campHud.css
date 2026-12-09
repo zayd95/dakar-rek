@@ -180,3 +180,19 @@
   background: rgba(242, 236, 225, .16); font-size: 10px; font-weight: 800; }
 .chud-hint.chain { box-shadow: inset 0 -2px 0 #ffd24a; } .chud-hint.chain > small, .chud-hint.chain > span > i { color: #ffd24a; opacity: 1; }
 @media (max-width: 720px) { .chud-hint { bottom: calc(6px + var(--sa-b, 0px)); gap: 4px; } .chud-hint > span { font-size: 9.5px; } }
+
+/* Grand Camp's shootout: two quiet rows under the score — the side's code, a mark per kick (scored, missed, to come), its total */
+.chud-pk { position: absolute; left: 50%; top: calc(50px + var(--sa-t, 0px)); transform: translateX(-50%); display: none; flex-direction: column; gap: 3px;
+  padding: 5px 9px; border-radius: 2px; background: var(--ch-glass); white-space: nowrap; }
+.chud.pens .chud-pk { display: flex; }
+.chud.pens .chud-bn { top: calc(104px + var(--sa-t, 0px)); }
+.chud-pr { display: flex; align-items: center; gap: 7px; height: 14px; opacity: .78; transition: opacity .2s; }
+.chud-pr.up { opacity: 1; }
+.chud-pr > b { width: 30px; font-family: var(--ch-head); font-weight: 400; font-size: 11px; letter-spacing: .08em; border-left: 3px solid var(--tc); padding-left: 5px; }
+.chud-pr > em { min-width: 12px; font-style: normal; font-family: var(--ch-head); font-size: 13px; color: var(--ch-sand); text-align: right; }
+.chud-pm { display: flex; gap: 4px; }
+.chud-pm > i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(242, 236, 225, .35); box-sizing: border-box; }
+.chud-pm > i.ok { background: var(--ch-sand); border-color: var(--ch-sand); }
+.chud-pm > i.no { border-color: rgba(242, 236, 225, .55); background: linear-gradient(45deg, transparent 43%, rgba(242, 236, 225, .8) 43% 57%, transparent 57%); }
+.chud-pm > i.nx { border-color: var(--ch-sand); animation: chFull .7s ease-in-out infinite alternate; }
+@media (max-height: 480px) { .chud-pk { top: calc(40px + var(--sa-t, 0px)); padding: 4px 8px; } .chud.pens .chud-bn { top: calc(88px + var(--sa-t, 0px)); } }

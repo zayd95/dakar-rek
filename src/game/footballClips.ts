@@ -91,6 +91,30 @@ export const CLIPS: ClipDef[] = [
     [0.62, pose([0, -6, 4], leg('L', 10, 16, -6), leg('R', -4, 14, 6), arm('L', 70, 18, 8), arm('R', 70, 18, 8), trunk(22, 0, 0, 14))],
     [0.9, READY()],
   ] },
+  // the keeper rolls it out: a long stride onto the left foot, down low, the right arm swung back and bowled through along the grass
+  { name: 'GkRoll', dur: 0.9, contact: 0.5, keys: [
+    [0, pose([0, -6, 0], leg('L', 14, 26, -10, 4, 6), leg('R', 14, 26, -10, 4, 6), arm('L', 60, 100, 20), arm('R', 60, 100, 20), trunk(10, 0, 0, 8))],
+    [0.25, pose([0, -16, 4], leg('L', 52, 70, -18, 4, 4), leg('R', -18, 40, 14, 4, 6), arm('L', 40, 20, 36), arm('R', -50, 12, 14), trunk(34, -14, 0, 18))],
+    [0.45, pose([0, -24, 10], leg('L', 62, 92, -22, 4, 4), leg('R', -26, 56, 20, 4, 6), arm('L', 30, 20, 40), arm('R', 30, 8, 8), trunk(46, 6, 0, 24))],
+    [0.62, pose([0, -18, 12], leg('L', 52, 72, -18, 4, 4), leg('R', -14, 44, 16, 4, 6), arm('L', 24, 24, 34), arm('R', 62, 10, 8), trunk(36, 10, 0, 16))],
+    [0.9, READY()],
+  ] },
+  // the keeper's long throw: the ball taken back past the ear, the left arm pointing the way, the weight on the back foot — then whipped over
+  { name: 'GkThrow', dur: 0.95, contact: 0.48, keys: [
+    [0, pose([0, -6, 0], leg('L', 14, 26, -10, 4, 6), leg('R', 14, 26, -10, 4, 6), arm('L', 60, 100, 20), arm('R', 60, 100, 20), trunk(10, 0, 0, 8))],
+    [0.32, pose([0, -8, -4], leg('L', 30, 24, -10, 6, 4), leg('R', -14, 30, 10, 6, 8), arm('L', 88, 12, 18), arm('R', 120, 110, 52), trunk(-8, -32, -6, -4))],
+    [0.46, pose([0, -8, 4], leg('L', 28, 22, -10, 6, 4), leg('R', -8, 26, 14, 6, 8), arm('L', 60, 20, 30), arm('R', 150, 30, 24), trunk(6, 12, 4, 6))],
+    [0.62, pose([0, -9, 10], leg('L', 22, 26, -10, 6, 4), leg('R', 6, 40, 20, 6, 8), arm('L', 20, 30, 34), arm('R', 50, 12, 14), trunk(24, 24, 6, 14))],
+    [0.95, READY()],
+  ] },
+  // the keeper kicks it out of his hands: held out, let drop, the right leg swung right through it high, the arms flung wide for the balance
+  { name: 'GkPunt', dur: 1.0, contact: 0.5, keys: [
+    [0, pose([0, -6, 0], leg('L', 14, 26, -10, 4, 6), leg('R', 14, 26, -10, 4, 6), arm('L', 60, 100, 20), arm('R', 60, 100, 20), trunk(10, 0, 0, 8))],
+    [0.28, pose([0, -6, 6], leg('L', 26, 30, -10, 4, 4), leg('R', -34, 84, 30, 6, 6), arm('L', 70, 30, 24), arm('R', 70, 30, 24), trunk(6, -6, 0, 18))],
+    [0.48, pose([0, -4, 10], leg('L', 16, 22, -8, 4, 4), leg('R', 52, 18, 40, 2, 4), arm('L', 40, 24, 70), arm('R', 20, 30, 50), trunk(-6, 6, 0, 16))],
+    [0.66, pose([0, 4, 16], leg('L', 2, 26, 30, 4, 4), leg('R', 104, 10, 40, -2, 4), arm('L', 30, 24, 84), arm('R', 10, 30, 62), trunk(-14, 10, 0, 6))],
+    [1.0, READY()],
+  ] },
   // a standing block tackle: the lunge, the inside of the foot across the ball, the weight low behind it
   { name: 'Tackle', dur: 0.6, contact: 0.4, keys: [
     [0, READY(2)],

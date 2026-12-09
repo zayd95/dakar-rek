@@ -20,7 +20,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 8;
+export const CAMP_VERSION = 9;
 /** The kinds of footballer (src/multiplayer/campEngine.ts ARCHETYPES). */
 const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker', 'allrounder'];
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
@@ -135,7 +135,7 @@ export interface CampListing {
 
 // ------------------------------------------------------------------ the match on the wire
 
-export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over'] as const;
+export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over', 'shootout'] as const;
 export type CampPhase = typeof CAMP_PHASES[number];
 /** PASSE · PROFONDEUR (a through ball) · TIR (without the ball: a tackle) · the technique of a SPRINT tap (a skill move) · CHANGER (another teammate's body). */
 export type CampAction = 'pass' | 'through' | 'lob' | 'shot' | 'dribble' | 'switch' | 'tackle' | 'slide' | 'doff';
@@ -143,7 +143,9 @@ export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out
   /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
   | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside'
   /** Petit Camp: Style won (`d`: « what:points:multiplier:the side's total:its DOFF meter % »), DOFF lit, put out or scored with (`d`: on, cut, goal), the ball off a cage's wall. */
-  | 'style' | 'doff' | 'wall';
+  | 'style' | 'doff' | 'wall'
+  /** Grand Camp level at the end: the shootout begins (`team`: who kicks first); a kick (`d`: set — the taker is ready —, goal, save, post, miss; `sc`: the shootout's score). */
+  | 'shootout' | 'pen';
 /**
  * Something that happened, numbered by the server (`n` from 1, no gaps: every client sees the same events in the same order; a client back from a
  * drop gets the ones it missed). `c`: the clock (tenths of a second); `team`, `who` (a pitch number), `to` (a pass's receiver), `own` (an own goal),

@@ -534,8 +534,8 @@ describe('Grand Camp engine: the keeper', () => {
       expect(inHand).toBe(n);                                                           // carried in his hands while he holds it
       expect(released - caught).toBeGreaterThan(0.3); expect(released - caught).toBeLessThan(4);
       const out = of(ev, 'pass').find(p => p.who === K1)!;
-      expect(out).toBeDefined(); expect(['throw', 'clear']).toContain(out.d);
-      if (out.d === 'throw') expect([11, 12]).toContain(out.to);
+      expect(out).toBeDefined(); expect(['roll', 'gk-throw', 'punt']).toContain(out.d);
+      if (out.d !== 'punt') expect([11, 12]).toContain(out.to);
       expect(e.get(K1)!.st).not.toBe(ST.hold);
     }
   });
