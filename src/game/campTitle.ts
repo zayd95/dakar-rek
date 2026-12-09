@@ -1,3 +1,4 @@
+import { goFullscreen } from './campFullscreen';
 import type { GameCtx, GameModule } from './modules';
 import type { HubWorld } from '../world/types';
 import type { HubId } from '../core/types';
@@ -351,7 +352,7 @@ class CampTitle implements GameModule {
     const [act, v] = (b.dataset.act ?? '').split(':');
     const P = grandCamp.soloPrefs(), d = +v || 0, cyc = <T>(L: readonly T[], x: T) => L[(L.indexOf(x) + d + L.length) % L.length];
     switch (act) {
-      case 'start': this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); break;
+      case 'start': goFullscreen(); this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); break;
       case 'go-fmt': if (isCampFormat(v)) { this.format(v); this.screen = 'setup'; } break;
       case 'exp': if (v === 'petit' || v === 'grand') { if (FORMATS[P.format].experience !== v) this.format(v === 'grand' ? 'grand11' : 'petit5'); } break;
       case 'fmt': { const L = CAMP_FORMATS.filter(f => FORMATS[f].experience === FORMATS[P.format].experience); this.format(cyc(L, P.format)); break; }
@@ -373,7 +374,7 @@ class CampTitle implements GameModule {
   }
   private key(e: KeyboardEvent) {
     if (!this.open) return;
-    if (this.screen === 'splash') { this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); this.render(); return; }
+    if (this.screen === 'splash') { goFullscreen(); this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); this.render(); return; }
     if (this.screen === 'menu' && e.code === 'Enter') { this.screen = 'setup'; this.render(); }
     else if (this.screen === 'setup' && e.code === 'Enter') this.play();
     else if (this.screen === 'player' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { const P = grandCamp.soloPrefs(), i = ARCHETYPES.indexOf(P.arch); grandCamp.setSoloPrefs({ arch: ARCHETYPES[(i + (e.code === 'ArrowRight' ? 1 : ARCHETYPES.length - 1)) % ARCHETYPES.length] }); this.render(); }
@@ -392,6 +393,7 @@ class CampTitle implements GameModule {
   }
   private play() {
     if (this.ctx.world()?.id !== this.hub || this.loading) return;
+    goFullscreen();
     const P = grandCamp.soloPrefs();
     grandCamp.stopDemo(); this.demoAt = null;
     this.close();
