@@ -16,6 +16,7 @@ import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../onli
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
 import { KICK_KINDS, MANUAL, POWER_SHOT, SKILL_KINDS, ST, STYLE, passPick, setPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
+import { TOUCH_SKILL, touchSkill } from '../multiplayer/campTouch';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
 import { phoneHooks } from '../ui/phoneHooks';
 import { HUB_NAMES } from '../world/content';
@@ -169,6 +170,19 @@ class GrandCamp implements GameModule {
   /** Petit Camp's Style as the events told it: each side's points, its DOFF meter, until when its DOFF burns (ms, this device's clock). */
   private sty = { style: [0, 0] as [number, number], meter: [0, 0] as [number, number], burn: [0, 0] as [number, number] };
   private emberT = 0; private doffKey = ''; private frappeAt = -9; private mySkillAt = -9e9;
+  private skillTouch: { id: number; x: number; y: number; sid: number | null } | null = null;
+  private pendingDoff = false;
+  private doffFeedbackAt = -Infinity;
+  private requestDoff() {
+    if (!this.live || !this.dims().street) return;
+    const t = this.myTeam(), v = this.view;
+    if (t === null || !v) return;
+    if (this.doffReady() && v.phase === 'play' && v.ownTeam !== 1 - t) { this.pendingDoff = true; return; }
+    const now = performance.now();
+    if (now - this.doffFeedbackAt < 1100) return;
+    this.doffFeedbackAt = now;
+    this.hud?.banner(this.sty.burn[t] > now ? 'DOFF actif' : !this.doffReady() ? `DOFF · ${Math.floor(this.sty.meter[t] * 100)} %` : 'Récupère le ballon', 'good');
+  }
   private doffReady() { const t = this.myTeam(); return t !== null && !!this.dims().street && this.sty.meter[t] >= 1 && this.sty.burn[t] < performance.now(); }
   private containBy = new Set<string>();
   private pitchT: Target | null = null;
@@ -486,7 +500,9 @@ class GrandCamp implements GameModule {
     this.stickMag = Math.hypot(move.x, move.z);
     if (this.stickMag > 0.12) this.face = Math.atan2(move.x, move.z);
     this.autoSprint(move, _dt);
-    const a = this.act; this.act = null;
+    // DOFF has priority for one frame, without overwriting a queued pass, shot or skill.
+    const a = this.pendingDoff ? { a: 'doff' as CampAction, p: 0.5, to: undefined } : this.act;
+    if (this.pendingDoff) this.pendingDoff = false; else this.act = null;
     feed.input(move.x, move.z, this.face, a?.a, a?.p, this.holdBits(), a?.to);
     if (a) this.log.sent[a.a]++;
     const p = feed.kind === 'local' ? this.view?.me ?? feed.body() : feed.body();
@@ -640,7 +656,7 @@ class GrandCamp implements GameModule {
     { const f = fovFor(innerWidth, innerHeight); if (this.near0 > 0) { ctx.camera.near = this.near0; this.near0 = -1; } ctx.camera.fov = f; ctx.camera.updateProjectionMatrix(); }
     ctx.follow.snapBehind(ctx.player.facing());
   }
-  private letGo() { this.holdBy.clear(); this.hold = -1; this.passBy.clear(); this.passHold = -1; this.sprintBy.clear(); this.keeperBy.clear(); this.containBy.clear(); }
+  private letGo() { this.skillTouch = null; this.pendingDoff = false; this.holdBy.clear(); this.hold = -1; this.passBy.clear(); this.passHold = -1; this.sprintBy.clear(); this.keeperBy.clear(); this.containBy.clear(); }
   /** A phone: the whole screen, on its side, where the browser allows it (asked at a tap; an iPhone's browser has no such thing). */
   private wide() {
     if (typeof document === 'undefined' || !document.body.classList.contains('touch')) return;
@@ -978,7 +994,7 @@ class GrandCamp implements GameModule {
     if (e.k === 'goal') { S.react('goal'); S.call('goal'); }
     if (e.k === 'full' && !this.demo) { const sc = e.sc ?? v?.score ?? [0, 0]; S.react(team !== null && sc[team] > sc[1 - team] ? 'win' : team !== null && sc[team] < sc[1 - team] ? 'lose' : 'post'); }
     // Petit Camp's Style: the side's total and meter ride on the event; a moment worth showing is shown
-    if (e.k === 'kickoff' && this.clock < 1.5) this.sty = { style: [0, 0], meter: [0, 0], burn: [0, 0] };
+    // Style is reset when a new feed is attached, never on a restart.
     if (e.k === 'style' && e.team !== undefined && e.d) {
       const [what, pts, mult, total, m] = e.d.split(':'), T = e.team, P = +pts || 0, M = +mult || 1;
       this.sty.style[T] = +total || 0; this.sty.meter[T] = (+m || 0) / 100;
@@ -1100,8 +1116,8 @@ class GrandCamp implements GameModule {
       case 'ci': if (def) this.tap('slide', 0.6); else this.weigh('lob', by); break;
       case 'tr': if (def) this.keeperBy.add(by); else this.tap('through'); break;
       case 'sprint': this.sprintBy.add(by); break;
-      case 'skill': if (this.sprintBy.size && this.doffReady()) this.tap('doff'); else this.tap('dribble'); break;
-      case 'doff': if (this.doffReady()) this.tap('doff'); break;
+      case 'skill': if (this.sprintBy.size && this.doffReady()) this.requestDoff(); else this.tap('dribble'); break;
+      case 'doff': this.requestDoff(); break;
       case 'switch': this.tap('switch'); break;
     }
   }
@@ -1185,10 +1201,23 @@ class GrandCamp implements GameModule {
         e.preventDefault(); e.stopPropagation();
         try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
         b.classList.add('down');
-        this.log.taps[a]++;
+        this.log.taps[a] = (this.log.taps[a] ?? 0) + 1;
+        if (a === 'skill' && e.pointerType === 'touch' && this.dims().street && this.feed?.kind === 'local') {
+          if (this.skillTouch === null) this.skillTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, sid: this.feed.me() };
+          return;
+        }
         this.down(a, `p${e.pointerId}`);
       });
-      const up = (e: PointerEvent) => { b.classList.remove('down'); this.up(a, `p${e.pointerId}`); b.blur(); };
+      const up = (e: PointerEvent) => {
+        const g = this.skillTouch;
+        if (a === 'skill' && g?.id === e.pointerId) {
+          this.skillTouch = null;
+          if (e.type === 'pointerup' && this.live && this.view?.phase === 'play' && this.feed?.me() === g.sid && this.view.own === g.sid) {
+            this.tap('dribble', TOUCH_SKILL[touchSkill(e.clientX - g.x, e.clientY - g.y)]);
+          }
+        }
+        b.classList.remove('down'); this.up(a, `p${e.pointerId}`); b.blur();
+      };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, up);
       b.addEventListener('contextmenu', e => e.preventDefault());
       b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
@@ -1205,8 +1234,9 @@ class GrandCamp implements GameModule {
     const df = pad.querySelector<HTMLElement>('.cp-doff'), tm = this.myTeam(), st = !!this.dims().street && tm !== null;
     if (df) {
       const burn = st ? clamp((this.sty.burn[tm!] - performance.now()) / (STYLE.doffTime * 1000), 0, 1) : 0, m = st ? (burn > 0 ? burn : this.sty.meter[tm!]) : 0;
-      const key = `${st}|${Math.round(m * 40)}|${burn > 0}`;
-      if (key !== this.doffKey) { this.doffKey = key; df.classList.toggle('show', st); df.style.setProperty('--m', `${Math.round(m * 100)}%`); df.classList.toggle('ready', st && burn <= 0 && m >= 1); df.classList.toggle('burn', burn > 0); }
+      const ready = st && burn <= 0 && m >= 1;
+      const key = `${st}|${Math.round(m * 40)}|${burn > 0}|${ready}`;
+      if (key !== this.doffKey) { this.doffKey = key; df.classList.toggle('show', st); df.style.setProperty('--m', `${Math.round(m * 100)}%`); df.classList.toggle('ready', ready); df.setAttribute('aria-label', burn > 0 ? 'DOFF actif' : ready ? 'DOFF prêt' : `DOFF ${Math.floor(m * 100)} %`); df.classList.toggle('burn', burn > 0); }
     }
     const sq = pad.querySelector<HTMLElement>('.cp-sq');
     if (sq) { const pct = this.hold >= 0 ? Math.round(clamp(this.hold / SHOT_FULL, 0, 1) * 20) * 5 : 0; sq.style.setProperty('--p', `${pct}%`); sq.classList.toggle('charge', this.hold >= 0); sq.classList.toggle('frappe', st && this.hold >= 0 && SHOT_TAP + (1 - SHOT_TAP) * clamp(this.hold / SHOT_FULL, 0, 1) >= POWER_SHOT); }
@@ -1221,7 +1251,7 @@ class GrandCamp implements GameModule {
   }
   /** The scoreboard (src/game/campHud.ts): a match being played here, or the end of mine (its result shown a few seconds). */
   private drawBand(playing: boolean, l: CampLobbyView | null) {
-    if (!this.hud && typeof document !== 'undefined' && document.getElementById('ui')) this.hud = new CampHud(document.getElementById('ui'), { onDoff: () => { if (this.doffReady()) this.tap('doff'); }, onQuit: () => this.pause(), now: () => this.clock * 1000 });
+    if (!this.hud && typeof document !== 'undefined' && document.getElementById('ui')) this.hud = new CampHud(document.getElementById('ui'), { onDoff: () => this.requestDoff(), onQuit: () => this.pause(), now: () => this.clock * 1000 });
     const hud = this.hud; if (!hud) return;
     const c = campSession.client, v = this.view, feed = this.feed;
     const period = (vv: CampView | null) => !vv ? 'Coup d’envoi' : vv.phase === 'over' ? 'Terminé' : vv.phase === 'half' ? 'Mi-temps' : vv.half === 1 ? '1re mi-temps' : '2e mi-temps';
@@ -1240,7 +1270,7 @@ class GrandCamp implements GameModule {
     { const now = performance.now(), S = this.sty, street = playing && !!this.dims().street && !this.demo, fr = (i: 0 | 1) => clamp((S.burn[i] - now) / (STYLE.doffTime * 1000), 0, 1);
       hud.style(street ? { style: S.style, meter: S.meter, burn: [fr(0), fr(1)], mine: this.myTeam() } : null);
       // how to: the moves GESTE gives now, by the stick — the bigger ones while a chain is live (or DOFF burns)
-      const me = feed?.me() ?? null, mine = street && this.prefs.hints && v && me !== null && v.own === me && v.phase === 'play', tm = this.myTeam();
+      const me = feed?.me() ?? null, mine = street && this.prefs.mode === 'practice' && this.prefs.hints && v && me !== null && v.own === me && v.phase === 'play', tm = this.myTeam();
       hud.hint(!mine ? 'off' : v!.ball.h > 0.45 ? 'air' : now - this.mySkillAt < 1800 || (tm !== null && fr(tm) > 0) ? 'chain' : 'base'); }
     hud.score({ teams, colors: [TEAM_COLORS[0], TEAM_COLORS[1]], score: sc, clock: v ? clockText(v.clock) : '0:00', period: per, solo: feed?.kind === 'local', ...(net ? { net } : {}) });
   }
