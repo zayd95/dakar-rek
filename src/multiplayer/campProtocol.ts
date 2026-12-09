@@ -149,7 +149,7 @@ export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out
  * drop gets the ones it missed). `c`: the clock (tenths of a second); `team`, `who` (a pitch number), `to` (a pass's receiver), `own` (an own goal),
  * `d` (a restart's kind: kick-in, corner, goal-kick; an offside's free kick is its own event, `offside`), `sc` (the score after a goal, at half and full time).
  */
-export interface CampEvent { n: number; k: CampEventKind; c: number; team?: 0 | 1; who?: number; to?: number; own?: true; d?: string; sc?: [number, number] }
+export interface CampEvent { n: number; k: CampEventKind; c: number; team?: 0 | 1; who?: number; to?: number; own?: true; d?: string; sc?: [number, number]; at?: [number, number] }
 /** The match's state every tick, decoded (metres, m/s, radians; the server's clock in seconds). */
 export interface CampSnapshot {
   /** The tick it was taken at, the clock (s), the half, the phase, the score. */
@@ -345,7 +345,8 @@ export function parseCampClient(v: unknown): CampParsed {
 const isPhaseIndex = (v: unknown) => whole(v) && v >= 0 && v < CAMP_PHASES.length;
 function isEvent(v: unknown): v is CampEvent {
   return plain(v) && whole(v.n) && v.n > 0 && typeof v.k === 'string' && whole(v.c) && (v.team === undefined || v.team === 0 || v.team === 1)
-    && (v.who === undefined || whole(v.who)) && (v.to === undefined || whole(v.to)) && (v.sc === undefined || (Array.isArray(v.sc) && v.sc.length === 2 && v.sc.every(whole)));
+    && (v.who === undefined || whole(v.who)) && (v.to === undefined || whole(v.to)) && (v.sc === undefined || (Array.isArray(v.sc) && v.sc.length === 2 && v.sc.every(whole)))
+    && (v.at === undefined || (Array.isArray(v.at) && v.at.length === 2 && v.at.every(n => typeof n === 'number' && Number.isFinite(n))));
 }
 function isLobby(v: unknown): v is CampLobbyView {
   return plain(v) && isMatchId(v.match) && (v.state === 'lobby' || v.state === 'play' || v.state === 'over') && !!parseTerms(v.terms) && isTag(v.org)

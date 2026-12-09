@@ -1,7 +1,7 @@
 import { rng } from '../core/rng';
 import { decodeTouchSkill } from './campTouch';
 import { FORMATIONS } from './campFormats';
-import { ATTR_K, BALL_R, PITCH, type PitchDims, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
+import { ATTR_K, BALL_R, DRAG, PITCH, type PitchDims, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
 
 /**
  * Grand Camp 2: the street-football match itself, in pure numbers (no DOM, no Three.js, no Workers API). ONE engine for every way to play: a solo
@@ -105,6 +105,9 @@ const READS = [0.4, 0.5, 0.68] as const;
 const PASS_FREE = [0.3, 0.24, 0.14] as const;
 export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw', 'through'];
 /** Petit Camp: the share of low shots that go through or past a man in the way (by the defending side's level). */
+/** A through ball's plan (CampEngine.throughPlan). */
+export interface ThroughPlan { x: number; z: number; speed: number; lofted: boolean; chip: boolean; D: number; score: number; race: number }
+const TP: ThroughPlan = { x: 0, z: 0, speed: 0, lofted: false, chip: false, D: 0, score: 0, race: 0 }, TS: ThroughPlan = { ...TP };
 /** Petit Camp: □ held to here or beyond is the power shot. */
 export const POWER_SHOT = 0.9;
 const STREET_LEGS = [0.46, 0.37, 0.28] as const;
@@ -122,7 +125,7 @@ export const STYLE = {
 
 export type EPhase = 'kickoff' | 'play' | 'goal' | 'restart' | 'half' | 'over';
 export type EEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside' | 'style' | 'doff' | 'wall';
-export interface EEvent { k: EEventKind; t: number; team?: 0 | 1; who?: number; to?: number; own?: boolean; d?: string; sc?: [number, number] }
+export interface EEvent { k: EEventKind; t: number; team?: 0 | 1; who?: number; to?: number; own?: boolean; d?: string; sc?: [number, number]; at?: [number, number] }
 
 export interface EPlayer {
   id: number; team: 0 | 1; keeper: boolean; human: boolean; slot: number;
@@ -206,7 +209,9 @@ export class CampEngine {
   readonly style: [number, number] = [0, 0];
   readonly doff: [{ m: number; until: number }, { m: number; until: number }] = [{ m: 0, until: 0 }, { m: 0, until: 0 }];
   private combo: [{ n: number; until: number; recent: string[] }, { n: number; until: number; recent: string[] }] = [{ n: 0, until: 0, recent: [] }, { n: 0, until: 0, recent: [] }];
-  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false; private shotPower = false; private shotX = 0; private shotZ = 0;
+  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false; private shotPower = false;
+  /** The last through ball's spot (the receiver runs there). */
+  thruX = 0; thruZ = 0; private shotX = 0; private shotZ = 0;
   /** Petit Camp (small goals): the street's game — Style, DOFF, the chained moves. */
   get street() { return !!this.P.street; }
   /** Whether `team`'s DOFF burns now. */
@@ -330,7 +335,8 @@ export class CampEngine {
       if (this.phase === 'play' && this.ownerTeam() !== p.team && fresh && !this.defend(p)) p.tkl = this.t + 0.5;
       return;
     }
-    const can = this.canKick(p, k === 'shot');
+    // (a person's pass or through ball while the ball runs a step ahead of him — dribbling, sprinting: struck now, the foot reaches for it)
+    const can = this.canKick(p, k === 'shot', p.human && (k === 'through' || k === 'pass') ? 0.35 : 0);
     if (k === 'skill') {
       const touch = this.street && p.human && decodeTouchSkill(power) !== null;
       if (touch && this.owner === p.id && fresh && (!can && !this.canKick(p, true) || this.t - p.skillAt < (this.doffOn(p.team) ? 0.3 : 0.4))) {
@@ -402,7 +408,7 @@ export class CampEngine {
       // into the space ahead of the teammate best placed to run onto it (the furthest up that way)
       const q = this.runner(p, p.aim);
       kind = 'through';
-      if (q) { to = q.id; dir = Math.atan2(q.x - b.x, q.z - b.z); }
+      if (q) { to = q.id; const pl = this.throughPlan(p, q, TS) ?? this.throughPlan(p, q, TS, true); dir = pl ? Math.atan2(pl.x - b.x, pl.z - b.z) : Math.atan2(q.x - b.x, q.z - b.z); q.call = 0; q.ai.run = this.t + 0.6; }
     } else if (k === 'lob') {
       // « ○ »: a lofted pass or a cross, to the teammate best placed that way (into the box when the ball is out wide near their goal)
       const q = p.man ? null : this.byId.get(p.want) ?? this.receiver(p, p.aim) ?? (p.human ? this.receiver(p, p.aim, true) : null);
@@ -459,22 +465,87 @@ export class CampEngine {
   }
   /** The teammate a through ball along `aim` is for: within the stick's cone, the one furthest up the pitch with room in front of him. */
   runner(p: EPlayer, aim: number): EPlayer | null {
-    const b = this.ball, d = this.dir(p.team), still = hyp(p.mx, p.mz) < 0.15, cone = still ? 1.4 : 1.0;
-    let best: EPlayer | null = null, score = -Infinity;
-    for (const q of this.players) {
-      if (q === p || q.team !== p.team || q.keeper) continue;
-      const dx = q.x - b.x, dz = q.z - b.z, D = hyp(dx, dz);
-      if (D < 3 || D > 30) continue;
-      const ang = Math.abs(wrap(Math.atan2(dx, dz) - aim));
-      if (ang > cone) continue;
-      // room ahead of him: the nearest opponent to the spot the ball would be played into
-      const sx = clamp(q.x + d * 5, -this.P.hx + 1.5, this.P.hx - 1.5);
-      let room = 7;
-      for (const o of this.players) if (o.team !== p.team && !o.keeper) room = Math.min(room, hyp(o.x - sx, o.z - q.z));
-      const sc = (q.x - b.x) * d * 0.35 + room * 0.5 - ang * 4 - Math.abs(D - 12) * 0.05;
+    // the stick shows the side; at rest any teammate will do. Nobody that way: the best one anywhere — a through ball is never played into nothing
+    const stick = hyp(p.mx, p.mz) > 0.3;
+    let best: EPlayer | null = null, score = -Infinity, any: EPlayer | null = null, anyScore = -Infinity;
+    for (let pass = 0; pass < 2 && !best && !any; pass++) for (const q of this.players) {
+      // (second round, only if nobody is ahead: a teammate level or behind — the ball still goes into his path, never to nobody)
+      if (q === p || q.team !== p.team || q.keeper || q.st === ST.down) continue;
+      const pl = this.throughPlan(p, q, TP, pass === 1);
+      if (!pl) continue;
+      const ang = Math.abs(wrap(Math.atan2(pl.x - this.ball.x, pl.z - this.ball.z) - aim));
+      const sc = pl.score - (stick ? ang * 2.2 : ang * 0.35);
+      if (sc > anyScore) { anyScore = sc; any = q; }
+      if (stick && ang > 1.4) continue;
       if (sc > score) { score = sc; best = q; }
     }
-    return best;
+    return best ?? any;
+  }
+  /**
+   * A through ball to `q` (« △ »): where to put it and how hard. His run is read (the way he is going, else toward the goal, bent toward the
+   * middle near it); the ball goes ahead of him on it, to the point where he and the ball arrive together — he takes it in his stride, never
+   * waits for it, never has to stop. Its pace is what it takes to be there when he is (from the rolling law), never a weak ball. The plan is
+   * scored by the head start he has there over the nearest opponent, the ground it gains, a clear lane (else it is chipped), a run already
+   * made. Petit Camp: short, quick, into the gaps of a small court; Grand Camp: longer, behind a line, kept onside. Null: not a through ball
+   * (behind the ball, too near, offside, out of reach).
+   */
+  throughPlan(p: EPlayer, q: EPlayer, out: ThroughPlan, back = false): ThroughPlan | null {
+    const b = this.ball, d = this.dir(p.team), P = this.P, small = this.street;
+    const D0 = hyp(q.x - b.x, q.z - b.z);
+    if (D0 < (small ? 2.5 : 4) || D0 > (small ? 22 : 40) || (!back && (q.x - b.x) * d < -3)) return null;
+    if (this.offsides && q.x * d > this.offsideLine(p.team) + 0.05) return null;          // he is offside now: not him
+    // his run: the way he goes (moving), else toward their goal; near it, bent in toward its mouth
+    const sp = hyp(q.vx, q.vz), gx = d * P.hx - q.x, gz = -q.z * (Math.abs(gx) < (small ? 8 : 20) ? 0.55 : 0.2), gn = hyp(gx, gz) || 1;
+    let rx = gx / gn, rz = gz / gn;
+    if (sp > 1.2) { const w = clamp(sp / q.pace, 0, 1) * 0.65; rx = rx * (1 - w) + (q.vx / sp) * w; rz = rz * (1 - w) + (q.vz / sp) * w; }
+    if (rx * d < 0.15) rx = 0.15 * d;                                                        // (a through ball goes forward)
+    const rn = hyp(rx, rz) || 1; rx /= rn; rz /= rn;
+    const lo = small ? 1.4 : 3, hi = small ? 7 : 15, arrive = small ? 6 : 7.5, vmin = small ? 9.5 : 11, vmax = small ? 19 : 27;
+    const head = sp > 1.5 ? 0.1 : 0.3, pace = q.pace * 0.95;
+    const xlim = P.hx - (small ? 1.1 : 2.5), zlim = P.hz - (small ? 1 : 1.8);
+    let bestS = -Infinity;
+    // along his run, and bent off it either way into the space beside a man on that line
+    for (const bend of [0, 0.6, -0.6]) for (let k = 0; k < 11; k++) {
+      const s = lo + (hi - lo) * k / 10, cb = Math.cos(bend), sb = Math.sin(bend), dx = rx * cb - rz * sb, dz = rx * sb + rz * cb;
+      if (dx * d < 0.1) continue;
+      const x = clamp(q.x + dx * s, -xlim, xlim), z = clamp(q.z + dz * s, -zlim, zlim);
+      const tr = hyp(x - q.x, z - q.z) / pace + head;
+      const Dl = hyp(x - b.x, z - b.z); if (Dl < 3) continue;
+      const v0 = clamp(passSpeed(Dl, arrive, this.grip), vmin, vmax), tb = this.rollTime(Dl, v0);
+      // the opponents: their time to the spot, and whether one of them gets to the ball's line before the ball does (a step on its way is a ball
+      // cut out) — along the grass, or, chipped over them, only near its two ends
+      let opp = 9, cut = -9, cutAir = -9;
+      const ux = (x - b.x) / Dl, uz = (z - b.z) / Dl;
+      for (const o of this.players) {
+        if (o.team === p.team) continue;
+        const re = (o.fooled > this.t ? 0.35 : 0.15) + (o.keeper ? 0 : 0.05), op = o.pace * 0.95;
+        opp = Math.min(opp, Math.max(0, hyp(o.x - x, o.z - z) - (o.keeper ? 1.2 : 0.7)) / op + re);
+        if (o.keeper) continue;
+        for (let w = 1.5; w < Dl - 0.8; w += 1.5) {
+          const px = b.x + ux * w, pz = b.z + uz * w, tball = this.rollTime(w, v0), to = Math.max(0, hyp(o.x - px, o.z - pz) - 0.55) / op + re;
+          cut = Math.max(cut, tball - to);
+          if (w < 2.5 || w > Dl - 3) cutAir = Math.max(cutAir, tball * 0.8 - to);
+        }
+      }
+      const air = !small || Dl > 9, lofted = air && cut > 0 && cutAir < cut - 0.15;
+      const risk = lofted ? cutAir : cut;
+      const meet = Math.max(tr, tb), race = clamp(opp - meet, -2, 2.5), sync = Math.abs(tr - tb);
+      // (a spot a defender is already on, or reaches first, is not space: heavily against it)
+      const sc = race * 1.3 - Math.max(0, -race) * 2.5 - sync * 1.5 - Math.abs(bend) * 0.4 + (x - b.x) * d * (small ? 0.16 : 0.09) + (sp > 2.5 && (q.vx * d) > 1.5 ? 0.6 : 0) - clamp(risk + 0.15, 0, 1.5) * 2.4 - (lofted ? 0.3 : 0) + (q.call > this.t ? 0.6 : 0);
+      const lane = lofted ? 0 : 9;
+      if (sc > bestS) { bestS = sc; out.x = x; out.z = z; out.speed = v0; out.lofted = lane < 0.9 && !small; out.chip = lane < 0.9 && small; out.D = Dl; out.score = sc; out.race = race; }
+    }
+    return bestS > -Infinity ? out : null;
+  }
+  /** Seconds a ball rolling off at `v0` m/s takes to cover `D` m (the rolling law of footballSim). */
+  private rollTime(D: number, v0: number): number {
+    let v = v0, t = 0;
+    for (let x = 0; x < D; x += 0.5) {
+      const a = ROLL * this.grip + DRAG * v * v, v2 = v * v - 2 * a * 0.5;
+      if (v2 <= 0.04) return t + 9;
+      const vn = Math.sqrt(v2); t += 0.5 / ((v + vn) / 2); v = vn;
+    }
+    return t;
   }
   /** The teammate a ball struck along `dir` for about `D` m runs to: the nearest to its line, ahead, within 2.5 m of it (−1: nobody). */
   private along(p: EPlayer, dir: number, D: number): number {
@@ -513,22 +584,20 @@ export class CampEngine {
     let dir = p.kDir, speed: number, lift = 0, to = -1, spin = 0, top = 0;
     if (kind === 'through') {
       const q = this.byId.get(p.kTo), d = this.dir(p.team);
-      let tx = b.x + Math.sin(dir) * 12, tz = b.z + Math.cos(dir) * 12;
-      if (q) {
-        // ahead of his run, toward the goal: he meets it in his stride
-        const d0 = hyp(q.x - b.x, q.z - b.z), T = d0 / 12 + 0.25, lead = clamp(3 + d0 * 0.22, 3.5, 7);
-        const gx = d * this.P.hx - q.x, gz = clamp(-q.z, -3, 3) * 0.4, gn = hyp(gx, gz) || 1;
-        tx = clamp(q.x + q.vx * T * 0.6 + (gx / gn) * lead, -this.P.hx + 1.2, this.P.hx - 2.2); tz = clamp(q.z + q.vz * T * 0.6 + (gz / gn) * lead, -this.P.hz + 1, this.P.hz - 1);
-        to = q.id;
-      }
+      void d;
+      // the plan made again at the strike (the runner has moved on in the wind-up): ahead of him where they meet, at the pace that gets it there
+      const pl = q ? this.throughPlan(p, q, TS) ?? this.throughPlan(p, q, TS, true) : null;
+      let tx = b.x + Math.sin(dir) * (this.street ? 8 : 12), tz = b.z + Math.cos(dir) * (this.street ? 8 : 12);
+      if (pl && q) { tx = pl.x; tz = pl.z; to = q.id; }
       const D = hyp(tx - b.x, tz - b.z) || 1;
-      dir = Math.atan2(tx - b.x, tz - b.z) + err(0.03 * sloppy);
-      const lofted = !!q && this.laneBlocked(p, q);
-      if (lofted) { const T = 0.5 + D * 0.04; speed = (D / T) * 1.05; lift = 4.9 * T; } else { speed = clamp(passSpeed(D, 3.2, this.grip), 8, 20); lift = 0; }
+      dir = Math.atan2(tx - b.x, tz - b.z) + err(0.03 * sloppy * (p.human ? 0.55 : 1));
+      if (pl?.lofted || pl?.chip) { const T = (pl.chip ? 0.42 : 0.5) + D * (pl.chip ? 0.03 : 0.04); speed = (D / T) * 1.05; lift = 4.9 * T * (pl.chip ? 0.75 : 1); }
+      else { speed = pl ? pl.speed * (1 + err(0.03 * sloppy)) : clamp(passSpeed(D, 4, this.grip), 8, 20); lift = 0; }
+      if (pl && q) { this.thruX = tx; this.thruZ = tz; q.ai.run = this.t + 2.2; }
       this.stats.passes++;
       this.pass = to >= 0 ? this.newPass(p, to) : null;
       if (p.human && to >= 0) p.giveGo = this.t + 1.8;             // a person's pass: he goes on, for the one-two
-      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: 'through' });
+      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to, at: [Math.round(tx * 10) / 10, Math.round(tz * 10) / 10] as [number, number] } : {}), d: 'through' });
     } else if (kind === 'pass' || kind === 'lob' || kind === 'throw') {
       const q = this.byId.get(p.kTo);
       let D = 9 + 12 * pow;

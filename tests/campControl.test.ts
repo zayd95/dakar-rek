@@ -410,7 +410,10 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
     const feet = struck('pass');
     expect(of(feet.ev, 'pass')).toMatchObject([{ who: 1, to: 2, d: 'pass' }]);
     expect(Math.abs(feet.at - 3)).toBeLessThan(1.5);
-    expect(thr.at).toBeGreaterThan(3 + 3); expect(thr.at).toBeGreaterThan(feet.at + 2.5);
+    // (the through ball's spot — carried on the event — is well ahead of him on his way to goal, and the ball is struck toward it)
+    const spot = of(thr.ev, 'pass')[0].at!;
+    expect(spot[0]).toBeGreaterThan(3 + 3); expect(spot[0]).toBeGreaterThan(feet.at + 2.5);
+    expect(Math.abs(Math.atan2(spot[0] - e.ball.x, spot[1] - e.ball.z) - Math.atan2(e.ball.vx, e.ball.vz))).toBeLessThan(0.2);
     // nobody that way: still a through ball, for nobody
     const g = scene([A(), D({ x: 14, z: -8 })], { seed: 1 });
     giveBall(g, 1); g.input(1, 1, 0); g.ask(1, 'through');

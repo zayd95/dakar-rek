@@ -237,7 +237,7 @@ class GrandCamp implements GameModule {
       m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.noLod = true; m.renderOrder = 2;
       return m;
     };
-    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.46, 0.51, 0xffffff, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8);
+    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.46, 0.51, 0xffffff, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8); this.thru = flat(0.5, 0.74, 0xffd24a, 0.9);
     { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.mark.rotation.x = Math.PI; this.mark.visible = false; this.mark.userData.noLod = true;
@@ -255,7 +255,7 @@ class GrandCamp implements GameModule {
       this.arc = new THREE.Points(ap, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
       this.arc.visible = false; this.arc.userData.noLod = true; this.arc.renderOrder = 3; this.arc.frustumCulled = false;
     }
-    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!, this.arc!);
+    g.add(this.ball, this.blob, this.halo, this.ring, this.target, this.mark, this.line!, this.arrow!, this.arc!, this.thru!);
     ctx.extra.add(g);
     this.group = g;
     this.fx = new CampFx(g, ctx.quality() === 'low' ? 'low' : ctx.quality() === 'high' ? 'high' : 'medium');
@@ -677,7 +677,17 @@ class GrandCamp implements GameModule {
     const lines = ['Avec le ballon : ✕ passe · □ tir (maintiens pour la force) · ○ centre · △ profondeur', 'Sans le ballon : ✕ maintenu pour contenir · □ tacle · ○ tacle glissé · CHANGER de joueur'];
     lines.forEach((l, i) => setTimeout(() => { if (this.live) ctx.toast(l); }, 3500 + i * 6500));
   }
-  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow, this.arc]) if (m) m.visible = false; this.passTo = -1; }
+  private hideMarks() { for (const m of [this.ball, this.halo, this.blob, this.ring, this.mark, this.target, this.line, this.arrow, this.arc, this.thru]) if (m) m.visible = false; this.passTo = -1; }
+  /** « △ »: where the through ball was put, for a moment — a sand ring on the grass that the runner and the ball meet at. */
+  private thru: THREE.Mesh | null = null; private thruAt: { x: number; z: number; t: number } | null = null;
+  private drawThru() {
+    const m = this.thru, pt = this.pitch, a = this.thruAt; if (!m || !pt) return;
+    const age = a ? this.clock - a.t : 9; m.visible = !!a && age < 1.4;
+    if (!m.visible || !a) return;
+    const k = age < 0.18 ? age / 0.18 : 1;
+    m.position.set(pt.x + a.x, PITCH_GRASS + 0.025, pt.z + a.z); m.scale.setScalar((0.6 + 0.4 * k) * (1 + 0.08 * Math.sin(age * 14)));
+    (m.material as THREE.MeshBasicMaterial).opacity = 0.9 * k * Math.min(1, (1.4 - age) / 0.4);
+  }
 
   /** A solo match's end: the score, another one or not. */
   private soloResult() {
@@ -998,6 +1008,7 @@ class GrandCamp implements GameModule {
     const S = this.sound;
     // the people: a teammate shouting for it, the crowd reacting to what it saw
     if (e.k === 'pass' && ours && e.to !== undefined && e.to !== me && Math.random() < 0.35) S.call('here');
+    if (e.k === 'pass' && e.d === 'through' && e.at && ours && !this.demo) { this.thruAt = { x: e.at[0], z: e.at[1], t: this.clock }; S.kick(0.55); }
     if (e.k === 'shot') this.shotAt = performance.now();
     if (e.k === 'out' && e.d === 'goal-kick' && performance.now() - this.shotAt < 2500) S.react('miss');
     if (e.k === 'skill' && e.who === me) this.mySkillAt = performance.now();
@@ -1064,7 +1075,7 @@ class GrandCamp implements GameModule {
   private dustColor() { return this.hub === 'mermoz' ? 0x8fa877 : this.hub === 'plateau' ? 0xb9bcc0 : this.hub === 'almadies' ? 0xe8dcb8 : 0xd2b98c; }
   /** Per frame: the effects, the mini-map, a puff of dust when the body I steer cuts hard. */
   private drawExtras(v: CampView, dt: number) {
-    const pt = this.pitch!; this.fx?.update(dt);
+    const pt = this.pitch!; this.fx?.update(dt); this.drawThru();
     // DOFF burns: embers under whoever of that side has the ball, and behind the ball itself when it is struck
     if (!!this.dims().street && !this.demo) {
       const now = performance.now(), hot = this.sty.burn[0] > now ? 0 : this.sty.burn[1] > now ? 1 : -1;
@@ -1306,8 +1317,8 @@ class GrandCamp implements GameModule {
   private freeBall() {
     this.fx?.dispose(); this.fx = null;
     const b = this.ball;
-    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark, this.line, this.arrow, this.arc]) if (m) { m.removeFromParent(); m.geometry.dispose(); ((m.material as THREE.MeshBasicMaterial).map)?.dispose(); (m.material as THREE.Material).dispose(); }
-    this.blob = this.halo = this.ring = this.target = this.mark = this.line = this.arrow = null; this.arc = null;
+    for (const m of [this.blob, this.halo, this.ring, this.target, this.mark, this.line, this.arrow, this.arc, this.thru]) if (m) { m.removeFromParent(); m.geometry.dispose(); ((m.material as THREE.MeshBasicMaterial).map)?.dispose(); (m.material as THREE.Material).dispose(); }
+    this.blob = this.halo = this.ring = this.target = this.mark = this.line = this.arrow = this.thru = null; this.arc = null;
     if (!b) return;
     this.ball = null; b.removeFromParent();
     const m = b.material as THREE.MeshLambertMaterial;

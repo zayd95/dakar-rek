@@ -257,6 +257,7 @@ export class CampMatch {
     if (e.own) o.own = true;
     if (e.d) o.d = e.d;
     if (e.sc) o.sc = [e.sc[0], e.sc[1]];
+    if (e.at) o.at = [e.at[0], e.at[1]];
     this.emit(e.k as CampEventKind, o);
   }
   /** The server stops the match (nobody left, a fault): over now, no `full` result is drawn from it. */

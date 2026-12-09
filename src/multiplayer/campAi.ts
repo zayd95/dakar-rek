@@ -176,6 +176,18 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
     return mark(e, p, r, q);
   }
   if (!o) { const s = shape(e, p, false, T2); go(p, s.x, s.z, 0.8, 0.8); return; }
+  // (Petit Camp, no keeper: « △ » held by a person of the side — the teammate best placed goes to the man on the ball, goal-side, and tries for it;
+  // the goal's guard keeps the goal unless he is the only one near)
+  if (e.street && !e.players.some(q => q.keeper) && e.rushUntil[p.team] > e.t && !p.human) {
+    let pr: EPlayer | null = null, pd = Infinity;
+    const gd = guardOf(e, r, p.team);
+    for (const q of e.players) {
+      if (q.team !== p.team || q.human || q.keeper || q.st === ST.down) continue;
+      const dd = hyp(q.x - o.x, q.z - o.z) + (q === gd ? 4 : 0) - ((o.x - q.x) * e.dir(p.team) < 0 ? 0 : 1.5);   // (one already goal-side of him is better placed)
+      if (dd < pd) { pd = dd; pr = q; }
+    }
+    if (pr === p) { p.ai.think = Math.min(p.ai.think, 0.08); return press(e, p, o); }
+  }
   // (Petit Camp: when the nearest to the ball is the goal's guard — he holds his ground — the next one presses)
   const shift = e.P.post < 1.5 && guardOf(e, r, p.team) === r.order[0] ? 1 : 0;
   if (rank === shift) return press(e, p, o);
@@ -330,6 +342,20 @@ function support(e: CampEngine, p: EPlayer) {
     const x = clamp(b.x * d - 0.55 * e.P.hx, -e.P.hx + 3.2, -1.5) * d, z = clamp(b.z * 0.3, -2.5, 2.5);
     go(p, x, z, 0.85, 0.6); face(p, b.x, b.z); return;
   }
+  // a person on the ball: one teammate makes the run for « △ » — into the space ahead, on the side away from the nearest defender (a small
+  // court: short, diagonal, between them; a big pitch: in behind the line, onside when he sets off); a ball played to him is met in his stride
+  { const o = e.get(e.owner);
+    if (o && o !== p && o.team === p.team && o.human && runnerFor(e, o) === p) {
+      const small = e.street, k = small ? 1 : 2;
+      let near: EPlayer | null = null, nd = 9;
+      for (const q of e.players) if (q.team !== p.team && !q.keeper) { const dd = hyp(q.x - p.x, q.z - p.z); if (dd < nd) { nd = dd; near = q; } }
+      const away = near ? (p.z >= near.z ? 1 : -1) : (p.z >= 0 ? 1 : -1);
+      const ahead = (small ? 6.5 : 12) + ((e.t * 0.9 + p.id) % 2) * k;
+      let tx = clamp(Math.max(p.x * d, o.x * d) + ahead, -e.P.hx + 2, e.P.hx - (small ? 1.6 : 4)) * d, tz = clamp(p.z + away * (small ? 2.5 : 5), -e.P.hz + 1.5, e.P.hz - 1.5);
+      if (e.offsides) { const line = e.offsideLine(p.team); if (p.x * d > line - 0.2) tx = (line - 0.6) * d; }
+      if (((e.t * 0.55 + p.id * 0.41) % 3) < 2 || a.run > e.t) { go(p, tx, tz, 1, 0.3); p.call = e.t + 0.2; return; }
+    }
+  }
   // the overlap (a big pitch): the wide man of the back line goes round the outside of the teammate on the ball on his flank, into the space ahead
   if (e.P.hx > 25) {
     const f = e.shapes[p.team], s0 = f[clamp(p.slot, 0, f.length - 1)], o = e.get(e.owner);
@@ -435,6 +461,24 @@ function bestPass(e: CampEngine, p: EPlayer, set = false): PassOpt | null {
     if (q.human) score += 0.9 + (q.call > e.t ? 3.2 : 0) + (open > 3 && prog > 0 ? 0.8 : 0);
     if (!best || score > best.score) best = { p: q, score, lob };
   }
+  return best;
+}
+/** The teammate who makes the run when a person has the ball: the one going furthest forward with the most room (in Petit Camp never the last
+ *  man), kept for a second and a half so the run is one run, not a dance. */
+const RUNS = new WeakMap<CampEngine, Map<number, { id: number; until: number }>>();
+function runnerFor(e: CampEngine, o: EPlayer): EPlayer | null {
+  let RUN = RUNS.get(e); if (!RUN) RUNS.set(e, RUN = new Map());
+  const key = o.team, cur = RUN.get(key), keep = cur && cur.until > e.t ? e.get(cur.id) : null;
+  if (keep && keep.team === o.team && keep !== o && !keep.human && keep.st !== ST.down) return keep;
+  const d = e.dir(o.team), last = e.street ? lastMan(e, o.team) : null;
+  let best: EPlayer | null = null, bs = -Infinity;
+  for (const q of e.players) {
+    if (q.team !== o.team || q === o || q.keeper || q.human || q === last || q.st === ST.down) continue;
+    let room = 9; for (const x of e.players) if (x.team !== o.team && !x.keeper) room = Math.min(room, hyp(x.x - q.x, x.z - q.z));
+    const D = hyp(q.x - o.x, q.z - o.z), sc = (q.x - o.x) * d * 0.25 + room * 0.5 - Math.abs(D - (e.street ? 7 : 14)) * 0.12;
+    if (sc > bs) { bs = sc; best = q; }
+  }
+  if (best) RUN.set(key, { id: best.id, until: e.t + 1.6 });
   return best;
 }
 /** Passes to the best teammate (or `to`); false: nobody to pass to. */
