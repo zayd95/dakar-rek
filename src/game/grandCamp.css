@@ -37,3 +37,11 @@ body.touch .cp-b kbd, body.touch .cp-p kbd { display:none; }
 .cp-doff.burn .cp-doff-m { background:linear-gradient(90deg, #ff5a1a, #ffd24a); transition:none; }
 @keyframes cpDoff { 0% { box-shadow:0 0 0 0 rgba(255,190,70,.8); transform:scale(1); } 60% { transform:scale(1.08); } 100% { box-shadow:0 0 0 16px rgba(255,190,70,0); transform:scale(1); } }
 .cp-sq.frappe { --c:#ffd24a; box-shadow:0 0 18px 2px rgba(255,200,70,.75); }
+
+/* The Petit Camp touch surface: keep the thumb target large enough without a second joystick. */
+body.touch .cp.touch-freestyle .cp-skill { width:68px; height:44px; top:162px; border-radius:22px; padding:0; }
+body.touch .cp.touch-freestyle .cp-doff { width:44px; height:44px; left:0; top:96px; border-radius:50%; padding:0; font-size:10px; border:0; isolation:isolate; background:#22231f; }
+body.touch .cp.touch-freestyle .cp-doff-m { inset:0; width:auto; border-radius:50%; background:conic-gradient(#e5b971 var(--m, 0%), #ffffff26 0); }
+body.touch .cp.touch-freestyle .cp-doff-m::after { content:''; position:absolute; inset:4px; border-radius:50%; background:#22231f; }
+body.touch .cp.touch-freestyle .cp-doff.ready { border:2px solid #ffd24a; background:#b85b18; animation:none; }
+body.touch .cp.touch-freestyle .cp-doff.burn .cp-doff-m { background:conic-gradient(#ff9e41 var(--m, 0%), #ffffff26 0); }
