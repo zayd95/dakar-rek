@@ -325,7 +325,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
       if (missing || !l.startable()) { await this.changed(); return; }
     }
     const seats = l.start(Date.now()), n = Number(this.env.CAMP_TEST_CLOCK);
-    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team, ...(isArchetype(s.arch) ? { arch: s.arch } : {}) })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, perSide: l.terms.size / 2, level: l.terms.level ?? 1, surface: campSurface(l.terms.hub), seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
+    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team, ...(isArchetype(s.arch) ? { arch: s.arch } : {}) })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, ...(l.terms.format ? { format: l.terms.format } : { perSide: l.terms.size / 2 }), level: l.terms.level ?? 1, surface: l.terms.format?.startsWith('grand') ? 'turf' : campSurface(l.terms.hub), seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
     this.ending = false;
     await this.changed();
     for (const ws of this.ctx.getWebSockets()) { const t = this.ctx.getTags(ws)[0]; if (t && l.seat(t)) this.sendStart(ws); }
@@ -334,7 +334,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   }
   private sendStart(ws: WebSocket) {
     const g = this.game!, l = this.lobby!;
-    this.send(ws, { type: 'start', roster: g.cast.map(c => { const p = c.ai ? null : l.data.players.find(q => q.sid === c.sid); return p ? { sid: c.sid, tag: p.tag, team: c.team, role: c.role } : { sid: c.sid, tag: '' as const, team: c.team, ai: true as const, role: c.role, ...(c.keeper ? { keeper: true as const } : {}) }; }), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick });
+    this.send(ws, { type: 'start', roster: g.cast.map(c => { const p = c.ai ? null : l.data.players.find(q => q.sid === c.sid); return p ? { sid: c.sid, tag: p.tag, team: c.team, role: c.role } : { sid: c.sid, tag: '' as const, team: c.team, ai: true as const, role: c.role, ...(c.keeper ? { keeper: true as const } : {}) }; }), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick, ...(g.format ? { format: g.format } : {}) });
     for (let i = 0; i < g.events.length; i += 100) this.send(ws, { type: 'ev', e: g.events.slice(i, i + 100) });
   }
   /** The fixed tick: as many steps as the time owes (a late timer catches up, four at most); after each step its events and a snapshot to every player. */

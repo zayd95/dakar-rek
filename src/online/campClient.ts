@@ -1,7 +1,8 @@
+import { FORMATS, isCampFormat } from '../multiplayer/campFormats';
 import type { Outcome } from './api';
 import type { Tag } from './protocol';
 import {
-  CAMP_BODY, CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
+  CAMP_BODY, CAMP_CURB, CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
@@ -248,6 +249,8 @@ export class CampClient {
     };
   }
   /** My body now: the server's newest position of it, then my sticks it has not applied yet, stepped as the server steps them. */
+  /** How far a body may go: the curb of the match's pitch (src/multiplayer/campFormats.ts). */
+  private curb() { const f = this.state.format; if (!isCampFormat(f)) return CAMP_CURB; const P = FORMATS[f].pitch; return { x: P.ex - 0.3, z: P.ez - 0.3 }; }
   private attrs(sid: number) { return this.state.roster ? rosterAttr(this.state.roster, sid) : undefined; }
   predict(): CampBody | null {
     const s = this.state.snap, sid = this.body();
@@ -263,7 +266,7 @@ export class CampClient {
     if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
     // (the body's own pace, acceleration and agility, as the server has them: its place in the line-up the roster gives, its number)
     const at = this.attrs(sid!);
-    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at); }
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at, this.curb()); }
     return b;
   }
 

@@ -1,3 +1,4 @@
+import { isCampFormat, type CampFormat } from './campFormats';
 import type { HubId } from '../core/types';
 import { ATTR_K, PITCH, type Surface } from '../game/footballSim';
 import { isHub } from './protocol';
@@ -45,6 +46,9 @@ export interface CampTerms {
   hub: HubId;
   /** Grand Camp 2: the level of the AI that fills the places nobody holds (0 easy · 1 normal · 2 hard; none given: normal). */
   level?: 0 | 1 | 2;
+  /** Version 6: Petit Camp or Grand Camp's format (src/multiplayer/campFormats.ts; none: the street's by the size). A Grand Camp match is played in
+   *  the stadium; its people take their places among the AI of its eleven or seven a side. */
+  format?: CampFormat;
 }
 /** The teams' default names (team 0 attacks +x, as in src/game/footballSim.ts), and how long a name may be. */
 export const CAMP_TEAM_NAMES: readonly [string, string] = ['Rouge', 'Jaune'];
@@ -279,10 +283,11 @@ export function campTeamName(v: unknown): string | null {
   return cut || null;
 }
 export function parseTerms(v: unknown): CampTerms | null {
-  if (!plain(v) || !keysIn(v, ['fee', 'size', 'dist', 'open', 'hub', 'level'])) return null;
+  if (!plain(v) || !keysIn(v, ['fee', 'size', 'dist', 'open', 'hub', 'level', 'format'])) return null;
+  if (v.format !== undefined && !isCampFormat(v.format)) return null;
   if (!isCampFee(v.fee) || !isCampSize(v.size) || (v.dist !== 'team' && v.dist !== 'single') || typeof v.open !== 'boolean' || !isHub(v.hub)) return null;
   if (v.level !== undefined && v.level !== 0 && v.level !== 1 && v.level !== 2) return null;
-  return { fee: v.fee, size: v.size, dist: v.dist, open: v.open, hub: v.hub, ...(v.level !== undefined ? { level: v.level } : {}) };
+  return { fee: v.fee, size: v.size, dist: v.dist, open: v.open, hub: v.hub, ...(v.level !== undefined ? { level: v.level } : {}), ...(v.format !== undefined ? { format: v.format as CampFormat } : {}) };
 }
 /** The pool if every place is filled (what a player is shown before accepting). */
 export const campFullPool = (t: Pick<CampTerms, 'fee' | 'size'>) => t.fee * t.size;
@@ -405,7 +410,7 @@ export interface CampBody { x: number; z: number; vx: number; vz: number; f: num
  */
 /** An average player's pace, acceleration and agility (src/multiplayer/campEngine.ts Attr: every effect of them is nil at 0.6). */
 const AVERAGE = { spd: 0.6, acc: 0.6, agi: 0.6 } as const;
-export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number, top: number = CAMP_BODY.run, at: { spd: number; acc: number; agi: number } = AVERAGE) {
+export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: number, top: number = CAMP_BODY.run, at: { spd: number; acc: number; agi: number } = AVERAGE, curb: { x: number; z: number } = CAMP_CURB) {
   const B = CAMP_BODY;
   let m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; m = 1; }
@@ -422,8 +427,8 @@ export function stepBody(b: CampBody, mx: number, mz: number, f: number, dt: num
   if (a > lim) { ax *= lim / a; az *= lim / a; }
   b.vx += ax; b.vz += az;
   b.x += b.vx * dt; b.z += b.vz * dt;
-  if (Math.abs(b.x) > CAMP_CURB.x) { b.x = Math.sign(b.x) * CAMP_CURB.x; b.vx = 0; }
-  if (Math.abs(b.z) > CAMP_CURB.z) { b.z = Math.sign(b.z) * CAMP_CURB.z; b.vz = 0; }
+  if (Math.abs(b.x) > curb.x) { b.x = Math.sign(b.x) * curb.x; b.vx = 0; }
+  if (Math.abs(b.z) > curb.z) { b.z = Math.sign(b.z) * curb.z; b.vz = 0; }
   const want = m > 0.15 ? Math.atan2(mx, mz) : f, d = wrapAngle(want - b.f), t = B.turn * (1 + ATTR_K.agi * (at.agi - 0.6)) * (1 - 0.5 * Math.min(1, Math.max(0, (v0 - 2.5) / 4.5))) * dt;
   b.f = wrapAngle(b.f + (d > t ? t : d < -t ? -t : d));
 }

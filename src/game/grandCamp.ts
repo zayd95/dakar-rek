@@ -457,6 +457,8 @@ class GrandCamp implements GameModule {
     const feed = this.feed!, me = feed.me(), mine = me !== null ? feed.cast().find(p => p.sid === me) : null;
     this.glide.tx = NaN; this.glide.sid = -1; this.letGo(); this.act = null; this.cam.ok = false; this.lastTeam = -1;
     this.team = mine?.team ?? null;
+    // an online Grand Camp match: to the stadium (a solo one is already there: startSolo)
+    if (feed.kind === 'online') { const f = campSession.client?.state.format; if (isCampFormat(f) && FORMATS[f].experience === 'grand') this.venue(ctx, f); }
     document.body.classList.add('camp-play');
     if (this.hub) { this.sound.surface(this.hub === 'mermoz' ? 'turf' : this.hub === 'plateau' ? 'concrete' : 'sand'); this.sound.ambience(this.hub); }
     if (!this.wasPlay) {
@@ -468,6 +470,7 @@ class GrandCamp implements GameModule {
   }
   private stop(ctx: GameCtx) {
     document.body.classList.remove('camp-play');
+    if (!this.local) this.backHome();
     this.sound.ambience(null);
     this.letGo(); this.act = null; this.cam.ok = false;
     this.hideMarks();
