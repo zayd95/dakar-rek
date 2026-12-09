@@ -1,4 +1,4 @@
-import { FORMATS, isCampFormat } from '../multiplayer/campFormats';
+import { isCampFormat, pitchFor } from '../multiplayer/campFormats';
 import type { Outcome } from './api';
 import type { Tag } from './protocol';
 import {
@@ -250,7 +250,7 @@ export class CampClient {
   }
   /** My body now: the server's newest position of it, then my sticks it has not applied yet, stepped as the server steps them. */
   /** How far a body may go: the curb of the match's pitch (src/multiplayer/campFormats.ts). */
-  private curb() { const f = this.state.format; if (!isCampFormat(f)) return CAMP_CURB; const P = FORMATS[f].pitch; return { x: P.ex - 0.3, z: P.ez - 0.3 }; }
+  private curb() { const f = this.state.format; if (!isCampFormat(f)) return CAMP_CURB; const P = pitchFor(f, this.state.lobby?.terms.hub); return { x: P.ex - 0.3, z: P.ez - 0.3 }; }
   private attrs(sid: number) { return this.state.roster ? rosterAttr(this.state.roster, sid) : undefined; }
   predict(): CampBody | null {
     const s = this.state.snap, sid = this.body();

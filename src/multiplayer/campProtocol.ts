@@ -20,7 +20,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 7;
+export const CAMP_VERSION = 8;
 /** The kinds of footballer (src/multiplayer/campEngine.ts ARCHETYPES). */
 const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker', 'allrounder'];
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
@@ -138,10 +138,12 @@ export interface CampListing {
 export const CAMP_PHASES = ['kickoff', 'play', 'goal', 'restart', 'half', 'over'] as const;
 export type CampPhase = typeof CAMP_PHASES[number];
 /** PASSE · PROFONDEUR (a through ball) · TIR (without the ball: a tackle) · the technique of a SPRINT tap (a skill move) · CHANGER (another teammate's body). */
-export type CampAction = 'pass' | 'through' | 'lob' | 'shot' | 'dribble' | 'switch' | 'tackle' | 'slide';
+export type CampAction = 'pass' | 'through' | 'lob' | 'shot' | 'dribble' | 'switch' | 'tackle' | 'slide' | 'doff';
 export type CampEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'drop' | 'back' | 'gone'
   /** Grand Camp 2: a tackle (`d`: won, clash, foul), a slide, a keeper's save (catch, parry) or pick-up, a skill move (`d`: its kind), a block, an interception, a kick that missed the ball. */
-  | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside';
+  | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside'
+  /** Petit Camp: Style won (`d`: « what:points:multiplier:the side's total:its DOFF meter % »), DOFF lit, put out or scored with (`d`: on, cut, goal), the ball off a cage's wall. */
+  | 'style' | 'doff' | 'wall';
 /**
  * Something that happened, numbered by the server (`n` from 1, no gaps: every client sees the same events in the same order; a client back from a
  * drop gets the ones it missed). `c`: the clock (tenths of a second); `team`, `who` (a pitch number), `to` (a pass's receiver), `own` (an own goal),
@@ -302,7 +304,7 @@ export function parseInput(v: Record<string, unknown>): Extract<CampClientMessag
   const k = m > 1 ? 1 / m : 1;
   const out: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s: v.s, mx: v.mx * k, mz: v.mz * k, f: wrapAngle(v.f) };
   if (v.a !== undefined) {
-    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble' && v.a !== 'through' && v.a !== 'switch' && v.a !== 'tackle' && v.a !== 'lob' && v.a !== 'slide') return null;
+    if (v.a !== 'pass' && v.a !== 'shot' && v.a !== 'dribble' && v.a !== 'through' && v.a !== 'switch' && v.a !== 'tackle' && v.a !== 'lob' && v.a !== 'slide' && v.a !== 'doff') return null;
     if (v.p !== undefined && (!fin(v.p) || v.p < 0 || v.p > 1)) return null;
     out.a = v.a; out.p = v.p === undefined ? 0.6 : v.p;
   } else if (v.p !== undefined) return null;
@@ -386,7 +388,7 @@ export function encodeSnap(s: CampSnapshot): CampSnapWire {
   return {
     type: 's', k: s.k, c: Math.round(s.clock * 10), hf: s.half, ph: CAMP_PHASES.indexOf(s.phase), sc: [s.score[0], s.score[1]],
     b: [cm(b.x), cm(b.z), cm(b.h), cm(b.vx), cm(b.vz), cm(b.vh)],
-    p: s.players.map(p => [p.sid, cm(p.x), cm(p.z), cm(p.vx), cm(p.vz), cm(wrapAngle(p.f)), p.seq, p.st, cm(Math.min(p.t, 99)), cm(Math.min(p.d, 99)), (p.k & 7) | (p.side > 0 ? 8 : 0) | (p.hit ? 16 : 0), cm(Math.atan2(p.lx, p.lz))]),
+    p: s.players.map(p => [p.sid, cm(p.x), cm(p.z), cm(p.vx), cm(p.vz), cm(wrapAngle(p.f)), p.seq, p.st, cm(Math.min(p.t, 99)), cm(Math.min(p.d, 99)), (p.k & 15) | (p.side > 0 ? 16 : 0) | (p.hit ? 32 : 0), cm(Math.atan2(p.lx, p.lz))]),
     o: s.own, ot: s.ownTeam, tk: s.taker, ct: s.ctl.map(c => [c[0], c[1]]),
   };
 }
@@ -395,7 +397,7 @@ export function decodeSnap(w: CampSnapWire): CampSnapshot {
   return {
     k: w.k, clock: w.c / 10, half: w.hf, phase: CAMP_PHASES[w.ph] ?? 'play', score: [w.sc[0], w.sc[1]],
     ball: { x: u(w.b[0]), z: u(w.b[1]), h: u(w.b[2]), vx: u(w.b[3]), vz: u(w.b[4]), vh: u(w.b[5]) },
-    players: w.p.map(r => ({ sid: r[0], x: u(r[1]), z: u(r[2]), vx: u(r[3]), vz: u(r[4]), f: u(r[5]), seq: r[6], st: r[7], t: u(r[8]), d: u(r[9]), k: r[10] & 7, side: r[10] & 8 ? 1 : -1, hit: !!(r[10] & 16), lx: Math.sin(u(r[11])), lz: Math.cos(u(r[11])) })),
+    players: w.p.map(r => ({ sid: r[0], x: u(r[1]), z: u(r[2]), vx: u(r[3]), vz: u(r[4]), f: u(r[5]), seq: r[6], st: r[7], t: u(r[8]), d: u(r[9]), k: r[10] & 15, side: r[10] & 16 ? 1 : -1, hit: !!(r[10] & 32), lx: Math.sin(u(r[11])), lz: Math.cos(u(r[11])) })),
     own: w.o, ownTeam: w.ot, taker: w.tk, ctl: w.ct.map(c => [c[0], c[1]]),
   };
 }

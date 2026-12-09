@@ -248,6 +248,7 @@ class CampTitle implements GameModule {
           ${step('fmt', 'Format', esc(F.label))}
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
+          ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : 'Premier à 5')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
           ${step('cam', 'Caméra', CAM_LABEL[cam.preset])}
           <button type="button" class="ct-step ct-row-btn" data-act="player"><span class="ct-step-l">Joueur</span><span class="ct-step-v"><b>${esc(A.name)}</b><small>${esc(best2(archAttr(P.arch)))}</small></span><span class="ct-chev">›</span></button>
@@ -328,6 +329,7 @@ class CampTitle implements GameModule {
       case 'camera': this.camExp = FORMATS[P.format].experience; this.camBack = this.screen === 'settings' ? 'settings' : 'menu'; this.screen = 'camera'; break;
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
+      case 'mode': grandCamp.setSoloPrefs({ mode: P.mode === 'timed' ? 'first5' : 'timed' }); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, P.level + d)) as 0 | 1 | 2 }); break;
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;

@@ -393,7 +393,7 @@ const extra = new THREE.Group(); scene.add(extra);
 let mode: 'play' | 'menu' | 'busy' | 'scene' = 'play';
 /** Set once the module context (`ctx`, below) exists. */
 let ctxReady = false;
-let hourOverride: number | null = TEST.hour ?? (STANDALONE ? 17.6 : null);   // (Grand Camp on its own: the golden hour of a street match)
+let hourOverride: number | null = TEST.hour ?? (STANDALONE ? 16.4 : null);   // (Grand Camp on its own: the golden hour of a street match)
 /** Checks: days moved forward on the city's calendar (the vehicles economy's debts and once-a-day errands are dated by city day). */
 let dayShift = 0;
 /** Walkable interiors of this hub, and the one the player is in. */

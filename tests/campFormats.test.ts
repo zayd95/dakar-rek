@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CampMatch } from '../src/multiplayer/campMatch';
-import { smallGoal, FORMATS, FORMATIONS, PITCHES } from '../src/multiplayer/campFormats';
+import { smallGoal, pitchFor, FORMATS, FORMATIONS, PITCHES } from '../src/multiplayer/campFormats';
 import { newBall, stepBall } from '../src/game/footballSim';
 
 describe('Football 2.0: four formats on one engine', () => {
@@ -73,5 +73,54 @@ describe('Football 2.0: four formats on one engine', () => {
       goals += e.score[0] + e.score[1]; shots += e.stats.shots;
     }
     expect(goals).toBeGreaterThan(2); expect(shots).toBeGreaterThan(goals);
+  });
+});
+
+describe('Petit Camp: the street game — chained moves, Style, DOFF, cages', () => {
+  const street = (o: Record<string, unknown> = {}) => new CampMatch([{ sid: 1, team: 0 }], { seed: 5, format: 'petit3', ...o });
+  const give = (m: CampMatch, id: number) => { const e = m.sim as unknown as { ball: { x: number; z: number; vx: number; vz: number; h: number; vh: number }; owner: number; last: number; lastTeam: number; phase: string }, p = m.sim.get(id)!; e.phase = 'play'; e.ball.x = p.x + Math.sin(p.f) * 0.4; e.ball.z = p.z + Math.cos(p.f) * 0.4; e.ball.vx = e.ball.vz = e.ball.vh = 0; e.ball.h = 0; e.owner = id; e.last = id; e.lastTeam = p.team; };
+  const body = (m: CampMatch) => m.sim.players.find(p => p.human)!;
+  it('the stick picks the move, and a move chained on another is its bigger sister', () => {
+    const m = street(), e = m.sim, p = body(m);
+    for (const q of e.players) if (q !== p) { q.x = -10; q.z = (q.id % 5) - 6; }
+    p.x = 0; p.z = 0; p.f = Math.PI / 2; p.vx = 4; give(m, p.id);
+    const kinds = () => m.events.filter(v => v.k === 'skill').map(v => v.d);
+    const go = (a: number, wait: number) => { p.st = 0; p.f = Math.PI / 2; give(m, p.id); e.input(p.id, Math.sin(Math.PI / 2 + a), Math.cos(Math.PI / 2 + a)); e.ask(p.id, 'skill'); for (let i = 0; i < wait * 60; i++) m.stepOnce(); };
+    go(0.8, 0.5); go(0.8, 0.5);                       // a diagonal, twice inside the chain's window
+    go(1.6, 3);                                       // (the chain let go)
+    go(1.6, 0.5); go(1.6, 0.5);
+    expect(kinds().slice(0, 2)).toEqual(['stepover', 'elastico']);
+    expect(kinds().slice(2, 5)).toEqual(['roulette', 'soleroll', 'roulette']);   // (still chained; then let go; then chained again)
+  });
+  it('Style is counted apart from goals, a repeat is worth less, and it fills the DOFF meter — Grand Camp has none of it', () => {
+    const m = street(), e = m.sim, p = body(m);
+    for (const q of e.players) if (q !== p) { q.x = -10; q.z = (q.id % 5) - 6; }
+    p.x = 0; p.z = 0; p.f = Math.PI / 2; give(m, p.id);
+    const pts: number[] = [];
+    for (let n = 0; n < 3; n++) { p.st = 0; p.f = Math.PI / 2; give(m, p.id); e.input(p.id, 0, 0); p.vx = p.vz = 0; e.ask(p.id, 'skill'); for (let i = 0; i < 30; i++) m.stepOnce(); }
+    for (const v of m.events) if (v.k === 'style') pts.push(+v.d!.split(':')[1]);
+    expect(pts.length).toBe(3); expect(pts[1]).toBeLessThan(pts[0] * 2); expect(pts[2]).toBeLessThanOrEqual(pts[1]);
+    expect(e.style[0]).toBe(pts.reduce((a, b) => a + b, 0)); expect(e.score).toEqual([0, 0]);
+    expect(e.doff[0].m).toBeGreaterThan(0);
+    const g = new CampMatch([], { seed: 5, format: 'grand7', seconds: 60 });
+    while (g.sim.phase !== 'over') g.stepOnce();
+    expect(g.sim.style).toEqual([0, 0]); expect(g.events.some(v => v.k === 'style' || v.k === 'doff')).toBe(false);
+  });
+  it('DOFF: lit only with a full meter and the ball, and put out the moment the ball is lost', () => {
+    const m = street(), e = m.sim, p = body(m);
+    give(m, p.id); e.ask(p.id, 'doff');
+    expect(e.doffOn(0)).toBe(false);
+    e.doff[0].m = 1; e.ask(p.id, 'doff');
+    expect(e.doffOn(0)).toBe(true); expect(m.stepOnce().some(v => v.k === 'doff' && v.d === 'on')).toBe(true);
+    let cut = false;
+    for (let i = 0; i < 60 * 12 && !cut; i++) cut = m.stepOnce().some(v => v.k === 'doff');
+    expect(e.doffOn(0)).toBe(false);
+  });
+  it('a cage keeps the ball in: no kick-ins, the ball comes back off the walls', () => {
+    const m = new CampMatch([], { seed: 3, format: 'petit3', court: 'plateau', goals: 99, seconds: 120 });
+    while (m.sim.phase !== 'over') m.stepOnce();
+    expect(m.events.some(v => v.k === 'out')).toBe(false);
+    expect(m.events.some(v => v.k === 'wall')).toBe(true);
+    expect(pitchFor('petit3', 'plateau').walls).toBeGreaterThan(2); expect(pitchFor('petit3', 'pikine').walls).toBeUndefined(); expect(pitchFor('grand7', 'plateau').walls).toBeUndefined();
   });
 });

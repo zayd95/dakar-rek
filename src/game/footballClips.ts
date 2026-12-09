@@ -139,6 +139,52 @@ export const CLIPS: ClipDef[] = [
     [0.25, pose([0, -7, 4], leg('L', 16, 30, -10, 4, 6), leg('R', 30, 24, 14, -10, -30), arm('L', 12, 30, 34), arm('R', 10, 30, 30), trunk(16, 4, 0, 18))],
     [0.4, READY()],
   ] },
+  // the street's moves (Petit Camp) -----------------------------------------------------------
+  // a sole roll: the sole on top of the ball, dragged across the body, the weight following
+  { name: 'SoleRoll', dur: 0.5, keys: [
+    [0, READY(2)],
+    [0.16, pose([3, -8, 0], leg('L', 16, 32, -12, 6, 6), leg('R', 38, 48, -24, -8, 0), arm('L', 10, 30, 44), arm('R', 12, 30, 36), trunk(14, 6, 6, 20))],
+    [0.32, pose([-4, -8, 0], leg('L', 14, 30, -12, 6, 6), leg('R', 30, 44, -22, 22, 6), arm('L', 10, 30, 36), arm('R', 14, 30, 50), trunk(12, -8, -6, 20))],
+    [0.5, READY()],
+  ] },
+  // the elastico: the outside of the foot shows one way, the inside snaps it back — one quick flick of the ankle and the knee
+  { name: 'Elastico', dur: 0.56, keys: [
+    [0, READY(2)],
+    [0.14, pose([-3, -9, 0], leg('L', 16, 34, -12, 4, 6), leg('R', 30, 40, 16, 20, 26), arm('L', 8, 30, 34), arm('R', 16, 30, 56), trunk(14, -12, -8, 16))],
+    [0.26, pose([4, -10, 0], leg('L', 18, 36, -12, 4, 6), leg('R', 34, 46, 6, -16, -28), arm('L', 14, 30, 54), arm('R', 10, 30, 30), trunk(14, 14, 10, 16))],
+    [0.4, pose([6, -8, 0], leg('L', 12, 26, -10, 8, 6), leg('R', 10, 24, -6, -14, -10), arm('L', 12, 30, 44), arm('R', 8, 30, 30), trunk(12, 12, 8, 14))],
+    [0.56, READY()],
+  ] },
+  // the roulette: one sole pulls the ball back, the body turns over it, the other sole takes it on (the body's turn is the match's)
+  { name: 'Roulette', dur: 0.7, keys: [
+    [0, READY(2)],
+    [0.18, pose([0, -9, 2], leg('L', 16, 34, -12, 4, 6), leg('R', 36, 44, -26, 4, 0), arm('L', 14, 36, 60), arm('R', 14, 36, 60), trunk(14, 10, 0, 18))],
+    [0.38, pose([0, -11, 0], leg('L', 20, 40, -14, 10, 0), leg('R', 10, 50, -10, 12, 0), arm('L', 20, 40, 70), arm('R', 20, 40, 70), trunk(10, 0, 0, 10))],
+    [0.54, pose([0, -9, 2], leg('L', 36, 44, -26, 4, 0), leg('R', 16, 34, -12, 4, 6), arm('L', 14, 36, 60), arm('R', 14, 36, 60), trunk(14, -10, 0, 18))],
+    [0.7, READY()],
+  ] },
+  // the rainbow: the ball rolled up the standing calf and heeled over the head — both feet leave the ground
+  { name: 'Rainbow', dur: 0.6, keys: [
+    [0, READY(4)],
+    [0.15, pose([0, -12, -2], leg('L', 14, 44, -16, 4, 4), leg('R', -6, 40, -22, 2, 0), arm('L', -10, 30, 30), arm('R', -10, 30, 30), trunk(22, 0, 0, 24))],
+    [0.3, pose([0, 10, 0], leg('L', -10, 70, 20, 4, 0), leg('R', -14, 96, 26, 4, 0), arm('L', 30, 40, 56), arm('R', 30, 40, 56), trunk(18, 0, 0, 10))],
+    [0.45, pose([0, 2, 2], leg('L', 20, 30, -8, 4, 4), leg('R', 10, 50, 0, 4, 0), arm('L', 20, 34, 50), arm('R', 20, 34, 50), trunk(6, 0, 0, -10))],
+    [0.6, READY()],
+  ] },
+  // the sombrero: the toe under the ball, scooped up and over the man in front
+  { name: 'Sombrero', dur: 0.5, keys: [
+    [0, READY(2)],
+    [0.14, pose([0, -10, -2], leg('L', 16, 36, -12, 4, 6), leg('R', 4, 56, -30, 0, 0), arm('L', 14, 30, 40), arm('R', -10, 30, 30), trunk(18, -6, 0, 22))],
+    [0.26, pose([0, -5, 3], leg('L', 14, 26, -10, 4, 6), leg('R', 52, 30, 34, 0, 0), arm('L', -6, 30, 36), arm('R', 24, 30, 44), trunk(4, 6, 0, -6))],
+    [0.5, READY()],
+  ] },
+  // keeping it up: the instep under the ball, the eyes on it
+  { name: 'Juggle', dur: 0.5, keys: [
+    [0, READY(2)],
+    [0.16, pose([0, -8, 0], leg('L', 14, 30, -10, 4, 6), leg('R', 10, 46, -10, 0, 0), arm('L', 10, 34, 46), arm('R', 10, 34, 46), trunk(14, 0, 0, 24))],
+    [0.3, pose([0, -4, 2], leg('L', 12, 24, -8, 4, 6), leg('R', 44, 36, 26, 0, 0), arm('L', 6, 34, 54), arm('R', 6, 34, 54), trunk(8, 0, 0, 20))],
+    [0.5, READY()],
+  ] },
   // a keeper's set position (arms only, over any footwork) and a full dive to the right (mirrored for the left)
   { name: 'KeeperReady', dur: 1, loop: true, keys: [[0, pose(undefined, arm('L', 50, 60, 56), arm('R', 50, 60, 56), trunk(18, 0, 0, -6))], [1, pose(undefined, arm('L', 50, 60, 56), arm('R', 50, 60, 56), trunk(18, 0, 0, -6))]] },
   { name: 'Dive', dur: 1.1, keys: [
@@ -253,7 +299,7 @@ export function buildClip(c: ClipDef, b: BindData): THREE.AnimationClip {
   return new THREE.AnimationClip(c.name, c.dur, tracks);
 }
 /** Every clip of the library (and the left-footed mirrors of the one-footed moves) for one body. */
-export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'Tackle', 'Slide', 'Trap', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble']);
+export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'Tackle', 'Slide', 'Trap', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
 export function buildLibrary(b: BindData): Map<string, { clip: THREE.AnimationClip; def: ClipDef }> {
   const m = new Map<string, { clip: THREE.AnimationClip; def: ClipDef }>();
   for (const c of CLIPS) { m.set(c.name, { clip: buildClip(c, b), def: c }); if (ONE_FOOTED.has(c.name)) { const mc = mirror(c); m.set(mc.name, { clip: buildClip(mc, b), def: mc }); } }

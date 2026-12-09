@@ -88,9 +88,9 @@ export function attrOf(perSide: number, slot: number, id: number, keeper = false
 /** A pass's `to` that asks for no help at all (passing assistance « Manuelle »): struck along the stick, as hard as the button was held. */
 export const MANUAL = 9999;
 
-export type EAction = 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide';
+export type EAction = 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide' | 'doff';
 export type KickKind = 'pass' | 'lob' | 'shot' | 'clear' | 'throw' | 'through';
-export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock';
+export type SkillKind = 'stepover' | 'nutmeg' | 'dragback' | 'knock' | 'soleroll' | 'elastico' | 'roulette' | 'rainbow' | 'sombrero' | 'juggle';
 /** A body's state: free, a kick's wind-up and follow-through, a tackle's lunge, a slide, down on the ground, off balance, a skill move, a keeper's dive, a keeper holding the ball, celebrating. */
 export const ST = { free: 0, windup: 1, follow: 2, tackle: 3, slide: 4, down: 5, stun: 6, skill: 7, dive: 8, hold: 9, cheer: 10 } as const;
 export type StCode = typeof ST[keyof typeof ST];
@@ -103,10 +103,22 @@ const READS = [0.4, 0.5, 0.68] as const;
 /** A pass cannot be blocked by a body this long after it is struck (s), by the blocker's level. */
 const PASS_FREE = [0.3, 0.24, 0.14] as const;
 export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw', 'through'];
-export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock'];
+/** Petit Camp: the share of low shots that go through or past a man in the way (by the defending side's level). */
+const STREET_LEGS = [0.46, 0.37, 0.28] as const;
+export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock', 'soleroll', 'elastico', 'roulette', 'rainbow', 'sombrero', 'juggle'];
+/**
+ * Petit Camp's Style (the street's other score, never the match's): what a move is worth when it only shows (`show`) and when it beats a man
+ * (`beat`). Chained inside a few seconds without losing the ball the points multiply (×2, ×3… ×5); the same thing done again is worth half,
+ * then a quarter. Style fills the side's DOFF meter (STYLE.doff points for a full one).
+ */
+export const STYLE = {
+  skill: { stepover: [40, 150], nutmeg: [0, 350], dragback: [30, 120], knock: [0, 0], soleroll: [30, 120], elastico: [60, 250], roulette: [60, 250], rainbow: [100, 400], sombrero: [0, 400], juggle: [40, 40] } as Record<SkillKind, readonly [number, number]>,
+  pass: 30, wallPass: 150, heel: 100, steal: 80, tackle: 100, counter: 220, goal: 500, volley: 300, legs: 200, wallGoal: 300, afterSkill: 200, doffGoal: 500, breakDoff: 300,
+  window: 3.2, maxMult: 5, doff: 2600, doffTime: 7,
+} as const;
 
 export type EPhase = 'kickoff' | 'play' | 'goal' | 'restart' | 'half' | 'over';
-export type EEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside';
+export type EEventKind = 'kickoff' | 'pass' | 'shot' | 'goal' | 'post' | 'out' | 'half' | 'full' | 'tackle' | 'slide' | 'save' | 'skill' | 'block' | 'steal' | 'catch' | 'whiff' | 'offside' | 'style' | 'doff' | 'wall';
 export interface EEvent { k: EEventKind; t: number; team?: 0 | 1; who?: number; to?: number; own?: boolean; d?: string; sc?: [number, number] }
 
 export interface EPlayer {
@@ -135,6 +147,8 @@ export interface EPlayer {
   touchAt: number; touchF: number; rest: number;
   /** Until when: a burst of pace after a skill, wrong-footed by one (and which way he went), calling for the ball, cannot play the ball (beaten by a petit pont). */
   boost: number; fooled: number; fooledDir: number; call: number; ghost: number; skillAt: number;
+  /** Until when a tackle slides off him (a roulette: his body between the man and the ball). */
+  shield: number;
   /** Seconds on the ball in a row; touches made (every other running touch is a longer one). */
   held: number; tc: number;
   /** The AI's own memory (src/multiplayer/campAi.ts). */
@@ -184,7 +198,16 @@ export class CampEngine {
   /** The last to touch the ball, his team; who has the ball at the foot now (−1: nobody); a pass on its way. */
   last = -1; lastTeam: 0 | 1 | null = null; owner = -1;
   /** The pass on its way (`slow`: the opponents who read it late and cannot cut it out). */
-  pass: { from: number; to: number; team: 0 | 1; t: number; slow: number[] } | null = null;
+  pass: { from: number; to: number; team: 0 | 1; t: number; slow: number[]; wall?: boolean; heel?: boolean } | null = null;
+  /** Petit Camp's Style score (a side each — never the match's score), and each side's DOFF: the meter (0…1), until when it burns. */
+  readonly style: [number, number] = [0, 0];
+  readonly doff: [{ m: number; until: number }, { m: number; until: number }] = [{ m: 0, until: 0 }, { m: 0, until: 0 }];
+  private combo: [{ n: number; until: number; recent: string[] }, { n: number; until: number; recent: string[] }] = [{ n: 0, until: 0, recent: [] }, { n: 0, until: 0, recent: [] }];
+  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false;
+  /** Petit Camp (small goals): the street's game — Style, DOFF, the chained moves. */
+  get street() { return this.P.post < 1.5; }
+  /** Whether `team`'s DOFF burns now. */
+  doffOn(team: 0 | 1) { return this.t < this.doff[team].until; }
   /** The set piece: its team, taker, spot and kind. */
   kickTeam: 0 | 1 = 0; taker = -1; spotX = 0; spotZ = 0; spotKind: 'centre' | 'kick-in' | 'corner' | 'goal-kick' | 'free-kick' = 'centre';
   /** The goals so far (the scorer's id, −1 an own goal with nobody to name). */
@@ -252,7 +275,7 @@ export class CampEngine {
       pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]), s.id),
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
-      touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
+      touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, shield: 0, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0, run: 0 },
     };
     p.aim = p.f;
@@ -287,15 +310,16 @@ export class CampEngine {
     const q = to >= 0 ? this.byId.get(to) : null;
     p.want = q && q !== p && q.team === p.team && hyp(q.x - p.x, q.z - p.z) < 40 ? q.id : -1;
     p.man = to === MANUAL && (k === 'pass' || k === 'lob');
+    if (k === 'doff') { this.lightDoff(p); return; }
     if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
     // a throw-in: whatever was pressed (but a tackle or a move), the ball is thrown — to the man shown, a long one with ○
     // (pressed while he runs to the ball, or while he lifts it: kept, and played the moment he can)
     if ((this.fetch && p.id === this.taker) || (p.id === this.thrower && p.st === ST.hold && p.t < 0.4)) { if (k !== 'tackle' && k !== 'slide') this.queued = { id: p.id, k, power, until: this.t + 2.5 }; return; }
     if (p.id === this.thrower) { if (k === 'pass' || k === 'lob' || k === 'through' || k === 'shot') { p.st = ST.free; this.windup(p, k === 'lob' ? 'lob' : 'pass', power); } return; }
-    if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + 0.35 }; return; }
+    if (p.st !== ST.free) { if (p.st === ST.follow || p.st === ST.skill || p.st === ST.stun) p.ask = { k, p: clamp(power, 0, 1), aim: p.aim, until: this.t + (p.st === ST.skill ? 0.5 : 0.35) }; return; }
     this.act(p, k, clamp(power, 0, 1), true);
   }
-  private act(p: EPlayer, k: EAction, power: number, fresh: boolean) {
+  private act(p: EPlayer, k: Exclude<EAction, 'doff'>, power: number, fresh: boolean) {
     // « Tacle » is only ever a tackle: asked a moment after the ball was won, it does nothing (never a kick)
     // « □ » is a standing tackle and « ○ » a slide, only ever (never a kick); asked a step early, it waits half a second for the ball
     if (k === 'tackle' || k === 'slide') {
@@ -305,7 +329,7 @@ export class CampEngine {
     }
     const can = this.canKick(p, k === 'shot');
     if (k === 'skill') {
-      if (can && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
+      if ((can || (this.street && this.owner === p.id && this.canKick(p, true))) && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
       if (this.setPiece()) return;
       if (this.ownerTeam() === p.team && this.owner !== p.id) return;         // a teammate has it: nothing to tackle
       return this.tackle(p, false);
@@ -528,7 +552,8 @@ export class CampEngine {
       this.stats.passes++;
       this.pass = to >= 0 ? this.newPass(p, to) : null;
       if (p.human && to >= 0) p.giveGo = this.t + 1.8;             // a person's pass: he goes on, for the one-two
-      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: kind });
+      if (this.pass && this.street && kind === 'pass' && Math.abs(wrap(dir - p.f)) > 2.1) this.pass.heel = true;   // played behind him, off the heel
+      this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: this.pass?.heel ? 'heel' : kind });
     } else if (kind === 'shot') {
       // toward the stick, helped inside the posts when it would go close
       const gx = this.dir(p.team) * this.P.hx, sx = Math.sin(dir), sz = Math.cos(dir);
@@ -537,7 +562,7 @@ export class CampEngine {
         const mini = this.P.post < 1.5, tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = mini ? this.P.post * 0.6 : this.P.post - 0.42;
         if (Math.abs(z) < this.P.post + (mini ? 1.6 : 5.5)) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
       }
-      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? 1.0 : 1.6));   // (a small goal is hard enough to hit: the strike itself is truer)
+      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
       speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
@@ -547,7 +572,8 @@ export class CampEngine {
       if (pow < 0.78 && D > 8 && D < 26 && !air) { const k = this.bend(dir, D, speed, (2.5 + 4 * at.fin) * (1 - pow * 0.8), b, gx, 0, true); dir = k.dir; spin = k.spin; }
       // a full strike dips (topspin): it comes down under the bar instead of over it
       if (pow > 0.8 && this.P.post >= 1.5) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
-      this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1;
+      if (this.street && this.doffOn(p.team)) speed *= 1.12;
+      this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1; this.shotAir = b.h > 0.3; this.shotWall = false; this.shotLegs = false;
       this.emit('shot', { who: p.id, team: p.team });
     } else {
       dir += err(0.06 * sloppy); speed = 12 + 10 * pow; lift = 3 + 4 * pow; this.pass = null;
@@ -610,9 +636,13 @@ export class CampEngine {
     if (p.id === this.thrower) this.thrower = -1;
     // an opponent's touch, or an onside teammate's, ends the offside phase
     if (this.off && (p.team !== this.off.team || !this.off.ids.includes(p.id))) this.off = null;
-    if (prev && p.id !== prev.from) { if (p.team === prev.team) this.stats.completed++; else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); } this.pass = null; }
+    if (prev && p.id !== prev.from) {
+      if (p.team === prev.team) { this.stats.completed++; if (prev.wall) this.award(p.team, prev.from, 'mur', STYLE.wallPass); else if (prev.heel) this.award(p.team, prev.from, 'talonnade', STYLE.heel); else if (this.combo[p.team].n > 0 && this.t < this.combo[p.team].until) this.award(p.team, prev.from, 'passe', STYLE.pass); }
+      else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); this.award(p.team, p.id, 'interception', STYLE.steal); }
+      this.pass = null;
+    }
     else if (prev && this.t - prev.t > 0.3) this.pass = null;                 // his own pass, played again: no longer one
-    if (this.lastTeam !== p.team) p.held = 0;
+    if (this.lastTeam !== p.team) { p.held = 0; if (control) this.lost((1 - p.team) as 0 | 1, p); }
     this.last = p.id; this.lastTeam = p.team; this.stats.touches++;
     this.owner = control ? p.id : -1;
     p.touchAt = this.t; p.touchF = p.f;
@@ -620,8 +650,10 @@ export class CampEngine {
 
   // ------------------------------------------------------------------ skill moves
   private skill(p: EPlayer) {
-    if (this.t - p.skillAt < 0.55) return;
-    const b = this.ball, rel = hyp(p.mx, p.mz) > 0.3 ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
+    const street = this.street, hot = street && this.doffOn(p.team);
+    if (this.t - p.skillAt < (hot ? 0.3 : street ? 0.4 : 0.55)) return;
+    const stick = hyp(p.mx, p.mz) > 0.3, chain = street && (hot || this.t - p.skillAt < 1.8);
+    const b = this.ball, rel = stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
     // the defender in front, if one is close
     let opp: EPlayer | null = null, od = 2.7;
     for (const o of this.players) {
@@ -630,14 +662,68 @@ export class CampEngine {
       if (d < od && (dx * fx + dz * fz) / (d || 1) > 0.8) { od = d; opp = o; }
     }
     let kind: SkillKind;
-    if (Math.abs(rel) >= 2.1) kind = 'dragback';
-    else if (Math.abs(rel) >= 0.4) kind = 'stepover';
-    else kind = opp && !opp.keeper && od > 0.9 ? 'nutmeg' : 'knock';
+    const ar = Math.abs(rel), man = !!opp && !opp.keeper;
+    if (!street) kind = ar >= 2.1 ? 'dragback' : ar >= 0.4 ? 'stepover' : man && od > 0.9 ? 'nutmeg' : 'knock';
+    // Petit Camp: the stick picks the move, a move chained on another (or under DOFF) is its bigger sister
+    else if (b.h > 0.45) kind = man && ar < 1.2 ? 'sombrero' : 'juggle';                    // the ball in the air: kept up, or over his head
+    else if (!stick && hyp(p.vx, p.vz) < 2.6) kind = 'juggle';
+    else if (ar >= 2.2) kind = 'dragback';
+    else if (ar >= 1.2) kind = chain ? 'roulette' : 'soleroll';
+    else if (ar >= 0.45) kind = chain ? 'elastico' : 'stepover';
+    else kind = man ? (chain || od <= 0.9 ? 'sombrero' : 'nutmeg') : chain ? 'rainbow' : 'knock';
     p.skillAt = this.t; p.k = SKILL_KINDS.indexOf(kind); p.hit = false; p.ask = null;
-    const exit = kind === 'nutmeg' || kind === 'knock' ? p.f : p.aim;
+    const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : p.aim;
     p.lx = Math.sin(exit); p.lz = Math.cos(exit); p.side = rel >= 0 ? 1 : -1;
     this.stats.skills++;
     this.emit('skill', { who: p.id, team: p.team, d: kind });
+    const worth = STYLE.skill[kind], edge = hot ? 0.3 : 0;
+    if (street && kind !== 'stepover' && kind !== 'dragback' && kind !== 'nutmeg' && kind !== 'knock') {
+      p.st = ST.skill; p.t = 0; p.boost = this.t + 1.0;
+      let beat = 0;
+      if (kind === 'soleroll') {
+        // the sole over the ball, rolled across the body: a step to the side with it
+        p.d = 0.3;
+        b.vx = fz * p.side * 3.4 + fx * 1.2; b.vz = -fx * p.side * 3.4 + fz * 1.2; b.vh = 0;
+        p.vx += fz * p.side * 2.2; p.vz += -fx * p.side * 2.2;
+        this.touched(p, true);
+        beat = this.fool(p, exit, 2.6, 0.6 + edge);
+      } else if (kind === 'elastico') {
+        // shown outside, snapped back inside with the same foot: the man in front goes with the first touch
+        p.d = 0.34;
+        b.vx = fx * 2.4 - fz * p.side * 2.2; b.vz = fz * 2.4 + fx * p.side * 2.2; b.vh = 0;
+        this.touched(p, true);
+        beat = this.fool(p, exit, 3.4, 1.2 + edge);
+      } else if (kind === 'roulette') {
+        // the turn over the ball, the back to the man: a tackle slides off him while he turns
+        p.d = 0.46; p.shield = this.t + 0.42;
+        const sp = Math.max(2.8, hyp(p.vx, p.vz) * 0.7);
+        b.vx = p.lx * sp * 0.6 + fx * sp * 0.4; b.vz = p.lz * sp * 0.6 + fz * sp * 0.4; b.vh = 0;
+        this.touched(p, true);
+        beat = this.fool(p, exit, 2.8, 0.75 + edge);
+      } else if (kind === 'juggle') {
+        // the ball lifted and kept up: the next touch is a volley, a sombrero, or another
+        p.d = 0.34; p.boost = 0;
+        b.vx = p.vx * 0.9 + fx * 0.5; b.vz = p.vz * 0.9 + fz * 0.5; b.vh = 3.3; b.h = Math.max(b.h, 0.12);
+        this.touched(p, true);
+      } else {
+        // over a man's head (a sombrero), or flicked up from behind the heel and over everything (the rainbow): met on the far side
+        p.d = 0.32;
+        const far = kind === 'sombrero' ? od + 1.7 : Math.max(4.6, hyp(p.vx, p.vz) * 0.9 + 1.6), vh = kind === 'sombrero' ? 4.3 : 4.7, T = 2 * vh / 9.81;
+        b.vx = fx * far / T; b.vz = fz * far / T; b.vh = vh; b.h = Math.max(b.h, 0.15);
+        this.touched(p, true);
+        for (const o of this.players) {
+          if (o.team === p.team || o.keeper) continue;
+          const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
+          if (d > far + 0.4 || (dx * fx + dz * fz) / (d || 1) < 0.6) continue;
+          const committed = hyp(o.vx, o.vz) > 1.2 || o.st === ST.tackle;
+          const fail = (o.human ? (committed ? 0.1 : 0.35) : 0.1 + 0.45 * o.skill - (committed ? 0.1 : 0)) - edge;
+          if (this.rand() >= fail) { o.ghost = this.t + 0.85; o.fooled = this.t + 0.6; o.fooledDir = 0; beat++; }
+        }
+        p.vx += fx * 1.5; p.vz += fz * 1.5; p.boost = this.t + 1.3;
+      }
+      this.award(p.team, p.id, kind, worth[beat > 0 ? 1 : 0]);
+      return;
+    }
     if (kind === 'knock') {
       // the ball knocked ahead to run onto
       b.vx = fx * 8.6; b.vz = fz * 8.6; b.vh = 0; p.boost = this.t + 1.2; p.rest = this.t + 0.35;
@@ -651,12 +737,12 @@ export class CampEngine {
       const sp = Math.max(2.2, hyp(p.vx, p.vz) * 0.55);
       b.vx = fx * sp; b.vz = fz * sp; b.vh = 0;
       this.touched(p, true);
-      this.fool(p, exit, 3.6, 0.9);
+      this.award(p.team, p.id, kind, worth[this.fool(p, exit, 3.6, 0.9 + edge) > 0 ? 1 : 0]);
     } else if (kind === 'dragback') {
       p.d = 0.36;
       b.vx = -fx * 2.6; b.vz = -fz * 2.6; b.vh = 0;
       this.touched(p, true);
-      this.fool(p, exit, 3, 0.6);
+      this.award(p.team, p.id, kind, worth[this.fool(p, exit, 3, 0.6 + edge) > 0 ? 1 : 0]);
     } else {
       // petit pont: through his legs, round him on the side he is not going
       p.d = 0.3;
@@ -668,22 +754,58 @@ export class CampEngine {
       this.touched(p, true);
       const od2 = hyp(o.x - b.x, o.z - b.z) || 1, ux = (o.x - b.x) / od2, uz = (o.z - b.z) / od2;
       b.vx = ux * 7.4; b.vz = uz * 7.4;                                       // at him: between his feet, or onto his shins
-      if (this.rand() >= fail) { o.ghost = this.t + 0.75; o.fooled = this.t + 0.5; o.fooledDir = 0; }
+      if (this.rand() >= fail - edge) { o.ghost = this.t + 0.75; o.fooled = this.t + 0.5; o.fooledDir = 0; this.award(p.team, p.id, kind, worth[1]); }
       // a step to the side to go round him
       p.vx += fz * side * 3.2; p.vz += -fx * side * 3.2;
     }
     p.boost = this.t + 1.0;
   }
   /** A feint: the AI's defenders close in front may go the wrong way for a moment. */
-  private fool(p: EPlayer, exit: number, within: number, odds: number) {
+  private fool(p: EPlayer, exit: number, within: number, odds: number): number {
     const fx = Math.sin(p.f), fz = Math.cos(p.f), side = wrap(exit - p.f) >= 0 ? 1 : -1;
+    // (the same move shown again and again is read: its odds fall with each repeat still in the side's memory)
+    const kind = SKILL_KINDS[p.k], rep = this.street ? this.combo[p.team].recent.filter(x => x === kind).length : 0;
+    odds -= 0.3 * rep;
+    let n = 0;
     for (const o of this.players) {
       if (o.team === p.team || o.human || o.keeper || o.fooled > this.t) continue;
       const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
       if (d > within || dx * fx + dz * fz < 0) continue;
-      if (this.rand() < odds - 0.65 * o.skill) { o.fooled = this.t + 0.5; o.fooledDir = -side; }
+      if (this.rand() < odds - 0.65 * o.skill) { o.fooled = this.t + 0.5; o.fooledDir = -side; n++; }
       else o.ai.think = Math.max(o.ai.think, 0.24);                          // not taken in, but it holds his foot back a beat
     }
+    // a person in front is not « fooled » by the engine — but one who had already thrown a foot in is beaten by the move
+    for (const o of this.players) if (o.team !== p.team && o.human && o.st === ST.tackle && !o.hit && hyp(o.x - p.x, o.z - p.z) < within) n++;
+    return n;
+  }
+
+  // ------------------------------------------------------------------ Style and DOFF (Petit Camp)
+  /** Style for `team`: `base` points for `what`, times the chain, halved for a repeat; it feeds the DOFF meter. */
+  private award(team: 0 | 1, who: number, what: string, base: number) {
+    if (!this.street || base <= 0 || this.phase === 'over') return;
+    const c = this.combo[team], D = this.doff[team], hot = this.doffOn(team);
+    if (this.t > c.until) { c.n = 0; c.recent.length = 0; }
+    const rep = c.recent.filter(x => x === what).length, dim = rep === 0 ? 1 : rep === 1 ? 0.5 : 0.25;
+    if (rep === 0) c.n = Math.min(STYLE.maxMult, c.n + 1);
+    const mult = Math.max(1, c.n), pts = Math.max(10, Math.round(base * dim * mult * (hot ? 2 : 1) / 10) * 10);
+    c.recent.push(what); if (c.recent.length > 4) c.recent.shift();
+    c.until = this.t + STYLE.window;
+    this.style[team] += pts;
+    if (!hot) D.m = Math.min(1, D.m + pts / STYLE.doff);
+    this.emit('style', { team, who, d: `${what}:${pts}:${mult}:${this.style[team]}:${Math.round(D.m * 100)}` });
+  }
+  /** `team` lost the ball to `by`: its chain is over; its DOFF, if it burned, is put out (and that is worth something to the side that did it). */
+  private lost(team: 0 | 1, by: EPlayer) {
+    const c = this.combo[team]; c.n = 0; c.until = 0; c.recent.length = 0;
+    if (this.doffOn(team)) { this.doff[team].until = 0; this.doff[team].m = 0; this.emit('doff', { team, d: 'cut', who: by.id }); this.award(by.team, by.id, 'casse-doff', STYLE.breakDoff); }
+  }
+  /** DOFF: lit by the man on the ball when his side's meter is full. For STYLE.doffTime seconds — while the side keeps the ball — its moves are
+   *  the big ones, quicker and harder to read, its strikes harder and truer, its Style doubled. Lose the ball and it is out. */
+  private lightDoff(p: EPlayer) {
+    const D = this.doff[p.team];
+    if (!this.street || this.phase !== 'play' || D.m < 1 || this.doffOn(p.team) || this.owner !== p.id) return;
+    D.until = this.t + STYLE.doffTime; D.m = 0;
+    this.emit('doff', { team: p.team, who: p.id, d: 'on' });
   }
 
   // ------------------------------------------------------------------ tackles
@@ -720,6 +842,13 @@ export class CampEngine {
     }
     if (!onBall) return;
     p.hit = true;
+    if (mine && o && o.shield > this.t) {
+      // he is turning over the ball (a roulette): the foot meets his back, the tackler goes past
+      this.fall(p, 0.45, false);
+      this.emit('tackle', { who: p.id, team: p.team, to: o.id, d: 'ridden' });
+      this.award(o.team, o.id, 'esquive', STYLE.counter);
+      return;
+    }
     if (!slide && mine && o && o.st !== ST.stun && o.st !== ST.down) {
       // the ball tight at his foot: a fifty-fifty — the tackler's clean win, or it squirts loose off both
       const f = this.foot(o, V2), tight = hyp(b.x - f.x, b.z - f.z) < 0.6;
@@ -755,6 +884,8 @@ export class CampEngine {
       b.vx = (kx / n) * sp; b.vz = (kz / n) * sp; b.vh = 0;
     }
     this.stats.tacklesWon++;
+    if (mine && o) this.lost(o.team, p);
+    if (mine && o) this.award(p.team, p.id, o.st === ST.skill ? 'contre' : 'tacle', o.st === ST.skill ? STYLE.counter : STYLE.tackle);
     if (mine && o && hyp(o.x - b.x, o.z - b.z) < 2) { this.fall(o, slide ? 0.7 : 0.34, slide && hyp(o.x - cx, o.z - cz) < 0.8); o.rest = this.t + 0.5; }
     this.touched(p, !slide);
     this.loose = this.t + 0.3; p.rest = this.t + (slide ? 0.9 : 0.12);
@@ -798,7 +929,7 @@ export class CampEngine {
       }
       if (p.ask && p.st === ST.free) {
         if (this.t > p.ask.until) p.ask = null;
-        else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k, a.p, false); }
+        else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k as Exclude<EAction, 'doff'>, a.p, false); }
       }
     }
     for (const p of this.players) this.move(p, dt);
@@ -839,7 +970,7 @@ export class CampEngine {
     switch (p.st) {
       case ST.windup: top *= 0.92; if (p.t >= p.d && p.hit) { p.st = ST.follow; p.t = 0; p.d = KICK_KINDS[p.k] === 'shot' ? 0.3 : 0.18; } break;
       case ST.follow: top *= 0.6; if (p.t >= p.d) this.release(p); break;
-      case ST.skill: top *= SKILL_KINDS[p.k] === 'nutmeg' ? 1 : p.hit ? 1.1 : 0.5; if (p.t >= p.d) this.release(p); break;
+      case ST.skill: { const sk = SKILL_KINDS[p.k]; top *= sk === 'nutmeg' || sk === 'sombrero' || sk === 'rainbow' ? 1 : sk === 'juggle' ? 0.35 : sk === 'roulette' ? 0.8 : p.hit ? 1.1 : 0.5; if (p.t >= p.d) this.release(p); break; }
       case ST.tackle: {
         const v = p.t < TACKLE_SET ? 1.5 : p.t < TACKLE_SET + 0.17 ? 9.4 : 3;
         if (!p.hit && p.t < TACKLE_SET + 0.11) {
@@ -959,6 +1090,13 @@ export class CampEngine {
       const nx = dx / d, nz = dz / d, vn = (b.vx - p.vx) * nx + (b.vz - p.vz) * nz;
       // a ball at dribbling pace is played with the feet, not blocked — however fast the body runs onto it
       if (vn > -4 || b.vx * nx + b.vz * nz > -3.6 || p.fooled > this.t || (p.team === this.lastTeam && b.h < 0.7 && p.st === ST.free)) continue;                                                // a ball at dribbling pace is played with the feet, not blocked
+      // Petit Camp: a low drive is not stopped by every shin in its way — it goes between a man's legs or past his ankle more often than not when
+      // he is on the move (one roll a shot and a man); a man set and square to it blocks
+      if (this.street && p.team !== this.lastTeam && b.h < 0.5 && this.t - this.shotAt < 1.6 && p.st !== ST.down && p.st !== ST.slide) {
+        const moving = hyp(p.vx, p.vz) > 1.6;
+        if (this.rand() < STREET_LEGS[this.levelFor(p.team)] + (moving ? 0.2 : 0) + (this.doffOn(this.lastTeam as 0 | 1) ? 0.15 : 0)) { p.ghost = this.t + 0.35; this.shotLegs = true; continue; }
+        p.ghost = 0;
+      }
       b.x = p.x + nx * R; b.z = p.z + nz * R;
       b.vx -= 1.42 * vn * nx; b.vz -= 1.42 * vn * nz; b.vx *= 0.8; b.vz *= 0.8;
       if (b.h > 0.5) b.vh = Math.max(b.vh, 1.5);
@@ -1070,9 +1208,9 @@ export class CampEngine {
   private cut(p: EPlayer) {
     p.hit = true;
     const b = this.ball, kind = SKILL_KINDS[p.k];
-    if (kind === 'nutmeg') return;                                             // the ball is already through: he only goes round
+    if (kind === 'nutmeg' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle') return;   // the ball is already on its way: he only follows it
     if (b.net || b.h > FOOT.low || hyp(b.x - p.x, b.z - p.z) > 1.9 || (this.last !== p.id)) return;
-    const sp = Math.max(5, hyp(p.vx, p.vz) + 2.2);
+    const sp = Math.max(5, hyp(p.vx, p.vz) + 2.2) + (kind === 'elastico' ? 1.2 : 0);
     b.vx = p.lx * sp; b.vz = p.lz * sp; b.vh = 0;
     p.vx = p.lx * Math.max(3.5, hyp(p.vx, p.vz)); p.vz = p.lz * Math.max(3.5, hyp(p.vx, p.vz));
     p.f = Math.atan2(p.lx, p.lz);
@@ -1170,6 +1308,12 @@ export class CampEngine {
   // ------------------------------------------------------------------ the laws
   private ballEvent(e: BallEvent) {
     if (e.kind === 'post' || e.kind === 'bar') this.emit('post', {});
+    if (e.kind === 'wall') {
+      if (this.t - this.wallAt > 0.25) this.emit('wall', {});
+      this.wallAt = this.t;
+      if (this.pass) this.pass.wall = true;
+      if (this.t - this.shotAt < 3) this.shotWall = true;
+    }
     if (e.kind !== 'goal' || this.phase !== 'play') return;
     const team: 0 | 1 = e.end === 1 ? 0 : 1;
     this.score[team]++;
@@ -1183,6 +1327,14 @@ export class CampEngine {
     this.pass = null; this.owner = -1;
     for (const p of this.players) { p.ask = null; if (p.st === ST.windup) this.release(p); if (p.team === team && !p.keeper && p.st === ST.free) { p.st = ST.cheer; p.t = 0; p.d = 9; } }
     this.emit('goal', { team, ...(real ? { who } : {}), ...(real ? {} : { own: true }), sc: [this.score[0], this.score[1]] });
+    if (real && this.street) {
+      // the goal's Style: the strike itself, how it was struck (a volley, off the wall), what came just before (a move), a DOFF goal
+      const sc = this.byId.get(who)!, hot = this.doffOn(team), struck = this.shotBy === who && this.t - this.shotAt < 4;
+      const what = hot ? 'but-doff' : struck && this.shotWall ? 'but-mur' : struck && this.shotAir ? 'volee' : struck && this.shotLegs ? 'but-pont' : this.t - sc.skillAt < 3 ? 'geste-but' : 'but';
+      this.award(team, who, what, STYLE.goal + (hot ? STYLE.doffGoal : 0) + (struck && this.shotWall ? STYLE.wallGoal : 0) + (struck && this.shotAir ? STYLE.volley : 0) + (struck && this.shotLegs ? STYLE.legs : 0) + (this.t - sc.skillAt < 3 ? STYLE.afterSkill : 0));
+      if (hot) { this.doff[team].until = 0; this.emit('doff', { team, who, d: 'goal' }); }
+    }
+    for (const c of this.combo) { c.n = 0; c.until = 0; c.recent.length = 0; }
     this.ending = this.score[team] >= this.goals;
     this.phase = 'goal'; this.phaseT = 0; this.pause = this.ending ? 3 : 3.6;
     this.kickTeam = (1 - team) as 0 | 1;

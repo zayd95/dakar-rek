@@ -475,7 +475,7 @@ describe('Grand Camp engine: skill moves (« dribble » with the ball, picked fr
     f.input(1, 0, 1); f.ask(1, 'skill'); f.ask(1, 'skill'); f.ask(1, 'skill');
     run(f, 0.1);
     expect(f.stats.skills).toBe(1);
-    expect([...SKILL_KINDS].sort()).toEqual(['dragback', 'knock', 'nutmeg', 'stepover']); expect(SKILL_KINDS.length).toBeLessThanOrEqual(8);
+    expect(SKILL_KINDS.slice(0, 4)).toEqual(['stepover', 'nutmeg', 'dragback', 'knock']); expect(SKILL_KINDS.length).toBeLessThanOrEqual(16);
     expect(KICK_KINDS.length).toBeLessThanOrEqual(8);
   });
 });

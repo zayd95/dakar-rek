@@ -19,7 +19,9 @@ import { TEAM_COLORS } from '../ui/phone/apps/campText';
  */
 export interface CampCrowdPlace { hub: HubId; cx: number; cz: number; colliders: readonly Collider[]; ground: number;
   /** Grand Camp's stadium: its pitch and its terraces' steps (src/game/campStadium.ts) — the supporters stand on them, many more of them. */
-  dims?: PitchDims; terraces?: readonly { z: number; side: 1 | -1; y: number }[] }
+  dims?: PitchDims; terraces?: readonly { z: number; side: 1 | -1; y: number }[];
+  /** How many (else the quality's own count). */
+  count?: number }
 /** How many watch, by the graphics quality. */
 export const CROWD_COUNT: Record<CrowdQuality, number> = { low: 16, medium: 28, high: 40 };
 /** A Navétanes crowd on the terraces, by quality. */
@@ -110,7 +112,7 @@ export class CampCrowd {
   private shown = 0;
 
   constructor(readonly place: CampCrowdPlace, quality: CrowdQuality, readonly mobile: boolean) {
-    const stands = !!place.terraces?.length, n = (stands ? STAND_COUNT : CROWD_COUNT)[quality];
+    const stands = !!place.terraces?.length, n = place.count ?? (stands ? STAND_COUNT : CROWD_COUNT)[quality];
     const seats = stands ? standSlots(place, n, place.hub.length * 7 + 3) : crowdSlots(place, n, place.hub.length * 7 + 3), r = rng(41);
     const st = STREET[place.hub] ?? STREET.pikine;
     const pass: CrowdSlot[] = Array.from({ length: PASSERS * 2 }, (_, i) => ({ id: `cp${i}`, x: place.cx, y: place.ground, z: place.cz, yaw: 0, seated: false, manual: true, tags: ['street'] }));

@@ -13,7 +13,7 @@ describe('camera presets', () => {
   it('orders the presets by distance and height on every pitch', () => {
     for (const hx of [20, 30, 50]) {
       const r = (preset: 'street' | 'broadcast' | 'tactique' | 'pro') => camRig({ preset, height: 0, zoom: 0, fx: true }, hx);
-      expect(r('street').dist).toBeLessThan(r('broadcast').dist);
+      expect(r('street').el).toBeGreaterThan(r('pro').el);
       expect(r('broadcast').dist).toBeLessThan(r('tactique').dist);
       expect(r('tactique').el).toBeGreaterThan(r('broadcast').el);
       expect(r('pro').dist).toBeLessThan(r('street').dist);
@@ -27,7 +27,8 @@ describe('camera presets', () => {
   });
   it('turns the stick with the camera: up is away from it', () => {
     expect(stickYaw('broadcast', 1, 1)).toBeCloseTo(Math.PI);
-    expect(stickYaw('street', -1, 1)).toBe(0);
+    expect(stickYaw('street', -1, 1)).toBe(Math.PI / 2);
+    expect(stickYaw('broadcast', -1, 1)).toBe(0);
     expect(stickYaw('pro', 1, 1)).toBeCloseTo(Math.PI / 2);   // looking toward +x: up on the stick runs toward the goal attacked
     expect(stickYaw('pro', 1, -1)).toBeCloseTo(-Math.PI / 2);
   });

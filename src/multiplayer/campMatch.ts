@@ -1,4 +1,4 @@
-import { FORMATS, type CampFormat } from './campFormats';
+import { FORMATS, pitchFor, type CampFormat } from './campFormats';
 import { BODY, CampEngine, ENGINE_HZ, type Archetype, type EEvent, type EPlayer, type Role } from './campEngine';
 import { attachAi } from './campAi';
 import type { Surface } from '../game/footballSim';
@@ -32,14 +32,16 @@ export interface CampMatchOptions { seed?: number; seconds?: number; goals?: num
   formation?: string | readonly [string, string];
   offside?: boolean;
   /** A keeper in each goal (the format's say when unset; true without a format). */
-  keepers?: boolean }
+  keepers?: boolean;
+  /** The court played on (a district's id: src/multiplayer/campFormats.ts COURTS) — a Petit Camp cage has walls. */
+  court?: string }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
 export const isAiSid = (sid: number) => sid >= CAMP_AI_SID;
 
 const EVENTS_KEPT = 600;
-const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide'> = { pass: 'pass', through: 'through', lob: 'lob', shot: 'shot', dribble: 'skill', tackle: 'tackle', slide: 'slide' };
+const ACTION: Record<Exclude<CampAction, 'switch'>, 'pass' | 'through' | 'lob' | 'shot' | 'skill' | 'tackle' | 'slide' | 'doff'> = { doff: 'doff', pass: 'pass', through: 'through', lob: 'lob', shot: 'shot', dribble: 'skill', tackle: 'tackle', slide: 'slide' };
 /** Changing body: not twice within this long by itself (s); CHANGER pressed again within `again` s goes on to the next best. */
 const SWITCH = { auto: 0.9, again: 2.5, margin: 0.4 } as const;
 const hyp = Math.hypot;
@@ -73,7 +75,7 @@ export class CampMatch {
     this.perSide = Math.max(1, Math.min(10, o.perSide ?? F?.perSide ?? Math.max(count[0], count[1], 1)));
     const formation = o.formation ?? F?.formations[0];
     const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface,
-      pitch: F?.pitch, offside: o.offside ?? F?.offside, formation });
+      pitch: o.format ? pitchFor(o.format, o.court) : undefined, offside: o.offside ?? F?.offside, formation });
     let ai = CAMP_AI_SID;
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them

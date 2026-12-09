@@ -503,15 +503,18 @@ function onBall(e: CampEngine, p: EPlayer) {
   const carry = drib.score > 4 ? Math.min(2.4, (e.P.hx / 20 - 1) * 1.6) : 0;
   const want = press < 2.4 || corner ? -0.4 + 0.5 * style : p.held > 3 + carry ? 0.6 : drib.score * 0.55 + 2.4 + style + carry;
   if (pass && e.canKick(p) && (pass.score > want || (pass.p.human && pass.p.call > e.t && pass.score > -1.5))) { if (passBest(e, p, false, pass)) return; }
-  // a defender closing in front: a skill move, now and then
-  if (front && press < 3.4 && press > 1.1 && e.t - p.skillAt > 1.4 && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
+  // Petit Camp: the meter full, the ball his past halfway — DOFF
+  if (e.street && e.doff[p.team].m >= 1 && p.x * d > -2) e.ask(p.id, 'doff');
+  // a defender closing in front: a skill move, now and then (the street's players more often, and chained)
+  if (front && press < 3.4 && press > 1.1 && e.t - p.skillAt > (e.street ? 0.5 : 1.4) && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * (e.street ? (e.doffOn(p.team) ? 3 : 1.7) : 1) * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
     const fx = Math.sin(p.f), fz = Math.cos(p.f), lat = (front.x - p.x) * fz - (front.z - p.z) * fx;
     const ahead = ((front.x - p.x) * fx + (front.z - p.z) * fz) / (press || 1);
     if (ahead > 0.6) {
       // cut to the side he is not on (the side with more pitch when he is square)
       const side = Math.abs(lat) > 0.25 ? -Math.sign(lat) : (p.z > 0 ? -1 : 1) * d;
-      const y = p.f + side * (0.75 + e.rand() * 0.3);
-      if (e.rand() < 0.3) { p.mx = p.mz = 0; } else { p.mx = Math.sin(y); p.mz = Math.cos(y); p.aim = y; a.pd = y; }
+      // (the street's players have the whole book: straight at him — through his legs, over his head —, the cut, the sole roll, the turn)
+      const pick = e.street ? e.rand() : 1, y = p.f + side * (pick < 0.3 ? 0 : pick < 0.5 ? 1.6 : 0.75 + e.rand() * 0.3);
+      if (!e.street && e.rand() < 0.3) { p.mx = p.mz = 0; } else { p.mx = Math.sin(y); p.mz = Math.cos(y); p.aim = y; a.pd = y; }
       e.ask(p.id, 'skill', 0.5);
       a.think = 0.45;
       return;

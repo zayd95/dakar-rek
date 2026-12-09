@@ -21,7 +21,13 @@ export interface GoalView { team: string; color: number; scorer: string | null; 
 export interface ResultView { title: string; line: string; win: boolean | null }
 export interface MiniPlayer { x: number; z: number; team: 0 | 1; me: boolean; keeper: boolean }
 export interface MiniView { players: readonly MiniPlayer[]; ball: { x: number; z: number }; hx: number; hz: number; flip: boolean }
+/** Petit Camp's Style: each side's points, its DOFF meter (0…1), the share of its DOFF still burning (0: none), which side is mine. */
+export interface StyleView { style: [number, number]; meter: [number, number]; burn: [number, number]; mine: 0 | 1 | null }
+/** A Style moment: what was done, its points, the chain's multiplier, whose it is. */
+export interface StylePop { text: string; pts: number; mult: number; mine: boolean; big?: boolean; cheer?: string }
 export interface CampHudOpts {
+  /** DOFF pressed (the meter's button). */
+  onDoff?: () => void;
   /** The scoreboard's ✕ (shown in a solo match only when given). */
   onQuit?: () => void;
   /** Which of the two teams is mine (the minimap's colours: mine drawn with a ring). Can be changed later with `setMyTeam`. */
@@ -170,12 +176,18 @@ export class CampHud {
         '<button type="button" class="chud-x" aria-label="Pause"><i></i><i></i></button>' +
         '<small class="chud-net"></small>' +
       '</div>' +
+      '<div class="chud-sty" aria-hidden="true"><b class="chud-sp p0">0</b><span class="chud-dm d0"><i></i></span><em>STYLE</em><span class="chud-dm d1"><i></i></span><b class="chud-sp p1">0</b></div>' +
+      '<div class="chud-pop" aria-live="off"></div>' +
+      '<button type="button" class="chud-doff" aria-label="DOFF"><b>DOFF</b><small>prêt</small></button>' +
+      '<div class="chud-burn" aria-hidden="true"></div>' +
       '<div class="chud-bn" aria-live="polite"></div>' +
       '<div class="chud-mini"><canvas width="132" height="92" aria-hidden="true"></canvas></div>';
     this.sb = el.querySelector('.chud-sb');
     this.bannerEl = el.querySelector('.chud-bn');
     this.miniWrap = el.querySelector('.chud-mini');
     this.mini = el.querySelector('canvas');
+    this.sty = el.querySelector('.chud-sty'); this.popEl = el.querySelector('.chud-pop'); this.doffBtn = el.querySelector('.chud-doff'); this.burnEl = el.querySelector('.chud-burn');
+    if (this.doffBtn && typeof this.doffBtn.addEventListener === 'function') this.doffBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); opts.onDoff?.(); });
     const x = el.querySelector('.chud-x');
     if (x && typeof x.addEventListener === 'function') x.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); this.onQuit?.(); });
     root.appendChild(el);
@@ -217,6 +229,44 @@ export class CampHud {
     if (d.net) { const n = sb.querySelector<HTMLElement>('.chud-net')!; n.textContent = v.net ?? ''; sb.classList.toggle('net', !!v.net); }
     if (d.solo) sb.classList.toggle('solo', !!this.onQuit);
     sb.setAttribute('aria-label', `${v.teams[0]} ${v.score[0]} – ${v.score[1]} ${v.teams[1]} · ${v.clock} · ${v.period}`);
+  }
+
+  // ------------------------------------------------------------ Petit Camp: Style, the chain, DOFF
+  private sty: HTMLElement | null = null; private popEl: HTMLElement | null = null; private doffBtn: HTMLElement | null = null; private burnEl: HTMLElement | null = null;
+  private styKey = '';
+  /** The Style strip under the score (null: not a street match — hidden), the DOFF button when my meter is full, the glow while a DOFF burns. */
+  style(v: StyleView | null) {
+    const el = this.el; if (!el || !this.sty) return;
+    const key = v ? `${v.style[0]}|${v.style[1]}|${Math.round(v.meter[0] * 50)}|${Math.round(v.meter[1] * 50)}|${Math.round(v.burn[0] * 40)}|${Math.round(v.burn[1] * 40)}|${v.mine}` : '';
+    if (key === this.styKey) return;
+    this.styKey = key;
+    el.classList.toggle('street', !!v);
+    if (!v) return;
+    for (const i of [0, 1] as const) {
+      const p = this.sty.querySelector<HTMLElement>(`.chud-sp.p${i}`)!, txt = v.style[i].toLocaleString('fr-FR');
+      if (p.textContent !== txt) { p.textContent = txt; replay(p, 'pop'); }
+      const d = this.sty.querySelector<HTMLElement>(`.chud-dm.d${i}`)!, burning = v.burn[i] > 0;
+      d.style.setProperty('--m', `${Math.round((burning ? v.burn[i] : v.meter[i]) * 100)}%`); d.style.setProperty('--tc', hex(this.colors[i]));
+      d.classList.toggle('full', !burning && v.meter[i] >= 1); d.classList.toggle('burn', burning);
+    }
+    const mine = v.mine, ready = mine !== null && v.meter[mine] >= 1 && v.burn[mine] <= 0;
+    this.doffBtn?.classList.toggle('on', ready);
+    const hot = mine !== null && v.burn[mine] > 0, theirs = mine !== null && v.burn[1 - mine] > 0;
+    this.burnEl?.classList.toggle('on', hot); this.burnEl?.classList.toggle('theirs', !hot && theirs);
+  }
+  /** A Style moment: the move's name, its points and the chain. */
+  pop(v: StylePop) {
+    const box = this.popEl; if (!box) return;
+    while (box.children.length >= 3) box.removeChild(box.firstChild!);
+    const row = document.createElement('div');
+    row.className = `chud-pp${v.mine ? '' : ' theirs'}${v.big ? ' big' : ''}${v.mult >= 3 ? ' hot' : ''}`;
+    const t = document.createElement('b'); t.textContent = v.text.toUpperCase();
+    const s = document.createElement('span'); s.textContent = `+${v.pts}`;
+    row.appendChild(t); row.appendChild(s);
+    if (v.mult > 1) { const m = document.createElement('i'); m.textContent = `×${v.mult}`; row.appendChild(m); }
+    if (v.cheer) { const c = document.createElement('em'); c.textContent = v.cheer; row.appendChild(c); }
+    box.appendChild(row);
+    this.after(() => row.remove(), 1700);
   }
 
   // ------------------------------------------------------------ the banner

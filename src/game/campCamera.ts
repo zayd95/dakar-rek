@@ -4,7 +4,8 @@
  * Four ways of filming the match, each fitted to the ground's size (a 40 m street pitch to a 100 m stadium):
  * - `broadcast` (« Télé »): the elevated touchline camera of a televised match — Grand Camp's default;
  * - `tactique`: wider and higher, the shape of both teams in the picture;
- * - `street` (« Rue »): lower and closer, the street game's duels and touches — Petit Camp's default;
+ * - `street` (« Rue »): elevated behind the play, looking down the court toward the goal attacked, following the ball (it never turns) — Petit
+ *   Camp's default;
  * - `pro`: behind the body I steer, along the pitch toward the goal I attack (it never turns: it only slides — no motion sickness).
  * The player tunes the height and the zoom (−1 … 1 around the preset) and the dynamic effects (shake, breathing in and out with the play); the
  * settings are kept on this device, apart for Petit Camp and for Grand Camp. The stick follows the camera: up on the stick is « away from the
@@ -23,7 +24,7 @@ export interface CamRig { dist: number; el: number; fov: number; follow: number;
 const BASE: Record<CamPreset, CamRig> = {
   broadcast: { dist: 19, el: 33, fov: 38, follow: 0.6, edge: 7 },
   tactique: { dist: 26, el: 52, fov: 38, follow: 0.4, edge: 9 },
-  street: { dist: 14.5, el: 27, fov: 44, follow: 0.7, edge: 6 },
+  street: { dist: 16.5, el: 38, fov: 46, follow: 0.7, edge: 0 },
   pro: { dist: 9.5, el: 19, fov: 50, follow: 1, edge: 0 },
 };
 /** The street pitch's half length: the presets are drawn for it, and scaled from it. */
@@ -47,6 +48,10 @@ export function camClean(raw: unknown, exp: CampExperience): CamPrefs {
  */
 export function camRig(p: CamPrefs, hx: number, portrait = false): CamRig {
   const b = BASE[p.preset], big = Math.sqrt(Math.max(1, hx / STREET_HX));
+  if (p.preset === 'street') {
+    const dist = b.dist * (1 + (big - 1) * 0.6) * (1 - 0.3 * p.zoom) + (portrait ? 7 : 0);
+    return { ...b, dist, el: clamp(b.el + p.height * 10 + (portrait ? 8 : 0), 22, 62), fov: portrait ? 52 : b.fov };
+  }
   if (p.preset === 'pro') {
     const dist = b.dist * (1 + (big - 1) * 0.35) * (1 - 0.3 * p.zoom) + (portrait ? 3 : 0);
     return { ...b, dist, el: clamp(b.el + p.height * 7 + (portrait ? 8 : 0), 10, 40) };
@@ -63,7 +68,7 @@ export function camRig(p: CamPrefs, hx: number, portrait = false): CamRig {
  * toward the goal attacked (`attack` +1: toward +x).
  */
 export function stickYaw(p: CamPreset, side: 1 | -1, attack: 1 | -1): number {
-  if (p === 'pro') return attack > 0 ? Math.PI / 2 : -Math.PI / 2;
+  if (p === 'pro' || p === 'street') return attack > 0 ? Math.PI / 2 : -Math.PI / 2;
   return side > 0 ? Math.PI : 0;
 }
 

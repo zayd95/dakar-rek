@@ -61,6 +61,25 @@ export const FORMATS: Record<CampFormat, FormatSpec> = {
   grand11: { id: 'grand11', experience: 'grand', label: '11 c 11', perSide: 10, keepers: true, pitch: PITCHES.full, offside: true, formations: ['4-3-3', '4-4-2', '4-2-3-1'], seconds: 480, goals: 99 },
 };
 /** The format a side count plays when none is named (the street's, as before this file). */
+/**
+ * Petit Camp's courts, one per district (src/game/campCourt.ts builds them): each its own ground and way of playing. A cage is enclosed — the
+ * ball comes back off its walls (wall passes, no kick-ins); an open court keeps its lines. Grand Camp's stadiums are another matter
+ * (src/game/campStadium.ts).
+ */
+export interface CourtSpec { name: string; place: string; ground: 'sand' | 'concrete' | 'turf'; walls: boolean }
+export const COURTS: Record<string, CourtSpec> = {
+  pikine: { name: 'Terrain de Pikine', place: 'Pikine', ground: 'sand', walls: false },
+  plateau: { name: 'La Cage du Plateau', place: 'Plateau', ground: 'concrete', walls: true },
+  corniche: { name: 'Court de la Corniche', place: 'Corniche', ground: 'concrete', walls: false },
+  mermoz: { name: 'Le Five de Mermoz', place: 'Mermoz', ground: 'turf', walls: true },
+  almadies: { name: 'Plage de Ngor', place: 'Ngor', ground: 'sand', walls: false },
+};
+/** The pitch a format is played on at a court (`court`: a district's id): Petit Camp's cages add their walls; everything else is the format's. */
+export function pitchFor(format: CampFormat, court?: string | null): PitchDims {
+  const F = FORMATS[format], P = F.pitch;
+  if (F.experience !== 'petit' || !court || !COURTS[court]?.walls) return P;
+  return { ...P, walls: 3.2, ex: P.hx + 0.3, ez: P.hz + 0.3 };
+}
 export const formatOf = (perSide: number): CampFormat => (perSide >= 10 ? 'grand11' : perSide >= 6 ? 'grand7' : perSide <= 3 ? 'petit3' : 'petit5');
 
 /** A small goal (Petit Camp's): no keeper could stand in it; shots are placed low, the AI defends it with its feet. */
