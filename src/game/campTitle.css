@@ -77,24 +77,30 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
 .ct-panel { grid-column: 2; display: flex; flex-direction: column; gap: 12px; max-height: 100%; overflow: auto; scrollbar-width: none; animation: ct-in .4s cubic-bezier(.2, .8, .2, 1) both; }
 .ct-panel::-webkit-scrollbar { display: none; }
 @keyframes ct-in { from { opacity: 0; transform: translateX(18px); } }
-.ct[data-screen="menu"] { align-items: center; grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); }
+.ct[data-screen="menu"] { align-items: center; grid-template-columns: minmax(0, 1fr) minmax(420px, 46%); }
 .ct[data-screen="menu"] .ct-panel { padding-top: 44px; }
 .ct[data-screen="camera"] { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: stretch; }
 .ct[data-screen="camera"] .ct-panel { grid-column: 1; padding-top: 52px; }
 
-/* home: the two experiences, stacked at the right of the footballer */
+/* home: the two games, equal, one beside the other (stacked on a phone held upright) — a choice to make, never a default to tap through */
 .ct-home { display: flex; flex-direction: column; gap: 10px; }
-.ct-exp { position: relative; display: flex; flex-direction: column; padding: 18px 20px 16px; cursor: pointer; border-left: 2px solid var(--cx-faint); transition: border-color .25s, background .25s, padding .25s;
-  background: linear-gradient(90deg, rgba(21, 18, 14, .55), rgba(21, 18, 14, .2)); }
-.ct-exp.on { border-left-color: var(--cx-sand); background: linear-gradient(90deg, rgba(21, 18, 14, .85), rgba(21, 18, 14, .45)); }
-.ct-exp-k { display: flex; align-items: center; font-size: 10.5px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; color: var(--cx-sand); }
-.ct-exp-n { margin-top: 8px; font-family: var(--head); font-size: clamp(46px, 11vmin, 96px); line-height: .88; letter-spacing: .01em; text-transform: uppercase; transition: color .25s; }
-.ct-exp:not(.on) .ct-exp-n { color: rgba(242, 236, 225, .5); }
-.ct-exp-f { display: flex; gap: 8px; margin-top: 14px; }
-.ct-exp:not(.on) .ct-exp-f { opacity: .7; }
-.ct-fmt { flex: 1; min-height: 50px; border-radius: 2px; border: 1px solid var(--line); background: rgba(242, 236, 225, .04); transition: background .15s, color .15s, border-color .15s; }
+.ct-home-q { margin: 0 0 2px; font-family: var(--head); font-weight: 400; font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: var(--cx-paper); }
+.ct-home-c { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 8px; }
+.ct-or { align-self: center; font-size: 10px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: var(--cx-sand); opacity: .8; }
+.ct-exp { --acc: var(--cx-sand); position: relative; display: flex; flex-direction: column; min-width: 0; padding: 16px 16px 14px; border: 1px solid rgba(242, 236, 225, .14); border-top: 3px solid var(--acc); border-radius: 3px;
+  background: linear-gradient(180deg, rgba(21, 18, 14, .9), rgba(21, 18, 14, .72)); }
+.ct-exp-grand { --acc: #4caf6d; }
+.ct-exp-k { display: flex; align-items: center; gap: 0; font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--acc); white-space: nowrap; }
+.ct-exp-last { margin-left: auto; padding-left: 8px; font-style: normal; font-size: 8.5px; letter-spacing: .14em; color: var(--cx-paper); opacity: .55; }
+.ct-exp-n { margin-top: 8px; font-family: var(--head); font-size: clamp(30px, 5.4vmin, 58px); white-space: nowrap; line-height: .9; letter-spacing: .01em; text-transform: uppercase; color: var(--cx-paper); }
+.ct-exp-d { margin-top: 6px; font-size: 11.5px; line-height: 1.35; color: var(--cx-paper); opacity: .72; }
+.ct-exp-f { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 12px; }
+.ct-fmt { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 3px; border: 1.5px solid var(--acc); color: var(--cx-paper);
+  background: rgba(242, 236, 225, .05); transition: background .15s, color .15s, transform .1s; }
 .ct-fmt b { font-family: var(--head); font-weight: 400; font-size: 24px; letter-spacing: .06em; } .ct-fmt i { font-style: normal; font-family: var(--cx-sans); font-size: 11px; font-weight: 600; letter-spacing: .12em; margin: 0 .55em; opacity: .65; vertical-align: 3px; }
-.ct-fmt:hover, .ct-fmt.on { background: var(--cx-paper); color: var(--cx-ink); border-color: transparent; }
+.ct-fmt-go { position: absolute; right: 12px; top: 50%; transform: translateY(-52%); font-size: 22px; line-height: 1; color: var(--acc); }
+@media (hover: hover) { .ct-fmt:hover { background: var(--acc); color: var(--cx-ink); } .ct-fmt:hover .ct-fmt-go { color: var(--cx-ink); } }
+.ct-fmt:active { transform: scale(.97); background: var(--acc); color: var(--cx-ink); }
 
 /* a screen's header */
 .ct-head { display: flex; align-items: center; gap: 14px; }
@@ -180,7 +186,8 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
   .ct[data-screen="splash"], .ct[data-screen="menu"] { --lb: 3vh; }
   .ct-panel, .ct[data-screen="camera"] .ct-panel { grid-column: 1; padding-top: 0; }
   .ct[data-screen="camera"] { grid-template-columns: 1fr; align-items: end; }
-  .ct-exp { padding: 14px 16px 12px; } .ct-exp-n { font-size: 46px; }
+  .ct-home-c { grid-template-columns: 1fr; } .ct-or { justify-self: center; margin: -2px 0; }
+  .ct-exp { padding: 12px 14px 12px; } .ct-exp-n { font-size: 40px; } .ct-exp-f { flex-direction: row; } .ct-fmt { flex: 1; }
   .ct-veil, .ct[data-screen="menu"] .ct-veil, .ct[data-screen="camera"] .ct-veil { background: linear-gradient(180deg, rgba(21, 18, 14, .5) 0%, transparent 22%, transparent 38%, rgba(21, 18, 14, .92) 70%) !important; }
   .ct-arch { grid-template-columns: repeat(3, 1fr); }
   .ct-venue, .ct-live { display: none; }
@@ -190,10 +197,11 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
 @media (max-height: 460px) and (orientation: landscape) {
   .ct { gap: 16px; --pad-t: max(10px, env(safe-area-inset-top)); --pad-b: max(8px, env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
   .ct[data-screen="splash"], .ct[data-screen="menu"] { --lb: 4vh; }
-  .ct[data-screen="menu"] { grid-template-columns: minmax(0, 1fr) minmax(290px, 42%); }
+  .ct[data-screen="menu"] { grid-template-columns: minmax(0, 1fr) minmax(340px, 50%); }
   .cb-emblem { width: 30px; height: 30px; } .cb-type b { font-size: 23px; } .cb-type small { font-size: 8px; }
   .ct-panel { gap: 8px; }
-  .ct-home { gap: 6px; } .ct-exp { padding: 10px 14px 10px; } .ct-exp-n { font-size: 44px; margin-top: 4px; } .ct-exp-f { margin-top: 8px; } .ct-fmt { min-height: 44px; } .ct-fmt b { font-size: 20px; }
+  .ct-home { gap: 6px; } .ct-home-q { font-size: 17px; } .ct-home-c { gap: 6px; } .ct-exp { padding: 9px 10px 9px; } .ct-exp-n { font-size: 27px; margin-top: 4px; white-space: nowrap; } .ct-exp-last { display: none; } .ct-exp .ct-exp-k > :first-child { display: none; } .ct-exp-d { font-size: 9.5px; margin-top: 4px; }
+  .ct-exp-f { padding-top: 8px; gap: 5px; } .ct-fmt { min-height: 40px; } .ct-fmt b { font-size: 19px; } .ct-fmt-go { right: 8px; font-size: 18px; }
   .ct-head h2 { font-size: 24px; } .ct-back { width: 40px; height: 40px; font-size: 20px; }
   .ct-step { min-height: 40px; padding: 0 6px 0 12px; grid-template-columns: 80px 40px 1fr 40px; } .ct-arr { width: 40px; height: 40px; }
   .ct-teams, .ct-seg-row { grid-template-columns: 80px 1fr; } .ct-row-btn { grid-template-columns: 80px 1fr 40px; }
@@ -204,7 +212,7 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
   .ct-card { padding: 8px 12px; } .ct-card-h { margin-bottom: 4px; } .ct-card-t { font-size: 17px; } .ct-ovr u { font-size: 24px; } .ct-bars { gap: 4px 12px; } .ct-bar u { font-size: 14px; }
   .ct-keys td { padding: 3px 10px; } .ct-key { width: 24px; height: 24px; font-size: 12px; }
   .ct-venue b { font-size: 38px; } .ct-live-v { font-size: 18px; }
-  .ct[data-screen="menu"] .ct-panel { padding-top: 34px; } .ct-exp-n { font-size: 40px; } .ct-exp-k { font-size: 9.5px; }
+  .ct[data-screen="menu"] .ct-panel { padding-top: 30px; } .ct-exp-k { font-size: 8.5px; letter-spacing: .18em; }
   .ct-live-v { font-size: 16px; } .ct-live { gap: 4px 8px; }
   .ct[data-screen="setup"] .ct-brand, .ct[data-screen="camera"] .ct-brand, .ct[data-screen="player"] .ct-brand, .ct[data-screen="settings"] .ct-brand, .ct[data-screen="controls"] .ct-brand { display: none; }
   .ct-kick { margin-bottom: 2px; font-size: 9.5px; } .ct-head { gap: 10px; }

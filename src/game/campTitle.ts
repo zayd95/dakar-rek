@@ -241,14 +241,20 @@ class CampTitle implements GameModule {
     const venue = grand ? STADIUMS[hub].name : `Terrain de ${place(hub)}`, ground = grand ? (STADIUMS[hub].surface === 'sand' ? 'Sable' : 'Gazon') : GROUND[campSurface(hub)];
     let body = '', aside = '';
     if (this.screen === 'menu') {
-      const card = (exp: 'petit' | 'grand', name: string, kicker: string, fmts: CampFormat[]) => `
-        <div class="ct-exp ct-exp-${exp}${F.experience === exp ? ' on' : ''}" data-act="exp:${exp}">
-          <span class="ct-exp-k">${MARK_RULE}${kicker}</span><span class="ct-exp-n">${name}</span>
-          <div class="ct-exp-f">${fmts.map(id => `<button type="button" class="ct-fmt${P.format === id ? ' on' : ''}" data-act="go-fmt:${id}"><b>${FORMATS[id].label.replace(' c ', '<i>c</i>')}</b></button>`).join('')}</div>
+      // two games, side by side and equal: nothing is chosen for the player — each card says what it is, each format is a way in
+      const card = (exp: 'petit' | 'grand', name: string, kicker: string, line: string, fmts: CampFormat[]) => `
+        <div class="ct-exp ct-exp-${exp}">
+          <span class="ct-exp-k">${MARK_RULE}${kicker}${F.experience === exp ? '<em class="ct-exp-last">Dernier joué</em>' : ''}</span><span class="ct-exp-n">${name}</span>
+          <span class="ct-exp-d">${line}</span>
+          <div class="ct-exp-f">${fmts.map(id => `<button type="button" class="ct-fmt" data-act="go-fmt:${id}" aria-label="${name} · ${FORMATS[id].label.replace(' c ', ' contre ')}"><b>${FORMATS[id].label.replace(' c ', '<i>c</i>')}</b><span class="ct-fmt-go" aria-hidden="true">›</span></button>`).join('')}</div>
         </div>`;
       body = `<div class="ct-home">
-        ${card('petit', 'Petit Camp', 'Foot de quartier', ['petit3', 'petit5'])}
-        ${card('grand', 'Grand Camp', 'Navétanes', ['grand7', 'grand11'])}
+        <h2 class="ct-home-q">Choisis ton jeu</h2>
+        <div class="ct-home-c">
+          ${card('petit', 'Petit Camp', 'Foot de rue', 'Petits buts · sans gardien · gestes, Style, DOFF', ['petit3', 'petit5'])}
+          <span class="ct-or" aria-hidden="true">ou</span>
+          ${card('grand', 'Grand Camp', 'Navétanes', 'Stade · gardiens · tactique et systèmes', ['grand7', 'grand11'])}
+        </div>
       </div>`;
     } else if (this.screen === 'setup') {
       const forms = F.formations, form = forms.includes(P.formation) ? P.formation : forms[0];
