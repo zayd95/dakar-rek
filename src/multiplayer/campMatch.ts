@@ -83,7 +83,7 @@ export class CampMatch {
       // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
       const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * 0.96, noKeeper = !(o.keepers ?? F?.keepers ?? true);
       // (Petit Camp, no keepers: a person's teammates play at the match's level too, a touch above the other side — else they win it alone)
-      const skill = mates ? (noKeeper ? [0.32, 0.42, 0.56][lv] : 0.78) : noKeeper ? [0.34, 0.48, 0.64][lv] : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
+      const skill = mates ? (noKeeper ? [0.32, 0.42, 0.56][lv] : 0.78) : noKeeper ? [0.36, 0.56, 0.82][lv] : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
       // the places: a person who chose a kind of footballer takes the place of that kind (or, if the side has none, the most forward free one,
       // playing it his way); the others take the most forward free places (in their order); the AI the rest — each side keeps one of every kind it has
       const L = e.lineups[t].filter((r): r is Archetype => r !== 'keeper'), taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();

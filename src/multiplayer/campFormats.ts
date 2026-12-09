@@ -3,7 +3,7 @@ import { PITCH, type PitchDims } from '../game/footballSim';
 /**
  * The four ways to play on the one football engine (src/multiplayer/campEngine.ts):
  *
- *  - Petit Camp — Senegal's street football: small goals (1.8 × 0.9 m, a metal frame), nobody in goal, a compact pitch marked inside the
+ *  - Petit Camp — Senegal's street football: small goals (1.8 × 0.9 m at three a side, 2 × 1 m at five; a metal frame), nobody in goal, a compact pitch marked inside the
  *    neighbourhood's own ground (26 × 16 m at 3 a side, 34 × 22 m at 5 a side), no offside. Scoring is a matter of precision and combinations.
  *  - Grand Camp — the Navétanes: 7 a side on a 60 × 40 m ground, 11 a side on a full 100 × 64 m pitch, a keeper each, offside, formations.
  *
@@ -36,9 +36,9 @@ export const FORMATIONS: Record<string, Formation> = {
  *  street, 5 × 2 m at 7 a side, 7.32 × 2.44 m at 11 a side. */
 export const PITCHES: Record<'street' | 'mini3' | 'mini5' | 'seven' | 'full', PitchDims> = {
   street: PITCH,
-  // Petit Camp: the small goals (posts 1.8 m apart, the bar at 0.9 m, thin tube), the pitch sized to the players (about 70 m² each)
+  // Petit Camp: the small goals (posts 1.8 m apart and the bar at 0.9 m at three a side, 2 m and 1 m at five; thin tube), the pitch sized to the players (about 70 m² each)
   mini3: { hx: 13, hz: 8, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 14.6, ez: 9.6 },
-  mini5: { hx: 17, hz: 11, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 18.6, ez: 12.6 },
+  mini5: { hx: 17, hz: 11, post: 1.0, postR: 0.03, bar: 1.0, net: 0.7, back: 0.45, ex: 18.6, ez: 12.6 },
   seven: { hx: 30, hz: 20, post: 2.5, postR: 0.08, bar: 2.0, net: 1.2, back: 1.3, ex: 32.5, ez: 22.5 },
   full: { hx: 50, hz: 32, post: 3.66, postR: 0.08, bar: 2.44, net: 1.6, back: 1.6, ex: 53, ez: 35 },
 };

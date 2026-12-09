@@ -471,7 +471,8 @@ function onBall(e: CampEngine, p: EPlayer) {
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
   const range = (mateHuman && e.P.post >= 1.5 ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
-  if (((dist < range && ang > (e.P.post < 1.5 ? 0.16 : 0.3)) || (dist < 8.5 && ang > (e.P.post < 1.5 ? 0.12 : 0.17))) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
+  // (a small goal from range is a wasted ball: the street's players work it closer — inside seven or eight metres — and only now and then try their luck)
+  if ((e.street ? dist < (small ? 7.6 : 9.6) || (dist < 11 && e.rand() < 0.08) : (dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
     const tz = e.P.post < 1.5 ? side * e.P.post * (0.15 + 0.5 * e.rand()) : side * (1.8 + 0.85 * e.rand());   // (a small goal: inside its posts)

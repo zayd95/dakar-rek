@@ -288,6 +288,14 @@ export class CampSound {
     this.thump(150 + 60 * power, 45, 0.09 + 0.05 * power, 0.35 + 0.5 * power);
     this.hiss(this.ground === 'sand' ? 1300 : 1800, 0.7, 0.05, 0.1 + 0.2 * power);
   }
+  /** A chain of moves: the drum answers — as many strokes as the chain is long, climbing (a sabar's slap and tone, synthesized). */
+  combo(mult: number) {
+    this.count('combo');
+    const c = this.ac(); if (!c) return;
+    const n = Math.max(1, Math.min(5, Math.round(mult)));
+    for (let i = 0; i < n; i++) this.thump(210 + 45 * i, 120 + 20 * i, 0.07, 0.28 + 0.05 * i, i * 0.085);
+    this.hiss(2400, 0.9, 0.04, 0.16, (n - 1) * 0.085);
+  }
   /** A tackle: bodies meeting, the ground, a grunt. */
   tackle() {
     this.count('tackle');

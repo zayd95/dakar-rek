@@ -203,7 +203,7 @@ export class CampEngine {
   readonly style: [number, number] = [0, 0];
   readonly doff: [{ m: number; until: number }, { m: number; until: number }] = [{ m: 0, until: 0 }, { m: 0, until: 0 }];
   private combo: [{ n: number; until: number; recent: string[] }, { n: number; until: number; recent: string[] }] = [{ n: 0, until: 0, recent: [] }, { n: 0, until: 0, recent: [] }];
-  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false;
+  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false; private shotX = 0; private shotZ = 0;
   /** Petit Camp (small goals): the street's game — Style, DOFF, the chained moves. */
   get street() { return this.P.post < 1.5; }
   /** Whether `team`'s DOFF burns now. */
@@ -562,7 +562,9 @@ export class CampEngine {
         const mini = this.P.post < 1.5, tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = mini ? this.P.post * 0.6 : this.P.post - 0.42;
         if (Math.abs(z) < this.P.post + (mini ? 1.6 : 5.5)) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
       }
-      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));   // (a small goal is hard enough to hit: the strike itself is truer)
+      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));
+      // (a small goal from range is a hard target for anyone — a person too: the further out and the faster he runs, the wider it may go)
+      if (this.street) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 4) * 0.09, 0, 0.45) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
       speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
@@ -573,7 +575,7 @@ export class CampEngine {
       // a full strike dips (topspin): it comes down under the bar instead of over it
       if (pow > 0.8 && this.P.post >= 1.5) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
       if (this.street && this.doffOn(p.team)) speed *= 1.12;
-      this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1; this.shotAir = b.h > 0.3; this.shotWall = false; this.shotLegs = false;
+      this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1; this.shotAir = b.h > 0.3; this.shotWall = false; this.shotLegs = false; this.shotX = b.x; this.shotZ = b.z;
       this.emit('shot', { who: p.id, team: p.team });
     } else {
       dir += err(0.06 * sloppy); speed = 12 + 10 * pow; lift = 3 + 4 * pow; this.pass = null;
@@ -855,7 +857,7 @@ export class CampEngine {
       // (Petit Camp — small goals, nobody in them: a ball run straight at a defender at full pace is his; beating him takes a move, a change of
       // pace or a pass, not a sprint)
       const ov = hyp(o.vx, o.vz), headOn = ov > 1 ? ((p.x - o.x) * o.vx + (p.z - o.z) * o.vz) / ((hyp(p.x - o.x, p.z - o.z) || 1) * ov) : 0;
-      const street = this.P.post < 1.5 ? 0.12 + (ov > 5.2 && headOn > 0.6 && this.t - o.skillAt > 0.6 ? 0.3 : 0) : 0;
+      const street = this.P.post < 1.5 ? 0.02 + (ov > 5.2 && headOn > 0.6 && this.t - o.skillAt > 0.6 ? 0.3 : 0) : 0;
       const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str)) + street;
       if (tight && roll > win + 0.3) {
         // he rides it: the ball stays his, the tackler goes past
@@ -1062,7 +1064,7 @@ export class CampEngine {
       const d = this.dir(p.team);
       if (this.phase === 'kickoff') {
         if (p.id !== this.taker && p.x * d > -0.25) { p.x = -0.25 * d; if (p.vx * d > 0) p.vx = 0; }
-        if (p.team !== this.kickTeam) pushOut(p, 0, 0, 3.6 * Math.max(1, this.P.hx / 26), -d, this.P);
+        if (p.team !== this.kickTeam) pushOut(p, 0, 0, (this.street ? 5 : 3.6) * Math.max(1, this.P.hx / 26), -d, this.P);
       } else if (p.team !== this.kickTeam && !p.keeper) pushOut(p, this.spotX, this.spotZ, 3.5, -d, this.P);
     }
   }
@@ -1093,8 +1095,9 @@ export class CampEngine {
       // Petit Camp: a low drive is not stopped by every shin in its way — it goes between a man's legs or past his ankle more often than not when
       // he is on the move (one roll a shot and a man); a man set and square to it blocks
       if (this.street && p.team !== this.lastTeam && b.h < 0.5 && this.t - this.shotAt < 1.6 && p.st !== ST.down && p.st !== ST.slide) {
-        const moving = hyp(p.vx, p.vz) > 1.6;
-        if (this.rand() < STREET_LEGS[this.levelFor(p.team)] + (moving ? 0.2 : 0) + (this.doffOn(this.lastTeam as 0 | 1) ? 0.15 : 0)) { p.ghost = this.t + 0.35; this.shotLegs = true; continue; }
+        // (struck from close, he has no time to set himself; from range he has — a long shot into a man is blocked)
+        const moving = hyp(p.vx, p.vz) > 1.6, from = hyp(p.x - this.shotX, p.z - this.shotZ), near = from < 3 ? 1 : from < 5.5 ? 0.7 : this.players.length > 8 ? 0.6 : 0.35;   // (five a side: more legs in the way, and more of them miss it)
+        if (this.rand() < (STREET_LEGS[this.levelFor(p.team)] + (moving ? 0.2 : 0) + (this.doffOn(this.lastTeam as 0 | 1) ? 0.15 : 0)) * near) { p.ghost = this.t + 0.35; this.shotLegs = true; continue; }
         p.ghost = 0;
       }
       b.x = p.x + nx * R; b.z = p.z + nz * R;
@@ -1259,9 +1262,10 @@ export class CampEngine {
       if (pass && p.id === pass.from && this.t - pass.t < 1.4 && (hyp(b.vx, b.vz) > 0.8 || b.h > 0.3)) continue;
       const c = this.foot(p, V3), raw = hyp(b.x - c.x, b.z - c.z);
       // the dribbler's ball is his while it is close — unless he runs it onto a standing defender's foot (nearer that foot than his own)
-      if (kept && o && p.team !== o.team && !(raw < 0.5 && raw < ownD - 0.12 && p.fooled <= this.t && this.t - o.skillAt > 0.5)) continue;
+      // (Petit Camp: a man running through the dribbler does not come away with the ball — it is won with a tackle, timed; only a set foot takes it)
+      if (kept && o && p.team !== o.team && !(raw < 0.5 && raw < ownD - 0.12 && p.fooled <= this.t && this.t - o.skillAt > 0.5 && (!this.street || hyp(p.vx, p.vz) < 2.4))) continue;
       // a pass at pace is cut out only by a foot right on its line; the man it is for has the first claim on it
-      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || (fast && pass.slow.includes(p.id)) || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? 0.85 : 0.6 * READ[this.levelFor(p.team)])))) continue;
+      if (pass && p.team !== pass.team && (this.t - pass.t < 0.22 || (fast && pass.slow.includes(p.id)) || ((fast || this.t - pass.t < 0.6) && raw > (p.human ? (this.street ? 0.5 : 0.85) : 0.6 * READ[this.levelFor(p.team)])))) continue;
       const d = raw - (p.id === this.owner ? 0.25 : pass && pass.to === p.id ? 0.45 : 0);
       if (d < bd) { bd = d; best = p; }
     }
@@ -1336,7 +1340,7 @@ export class CampEngine {
     }
     for (const c of this.combo) { c.n = 0; c.until = 0; c.recent.length = 0; }
     this.ending = this.score[team] >= this.goals;
-    this.phase = 'goal'; this.phaseT = 0; this.pause = this.ending ? 3 : 3.6;
+    this.phase = 'goal'; this.phaseT = 0; this.pause = this.ending ? 3 : this.street ? 2.8 : 3.6;
     this.kickTeam = (1 - team) as 0 | 1;
   }
   /** Over a line: a kick-in, a corner, or the keeper's ball. */
@@ -1378,7 +1382,10 @@ export class CampEngine {
     this.phase = 'restart'; this.phaseT = 0; this.pause = pause;
     this.taker = -1;
   }
-  private play() { if (this.phase === 'kickoff') this.stats.kickoffs++; this.phase = 'play'; this.phaseT = 0; this.taker = -1; }
+  private play() {
+    // (Petit Camp: the side kicking off gets its first touches — on a court this small the other side is on it at once otherwise)
+    if (this.phase === 'kickoff' && this.street) for (const p of this.players) if (p.team !== this.kickTeam) { p.ghost = this.t + 1.4; p.ai.think = Math.max(p.ai.think, 0.9); }
+    if (this.phase === 'kickoff') this.stats.kickoffs++; this.phase = 'play'; this.phaseT = 0; this.taker = -1; }
   /** A kick-off: the ball on the spot, everyone in place (a cut, as on television), the centre forward on the ball. */
   kickoff(team: 0 | 1) {
     Object.assign(this.ball, newBall(), { spin: 0, top: 0 });

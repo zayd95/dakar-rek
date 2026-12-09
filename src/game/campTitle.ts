@@ -46,7 +46,16 @@ const place = (hub: HubId) => (HUB_NAMES[hub] ?? hub).split(' · ')[0];
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-type Screen = 'splash' | 'menu' | 'setup' | 'player' | 'settings' | 'controls' | 'camera';
+/** iPhone's browser zooms on a pinch or a double tap whatever the viewport says: neither is a gesture of this game. */
+let zoomOff = false;
+function noZoom() {
+  if (zoomOff || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  zoomOff = true;
+  try { document.documentElement.style.touchAction = 'manipulation'; } catch { /* no style */ }
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if ((e as TouchEvent).touches.length > 1 && (e as TouchEvent & { scale?: number }).scale !== undefined && (e as TouchEvent & { scale?: number }).scale !== 1) e.preventDefault(); }, { passive: false });
+}
+type Screen = 'splash' | 'menu' | 'setup' | 'player' | 'settings' | 'controls' | 'camera' | 'moves';
 
 /** The colours of the flag, as one thin rule (the only decoration). */
 /**
@@ -104,6 +113,7 @@ class CampTitle implements GameModule {
     if (!STANDALONE || grandCamp.busy) return;
     this.open = true; this.screen = screen;
     document.documentElement.classList.add('ct-on');
+    noZoom();
     this.ctx.setMode('busy');
     if (!this.el) {
       this.el = document.createElement('div'); this.el.className = 'ct'; this.el.addEventListener('click', e => this.click(e));
@@ -248,7 +258,7 @@ class CampTitle implements GameModule {
           ${step('fmt', 'Format', esc(F.label))}
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
-          ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : 'Premier à 5')}
+          ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
           ${step('cam', 'Caméra', CAM_LABEL[cam.preset])}
           <button type="button" class="ct-step ct-row-btn" data-act="player"><span class="ct-step-l">Joueur</span><span class="ct-step-v"><b>${esc(A.name)}</b><small>${esc(best2(archAttr(P.arch)))}</small></span><span class="ct-chev">›</span></button>
@@ -274,6 +284,18 @@ class CampTitle implements GameModule {
           <button type="button" class="ct-step ct-row-btn" data-act="camera"><span class="ct-step-l">Caméra</span><span class="ct-step-v"><b>${CAM_LABEL[loadCam('petit').preset]} · ${CAM_LABEL[loadCam('grand').preset]}</b><small>Petit Camp · Grand Camp</small></span><span class="ct-chev">›</span></button>
           <button type="button" class="ct-step ct-row-btn" data-act="controls"><span class="ct-step-l">Commandes</span><span class="ct-step-v"><b>Manette · Tactile · Clavier</b></span><span class="ct-chev">›</span></button>
         </div>`;
+    } else if (this.screen === 'moves') {
+      // Petit Camp's moves: GESTE and the stick (as the body faces), a move chained on another is its bigger sister
+      const mv = (k: string, a: string, b: string) => `<tr><td><span class="ct-key ct-key-w">${k}</span></td><td>${a}</td><td>${b}</td></tr>`;
+      body = `${head('menu', 'Petit Camp', 'Gestes')}
+        <table class="ct-keys ct-moves"><tr><th>Geste +</th><th>Le geste</th><th>Enchaîné</th></tr>
+          ${mv('↑', 'Petit pont · poussette', 'Sombrero · arc-en-ciel')}
+          ${mv('↗', 'Passement de jambes', 'Élastique')}
+          ${mv('→', 'Semelle', 'Roulette <small>esquive un tacle</small>')}
+          ${mv('↓', 'Râteau', 'Râteau')}
+          ${mv('·', 'Jongle <small>à l’arrêt</small>', 'puis □ : volée')}
+        </table>
+        <p class="ct-note"><b>Style</b> — chaque geste réussi rapporte ; enchaînés sans perdre le ballon, ils se multiplient (×2 … ×5). Le même geste répété vaut moitié moins.<br><b>DOFF</b> — la jauge pleine, ballon au pied : <span class="ct-key ct-key-w">Sprint + Geste</span>. Sept secondes de folie : gestes plus forts, frappes plus dures, Style doublé. Perds le ballon et c’est fini.</p>`;
     } else {
       const row = (k: string, cls: string, a: string, b: string) => `<tr><td><span class="ct-key ${cls}">${k}</span></td><td>${a}</td><td>${b}</td></tr>`;
       body = `${head('settings', 'Manette', 'Commandes')}
@@ -287,7 +309,7 @@ class CampTitle implements GameModule {
           <tr><td><span class="ct-key ct-key-w">L1</span></td><td>—</td><td>Changer</td></tr>
         </table>`;
     }
-    const nav = this.screen === 'menu' ? `<nav class="ct-nav"><button type="button" class="ct-link" data-act="camera">Caméra</button><button type="button" class="ct-link" data-act="settings">Réglages</button><button type="button" class="ct-link" data-act="controls">Commandes</button></nav>` : '';
+    const nav = this.screen === 'menu' ? `<nav class="ct-nav"><button type="button" class="ct-link" data-act="camera">Caméra</button><button type="button" class="ct-link" data-act="settings">Réglages</button><button type="button" class="ct-link" data-act="controls">Commandes</button><button type="button" class="ct-link" data-act="moves">Gestes</button></nav>` : '';
     const travel = this.loading ? `<div class="ct-travel"><small>Direction</small><b>${esc(place(this.loading))}</b><span class="ct-load" aria-hidden="true"></span></div>` : '';
     const live = this.screen === 'menu' ? `<div class="ct-live"><span class="ct-live-dot"></span><small>En direct</small><b class="ct-live-v">${esc(venue)}</b><span class="ct-live-s"></span></div>` : '';
     el.innerHTML = `<div class="ct-veil"></div><div class="ct-bars-lb" aria-hidden="true"></div>${this.brand(false)}${nav}${aside}${live}<div class="ct-panel">${body}</div>${travel}`;
@@ -329,11 +351,11 @@ class CampTitle implements GameModule {
       case 'camera': this.camExp = FORMATS[P.format].experience; this.camBack = this.screen === 'settings' ? 'settings' : 'menu'; this.screen = 'camera'; break;
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
-      case 'mode': grandCamp.setSoloPrefs({ mode: P.mode === 'timed' ? 'first5' : 'timed' }); break;
+      case 'mode': grandCamp.setSoloPrefs({ mode: cyc(['first5', 'timed', 'practice'] as const, P.mode) }); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, P.level + d)) as 0 | 1 | 2 }); break;
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
-      case 'settings': case 'controls': case 'menu': case 'setup': case 'player': this.screen = act; break;
+      case 'settings': case 'controls': case 'menu': case 'setup': case 'player': case 'moves': this.screen = act; break;
       default: return;
       case 'arch': if (isArchetype(v)) grandCamp.setSoloPrefs({ arch: v }); break;
       case 'go': return this.play();

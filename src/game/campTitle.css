@@ -213,3 +213,11 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
   .ct-camp .cc-presets { grid-template-columns: repeat(4, 1fr); } .ct-camp .cc-pre { min-height: 40px; padding: 6px 8px; justify-content: center; }
   .ct-camp .cc-tabs button { min-height: 34px; } .ct-camp .cc { gap: 4px; } .ct-camp .cc-slide, .ct-camp .cc-row { min-height: 36px; } .ct-camp .cc-reset { min-height: 32px; }
 }
+
+/* Petit Camp's moves */
+.ct-moves td small { display: block; font-size: .72em; opacity: .6; letter-spacing: .02em; }
+.ct-note { margin: 12px 0 0; max-width: 520px; font-size: 12px; line-height: 1.5; color: var(--cx-paper); opacity: .86; }
+.ct-note b { color: var(--cx-sand); letter-spacing: .08em; text-transform: uppercase; font-size: .92em; }
+.ct-note .ct-key { display: inline-block; padding: 1px 6px; font-size: .86em; }
+html.ct-on, html.ct-on body { touch-action: manipulation; }
+@media (max-height: 480px) { .ct-note { font-size: 10.5px; margin-top: 6px; } .ct-moves td, .ct-moves th { padding-top: 2px; padding-bottom: 2px; } }

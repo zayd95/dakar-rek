@@ -166,13 +166,14 @@ class GrandCamp implements GameModule {
   private pads: Record<PadKey, boolean> = { x: false, sq: false, ci: false, tr: false, sprint: false, skill: false, switch: false, doff: false };
   /** Petit Camp's Style as the events told it: each side's points, its DOFF meter, until when its DOFF burns (ms, this device's clock). */
   private sty = { style: [0, 0] as [number, number], meter: [0, 0] as [number, number], burn: [0, 0] as [number, number] };
+  private emberT = 0;
   private doffReady() { const t = this.myTeam(); return t !== null && this.dims().post < 1.5 && this.sty.meter[t] >= 1 && this.sty.burn[t] < performance.now(); }
   private containBy = new Set<string>();
   private pitchT: Target | null = null;
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
    *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
    *  hard as it was held). Whatever is chosen, the man a pass runs to is helped to it. */
-  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', mode: 'first5' as 'first5' | 'timed' };
+  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', mode: 'first5' as 'first5' | 'timed' | 'practice' };
   /** Checks: what this device sent and saw. */
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
@@ -182,7 +183,7 @@ class GrandCamp implements GameModule {
     this.ctx = ctx;
     try {
       const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; formation?: string; mode?: string } | null;
-      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed') this.prefs.mode = p.mode; }
+      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed' || p.mode === 'practice') this.prefs.mode = p.mode; }
     } catch { /* defaults */ }
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
@@ -387,10 +388,10 @@ class GrandCamp implements GameModule {
     const format: CampFormat = o.format ?? (o.side === 3 ? 'petit3' : o.side === 5 ? 'petit5' : o.side === 7 ? 'grand7' : this.prefs.format), F = FORMATS[format];
     const formation = o.formation ?? (F.formations.includes(this.prefs.formation) ? this.prefs.formation : F.formations[0]);
     this.venue(ctx, format);
-    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: F.perSide, format, ...(formation ? { formation } : {}), ...(F.experience === 'grand' ? { surface: STADIUMS[this.hub].surface === 'sand' ? 'sand' as const : 'turf' as const } : {}), level: o.level ?? this.prefs.level, team: 0, arch: o.arch ?? this.prefs.arch, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
+    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: F.perSide, format, ...(formation ? { formation } : {}), ...(F.experience === 'grand' ? { surface: STADIUMS[this.hub].surface === 'sand' ? 'sand' as const : 'turf' as const } : {}), level: o.level ?? (F.experience === 'petit' && this.prefs.mode === 'practice' ? 0 : this.prefs.level), team: 0, arch: o.arch ?? this.prefs.arch, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
       ...(o.seed !== undefined ? { seed: o.seed } : {}),
       // Petit Camp: « Premier à 5 » (the street's way: no clock to speak of) or a timed match
-      ...(o.seconds !== undefined ? { seconds: o.seconds } : F.experience === 'petit' ? { seconds: this.prefs.mode === 'first5' ? 900 : 240 } : {}),
+      ...(o.seconds !== undefined ? { seconds: o.seconds } : F.experience === 'petit' ? { seconds: this.prefs.mode === 'timed' ? 240 : 900 } : {}),
       ...(o.goals !== undefined ? { goals: o.goals } : F.experience === 'petit' ? { goals: this.prefs.mode === 'first5' ? 5 : 99 } : {}) });
     this.localOverT = 0; this.log.solo++;
     if (ctx.player.seated()) ctx.player.standUp(true);
@@ -973,7 +974,7 @@ class GrandCamp implements GameModule {
       const L = STYLE_TEXT[what];
       if (L && !this.demo && (ours ? P >= 60 || M >= 2 && what !== 'passe' : P >= 300)) {
         hud?.pop({ text: L, pts: P, mult: M, mine: ours, big: P >= 400, ...(ours && M >= 2 ? { cheer: CHEERS[Math.min(M, 5) - 2] } : {}) });
-        if (ours) S.react(P >= 300 ? 'nutmeg' : 'dribble');
+        if (ours) { S.react(P >= 300 ? 'nutmeg' : 'dribble'); S.combo(M); }
       }
       return;
     }
@@ -1023,6 +1024,17 @@ class GrandCamp implements GameModule {
   /** Per frame: the effects, the mini-map, a puff of dust when the body I steer cuts hard. */
   private drawExtras(v: CampView, dt: number) {
     const pt = this.pitch!; this.fx?.update(dt);
+    // DOFF burns: embers under whoever of that side has the ball, and behind the ball itself when it is struck
+    if (this.dims().post < 1.5 && !this.demo) {
+      const now = performance.now(), hot = this.sty.burn[0] > now ? 0 : this.sty.burn[1] > now ? 1 : -1;
+      this.emberT -= dt;
+      if (hot >= 0 && this.emberT <= 0) {
+        this.emberT = 0.05;
+        const o = v.ownTeam === hot ? v.players.find(q => q.sid === v.own) : null;
+        if (o) this.fx?.dust(pt.x + o.x, pt.z + o.z, PITCH_GRASS, 0.3, Math.random() < 0.5 ? 0xff7a1a : 0xffd24a);
+        if (Math.hypot(v.ball.vx, v.ball.vz) > 9 && this.lastTeam === hot) this.fx?.dust(pt.x + v.ball.x, pt.z + v.ball.z, PITCH_GRASS + v.ball.h, 0.22, 0xffa030);
+      }
+    }
     const me = this.feed?.me() ?? -1;
     // (Petit Camp filmed down the court shows all of it: no map)
     const lon = this.dims().post < 1.5 && ['street', 'pro'].includes(loadCam(this.experience()).preset);
