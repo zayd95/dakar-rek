@@ -14,14 +14,17 @@ import { PITCH_ID } from '../online/meetups';
 import type { CampClient, CampView, CampViewPlayer } from '../online/campClient';
 import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../online/campLocal';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
-import { KICK_KINDS, MANUAL, ST, passPick, setPick } from '../multiplayer/campEngine';
+import { KICK_KINDS, MANUAL, SKILL_KINDS, ST, passPick, setPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
 import { phoneHooks } from '../ui/phoneHooks';
 import { HUB_NAMES } from '../world/content';
 import { newPoseMem, poseClip, poseLean, poseState, posed, type PoseMem } from './campPose';
 import { CampSound } from './campSound';
-import { campKit, dressKit } from './campKit';
+import { BOOTS, KEEPER_COLORS, SHORTS_COLORS, SOCK_COLORS, campKit, dressKit, kitNumber } from './campKit';
+import { BODY_IDS, Footballer, footballersReady, loadFootballers, type BodyId, type Drive, type KitSpec } from './campFootballer';
+import { CLIPS } from './footballClips';
+import { cheerKind } from './campPose';
 import { CampHud } from './campHud';
 import { CampFx } from './campFx';
 import { CampCommentary } from './campVoices';
@@ -79,6 +82,23 @@ const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 type PadKey = 'x' | 'sq' | 'ci' | 'tr' | 'sprint' | 'skill' | 'switch';
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
 export const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
+interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L' }
+const CONTACT = new Map(CLIPS.map(c => [c.name, c.contact ?? 0.4])), CLIP_DUR = new Map(CLIPS.map(c => [c.name, c.dur]));
+const hash01 = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+/** A pitch number's body: the three footballers spread over the squad (a keeper more often the big one). */
+function bodyFor(sid: number, keeper: boolean): BodyId { const h = hash01(sid, 17); return keeper ? (h < 0.6 ? 'B' : 'A') : BODY_IDS[Math.floor(h * 3)]; }
+/** The street's own clothes (Petit Camp): each shirt the team's colour, the rest whatever they came in. */
+const STREET_SHORTS = [0x1c1c1f, 0x2b3a55, 0x5a5f66, 0xe8e4da, 0x1f3d2c, 0x3a2c22];
+const STREET_SOCKS = [0xf4f2ea, 0x1c1c1f, 0x8a8f96, 0xf4f2ea, 0x1c1c1f];
+function kitFor(sid: number, team: 0 | 1, keeper: boolean, grand: boolean): KitSpec {
+  const pick = <T,>(L: readonly T[], k: number) => L[Math.floor(hash01(sid, k) * L.length)];
+  if (grand) return keeper
+    ? { shirt: KEEPER_COLORS[team], shorts: 0x1c1c1f, socks: KEEPER_COLORS[team], boots: pick(BOOTS, 5), number: 1 }
+    : { shirt: TEAM_COLORS[team], shorts: SHORTS_COLORS[team], socks: SOCK_COLORS[team], boots: pick(BOOTS, 5), number: kitNumber(sid, false) };
+  // the street: the shirt in the team's colour (a bib, an old replica: its shade varies), shorts and socks their own, few numbers
+  const c = new THREE.Color(keeper ? KEEPER_COLORS[team] : TEAM_COLORS[team]).offsetHSL(0, (hash01(sid, 6) - 0.5) * 0.12, (hash01(sid, 7) - 0.5) * 0.12).getHex();
+  return { shirt: c, shorts: pick(STREET_SHORTS, 8), socks: pick(STREET_SOCKS, 9), boots: pick(BOOTS, 10), number: hash01(sid, 11) < 0.35 ? kitNumber(sid, keeper) : null };
+}
 interface Body { sid: number; h: Humanoid; key: string; mem: PoseMem; seen: number; p: CampViewPlayer | null; fn: (h: Humanoid) => void }
 
 const BW = new THREE.Vector3(), AXIS = new THREE.Vector3(), QB = new THREE.Quaternion(), CF = new THREE.Vector3(), CL = new THREE.Vector3();
@@ -139,6 +159,8 @@ class GrandCamp implements GameModule {
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
   init(ctx: GameCtx) {
+    // the standalone game: the footballers loaded at once (the start screen's match uses them); in the city, at the first match
+    try { if (import.meta.env?.VITE_CAMP_STANDALONE === '1') void loadFootballers(ctx.quality() === 'high'); } catch { /* tests */ }
     this.ctx = ctx;
     try {
       const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; formation?: string } | null;
@@ -383,7 +405,7 @@ class GrandCamp implements GameModule {
     this.drawBand(playing && !this.demo, l);
     this.sound.murmur(playing);
     this.people(ctx, dt, here && (playing || this.titleOn));
-    if (!playing || !this.feed) { if (this.bodies.size) this.dropBodies(); this.hideMarks(); this.fx?.update(dt); return; }
+    if (!playing || !this.feed) { if (this.bodies.size || this.fbs.size) this.dropBodies(); this.hideMarks(); this.fx?.update(dt); return; }
     if (this.local && this.feed === this.local) {
       if (ctx.mode() === 'play' || this.local.over || this.demo) this.local.step(dt);          // (a menu, the phone: the solo match waits)
       if (this.demo && this.local.over) { const f = this.demoFmt; this.stopDemo(); if (f) this.startDemo(f); return; }
@@ -624,10 +646,80 @@ class GrandCamp implements GameModule {
   }
 
   // ------------------------------------------------------------------ the bodies
+  // ------------------------------------------------------------------ the footballers (src/game/campFootballer.ts): the new bodies
+  private fbs = new Map<number, FbBody>();
+  /** The new footballers when their files are loaded (the old bodies: `?bodies=old`, or while they load). */
+  private useFootballers() {
+    if (typeof location !== 'undefined' && /[?&]bodies=old/.test(location.search)) return false;
+    if (!footballersReady()) { void loadFootballers(this.ctx?.quality() === 'high'); return false; }
+    return true;
+  }
+  private drawFootballers(v: CampView, dt: number) {
+    const pt = this.pitch!, mySid = this.feed!.me(), cam = this.ctx.camera.position, low = this.ctx.quality() === 'low', frame = performance.now();
+    const grand = this.dims().hx > PITCH.hx + 1;
+    for (const p of v.players) {
+      const who = this.cast.get(p.sid), team = (who?.team ?? p.team ?? 0) as 0 | 1, keeper = !!who?.keeper || p.sid >= CAMP_KEEPER_SID;
+      const key = `${team}:${keeper ? 1 : 0}:${grand ? 'g' : 'p'}`;
+      let b = this.fbs.get(p.sid);
+      if (b && b.key !== key) { b.fb.dispose(); this.fbs.delete(p.sid); b = undefined; }
+      if (!b) {
+        const id = bodyFor(p.sid, keeper), fb = new Footballer(id, kitFor(p.sid, team, keeper, grand), 0.95 + 0.1 * hash01(p.sid, 41), this.ctx.quality() === 'high');
+        fb.group.userData.campSid = p.sid; this.group!.add(fb.group);
+        this.fbs.set(p.sid, b = { fb, key, seen: frame, st: -1, foot: '', lastOwn: -1, trapT: 9, trapFoot: '' });
+      }
+      b.seen = frame;
+      const mine = p.sid === mySid && v.me && this.glide.sid === p.sid;
+      const x = pt.x + (mine ? this.glide.x : p.x), z = pt.z + (mine ? this.glide.z : p.z), f = mine ? this.glide.f : p.f;
+      const drive = this.driveOf(b, p, v, dt, keeper);
+      b.fb.update(dt, x, PITCH_FEET, z, { ...drive, f }, cam.distanceTo(b.fb.group.position), low);
+    }
+    for (const [sid, b] of this.fbs) if (b.seen !== frame) { b.fb.dispose(); this.fbs.delete(sid); }
+  }
+  private dropFootballers() { for (const b of this.fbs.values()) b.fb.dispose(); this.fbs.clear(); }
+  /** What the match says a body is doing, as the footballer's drive: the move and its progress, a layer over the run, the dribble. */
+  private driveOf(b: FbBody, p: CampViewPlayer, v: CampView, dt: number, keeper: boolean): Omit<Drive, 'f'> {
+    const u = p.d > 0 ? clamp(p.t / p.d, 0, 1) : 0, cont = (n: string) => CONTACT.get(n) ?? 0.4;
+    const ballLeft = () => { const dx = v.ball.x - p.x, dz = v.ball.z - p.z; return dx * Math.cos(p.f) - dz * Math.sin(p.f) >= 0; };
+    // a new state: which foot (the side the ball is on, the engine's own for a kick)
+    if (p.st !== b.st) {
+      if (!(b.st === ST.windup && p.st === ST.follow)) b.foot = (p.st === ST.windup ? p.side > 0 : ballLeft()) ? '_L' : '';
+      b.st = p.st;
+    }
+    // a first touch: the ball arriving at a body that was not on it, at pace
+    if (v.own === p.sid && b.lastOwn !== p.sid && Math.hypot(v.ball.vx, v.ball.vz) > 4 && p.st === ST.free) { b.trapT = 0; b.trapFoot = ballLeft() ? '_L' : ''; }
+    b.lastOwn = v.own; b.trapT += dt;
+    const base = { vx: p.vx, vz: p.vz, layer: null as string | null, dribble: v.own === p.sid && p.st === ST.free, move: null as string | null, u: 0 };
+    switch (p.st) {
+      case ST.windup: case ST.follow: {
+        const kind = KICK_KINDS[p.k], clip = kind === 'shot' ? 'Shot' : kind === 'lob' || kind === 'clear' ? 'Long' : kind === 'throw' ? 'ThrowIn' : 'Pass';
+        const name = clip === 'ThrowIn' ? clip : clip + b.foot, c = cont(clip);
+        return { ...base, move: name, u: p.st === ST.windup ? u * c : c + u * (1 - c) };
+      }
+      case ST.tackle: return { ...base, move: 'Tackle' + b.foot, u };
+      case ST.slide: return { ...base, move: 'Slide' + b.foot, u };
+      case ST.down: return { ...base, move: 'Down', u };
+      case ST.stun: return { ...base, move: 'Stumble' + b.foot, u };
+      case ST.skill: { const k = SKILL_KINDS[p.k], n = k === 'stepover' ? 'Stepover' : k === 'dragback' ? 'Dragback' : 'Knock'; return { ...base, move: n + b.foot, u }; }
+      case ST.dive: { const lw = -Math.sin(p.f), left = lw * (p.side > 0 ? 1 : -1) > 0; return { ...base, move: left ? 'Dive_L' : 'Dive', u }; }
+      case ST.hold: return { ...base, layer: keeper ? 'HoldBall' : 'HoldThrow' };
+      case ST.cheer: {
+        const c = cheerKind(p.sid), sp = Math.hypot(p.vx, p.vz);
+        if (sp > 1.4 || c === 'plane') return { ...base, layer: 'CheerPlane' };
+        const n = c === 'knees' ? 'CheerKnees' : c === 'jump' ? 'CheerLeap' : 'CheerFist', dur = CLIP_DUR.get(n) ?? 1;
+        return { ...base, move: n, u: n === 'CheerKnees' ? Math.min(1, p.t / dur) : (p.t % dur) / dur };
+      }
+    }
+    if (b.trapT < 0.4) return { ...base, move: 'Trap' + b.trapFoot, u: b.trapT / 0.42 };
+    // a keeper's hands ready when the ball comes at his goal
+    if (keeper && v.ball.h < 2.5 && Math.abs(v.ball.x - p.x) < 18 && Math.sign(v.ball.vx) === Math.sign(p.x - v.ball.x) && Math.abs(v.ball.vx) > 6) return { ...base, layer: 'KeeperReady' };
+    return base;
+  }
   private ballAt() { const b = this.view?.ball; return b ? { x: b.x, z: b.z } : { x: 0, z: 0 }; }
   private ballFn = () => this.ballAt();
   private ballWorld(v: CampView, out: THREE.Vector3) { const pt = this.pitch!; return out.set(pt.x + v.ball.x, PITCH_GRASS + Math.max(BALL_R, v.ball.h), pt.z + v.ball.z); }
   private drawBodies(v: CampView, dt: number) {
+    if (this.useFootballers()) { if (this.bodies.size) this.dropBodies(); return this.drawFootballers(v, dt); }
+    if (this.fbs.size) this.dropFootballers();
     const pt = this.pitch!, mySid = this.feed!.me();
     let made = 0;
     const frame = performance.now();
@@ -1044,7 +1136,7 @@ class GrandCamp implements GameModule {
     for (const mat of materials) mat.dispose(); for (const s of skeletons) s.dispose();
     h.dispose();
   }
-  private dropBodies() { for (const b of this.bodies.values()) this.dropBody(b); this.bodies.clear(); }
+  private dropBodies() { for (const b of this.bodies.values()) this.dropBody(b); this.bodies.clear(); this.dropFootballers(); }
   private freeBall() {
     this.fx?.dispose(); this.fx = null;
     const b = this.ball;
@@ -1070,7 +1162,7 @@ class GrandCamp implements GameModule {
             phase: v?.phase ?? null, clock: v ? +v.clock.toFixed(1) : null, score: s?.result?.score ?? v?.score ?? null, result: s?.result ?? null, money: s?.money.map(m => ({ ...m })) ?? [],
             me: v?.me && pt ? { x: +(pt.x + v.me.x).toFixed(2), z: +(pt.z + v.me.z).toFixed(2) } : null, pos: this.ctx ? { x: +this.ctx.player.pos.x.toFixed(2), z: +this.ctx.player.pos.z.toFixed(2) } : null,
             ball: v && pt ? { x: +(pt.x + v.ball.x).toFixed(2), z: +(pt.z + v.ball.z).toFixed(2), own: v.own } : null, pitch: pt, hub: this.hub, passTo: this.passTo, crowd: this.crowd?.info() ?? null,
-            players: v?.players.length ?? 0, bodies: this.bodies.size, full: foreign.filter(f => f.full).length, figures: foreign.filter(f => !f.full).length,
+            players: v?.players.length ?? 0, bodies: this.bodies.size + this.fbs.size, footballers: this.fbs.size, full: foreign.filter(f => f.full).length, figures: foreign.filter(f => !f.full).length,
             pad: this.padShown, padMode: this.padKey, band: typeof document !== 'undefined' ? (document.querySelector<HTMLElement>('.chud.on')?.innerText ?? null) : null, atPitch: this.atPitch(NEAR_M), hold: +this.hold.toFixed(2), autoSprint: this.autoSpr,
             log: { ...this.log, sent: { ...this.log.sent }, taps: { ...this.log.taps }, moments: [...this.log.moments], gaps: this.log.gaps.slice(-20) }, sounds: { ...this.sound.played },
             wire: c ? Object.fromEntries(Object.entries(c.wire).map(([k, w]) => [k, { ...w }])) : {}, events: s?.events.length ?? 0,
@@ -1101,6 +1193,7 @@ class GrandCamp implements GameModule {
           if (k === 'goal') h.goal({ team: T[0], color: TEAM_COLORS[0], scorer: 'Moussa Diop', line: scoreText(T, [1, 0]), own: false, mine: false }, () => h.endGoal());
           else if (k === 'result') h.result({ title: 'Victoire !', line: scoreText(T, [2, 1]), win: true }); else h.banner('Petit pont !', 'good'); return true; },
         /** Each match body's gait this frame (the running checks): where it stands, how fast the match moves it, the gait's own reading. */
+        footballers: () => [...this.fbs.values()].map(b => ({ sid: b.fb.group.userData.campSid as number, ...b.fb.info() })),
         gaits: () => [...this.bodies.values()].map(b => ({ sid: b.sid, x: b.h.group.position.x, z: b.h.group.position.z, f: b.h.group.rotation.y, vx: b.p?.vx ?? 0, vz: b.p?.vz ?? 0, st: b.p?.st ?? 0, g: b.h.gaitInfo(), clip: (b.h as unknown as { clipName: string }).clipName })),
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */
         solo: (o?: Parameters<GrandCamp['startSolo']>[0]) => this.startSolo(o),

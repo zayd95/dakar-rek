@@ -16,7 +16,7 @@ export const KEEPER_COLORS: readonly [number, number] = [0x8fd13a, 0x2f8fe0];
 export const SHORTS_COLORS: readonly [number, number] = [0xf4f2ea, 0x1f7a44];
 export const SOCK_COLORS: readonly [number, number] = [0xc8302a, 0x1f7a44];
 /** The boots of the street: white sneakers, black boots, neon colours. */
-const BOOTS = [0xf4f2ea, 0x1c1c1f, 0xff6a13, 0x26d0e8, 0xf2e52a, 0xff3b8d, 0xf4f2ea, 0x6af03c];
+export const BOOTS = [0xf4f2ea, 0x1c1c1f, 0xff6a13, 0x26d0e8, 0xf2e52a, 0xff3b8d, 0xf4f2ea, 0x6af03c];
 /** Skin tones, hair and beards for the AI players (they have no look of their own beyond a shirt index): the street's variety. */
 const AI_SKINS = [0x3b2216, 0x4e2e1c, 0x5b3420, 0x6b3f25, 0x45291a, 0x7a4a2c];
 
