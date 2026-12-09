@@ -65,6 +65,8 @@ export interface CampClientState {
   lobby: CampLobbyView | null;
   /** At kick-off: pitch numbers to players; mine. */
   roster: CampRosterEntry[] | null; sid: number | null;
+  /** The match's format (src/multiplayer/campFormats.ts; null: the street's). */
+  format?: string | null;
   /** The newest snapshot (decoded), the events so far in the server's order. */
   snap: CampSnapshot | null; events: CampEvent[];
   /** The end, once the ledger has written it (never before). */
@@ -376,7 +378,7 @@ export class CampClient {
       }
       case 'start': {
         const me = this.state.me, mine = m.roster.find(r => r.tag === me);
-        return this.set({ roster: m.roster, sid: mine ? mine.sid : null });
+        return this.set({ roster: m.roster, sid: mine ? mine.sid : null, format: m.format ?? null });
       }
       case 's': {
         const s = { ...decodeSnap(m), at: this.now() };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH } from '../src/game/footballSim';
 import { attachAi } from '../src/multiplayer/campAi';
-import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, KEEP, KICK_KINDS, RUN_EASY, SKILL_KINDS, ST, TACKLE_SET, ctlTouch, kickoffSpot, wrap, type EEvent } from '../src/multiplayer/campEngine';
+import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, KEEP, KICK_KINDS, RUN_EASY, SKILL_KINDS, ST, TACKLE_SET, ctlTouch, kickoffSpot, streetShape, wrap, type EEvent } from '../src/multiplayer/campEngine';
 import { CampMatch } from '../src/multiplayer/campMatch';
 import { encodeSnap } from '../src/multiplayer/campProtocol';
 import { rng } from '../src/core/rng';
@@ -70,7 +70,7 @@ describe('Grand Camp engine: one deterministic match', () => {
       expect(FORMATION[n].length).toBe(n);
       expect(Math.max(...FORMATION[n].map(s => s[0]))).toBe(FORMATION[n][n - 1][0]);     // nobody further up than the last place
       for (const team of [0, 1] as const) for (const kicking of [true, false]) for (let slot = 0; slot < n; slot++) {
-        const taker = kicking && slot === n - 1, k = kickoffSpot(n, team, slot, kicking, taker), d = team === 0 ? 1 : -1;
+        const taker = kicking && slot === n - 1, k = kickoffSpot(streetShape(n), team, slot, kicking, taker), d = team === 0 ? 1 : -1;
         expect(k.x * d).toBeLessThan(0);
         expect(Math.abs(k.x)).toBeLessThan(PITCH.hx); expect(Math.abs(k.z)).toBeLessThan(PITCH.hz);
         expect(Math.sin(k.f) * d).toBeCloseTo(1, 9);

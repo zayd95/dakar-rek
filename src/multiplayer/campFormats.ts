@@ -1,0 +1,58 @@
+import { PITCH, type PitchDims } from '../game/footballSim';
+
+/**
+ * The four ways to play on the one football engine (src/multiplayer/campEngine.ts):
+ *
+ *  - Petit Camp — street football on the neighbourhoods' own pitches (40 × 30 m): 3 a side and 5 a side, a keeper each, no offside.
+ *  - Grand Camp — the Navétanes: 7 a side on a 60 × 40 m ground, 11 a side on a full 100 × 64 m pitch, a keeper each, offside, formations.
+ *
+ * A format is data: the pitch and its goals, how many a side, the shapes a side may play, the rules, the match's length. The engine, the AI, the
+ * server, the client's prediction and the drawing all read the pitch they are given — nothing assumes the street pitch.
+ */
+export type CampFormat = 'petit3' | 'petit5' | 'grand7' | 'grand11';
+export const CAMP_FORMATS: readonly CampFormat[] = ['petit3', 'petit5', 'grand7', 'grand11'];
+export const isCampFormat = (v: unknown): v is CampFormat => typeof v === 'string' && (CAMP_FORMATS as readonly string[]).includes(v);
+
+/** A shape: the outfield places (team frame, a share of the half length toward the goal attacked, a share of the half width), back to front, and
+ *  the kind of footballer each place wants (src/multiplayer/campEngine.ts ARCHETYPES). */
+export interface Formation { name: string; pos: readonly (readonly [number, number])[]; roles: readonly ('defender' | 'winger' | 'playmaker' | 'striker' | 'allrounder')[] }
+
+const F = (name: string, pos: [number, number][], roles: Formation['roles']): Formation => ({ name, pos, roles });
+/** Grand Camp's shapes. 7 a side: six outfield; 11 a side: ten. */
+export const FORMATIONS: Record<string, Formation> = {
+  '2-3-1': F('2-3-1', [[-0.62, -0.32], [-0.62, 0.32], [-0.2, -0.62], [-0.24, 0], [-0.2, 0.62], [0.3, 0]], ['defender', 'defender', 'winger', 'playmaker', 'winger', 'striker']),
+  '3-2-1': F('3-2-1', [[-0.64, -0.5], [-0.68, 0], [-0.64, 0.5], [-0.24, -0.3], [-0.24, 0.3], [0.3, 0]], ['defender', 'defender', 'defender', 'playmaker', 'allrounder', 'striker']),
+  '2-2-2': F('2-2-2', [[-0.62, -0.34], [-0.62, 0.34], [-0.26, -0.38], [-0.26, 0.38], [0.24, -0.3], [0.26, 0.3]], ['defender', 'defender', 'playmaker', 'allrounder', 'winger', 'striker']),
+  '4-3-3': F('4-3-3', [[-0.6, -0.68], [-0.66, -0.24], [-0.66, 0.24], [-0.6, 0.68], [-0.3, -0.36], [-0.36, 0], [-0.3, 0.36], [0.2, -0.66], [0.3, 0], [0.2, 0.66]],
+    ['allrounder', 'defender', 'defender', 'allrounder', 'playmaker', 'defender', 'playmaker', 'winger', 'striker', 'winger']),
+  '4-4-2': F('4-4-2', [[-0.6, -0.68], [-0.66, -0.24], [-0.66, 0.24], [-0.6, 0.68], [-0.26, -0.66], [-0.3, -0.2], [-0.3, 0.2], [-0.26, 0.66], [0.26, -0.18], [0.28, 0.18]],
+    ['allrounder', 'defender', 'defender', 'allrounder', 'winger', 'playmaker', 'defender', 'winger', 'striker', 'striker']),
+  '4-2-3-1': F('4-2-3-1', [[-0.6, -0.68], [-0.66, -0.24], [-0.66, 0.24], [-0.6, 0.68], [-0.4, -0.2], [-0.4, 0.2], [-0.06, -0.6], [-0.04, 0], [-0.06, 0.6], [0.32, 0]],
+    ['allrounder', 'defender', 'defender', 'allrounder', 'defender', 'playmaker', 'winger', 'playmaker', 'winger', 'striker']),
+};
+
+/** The pitches: the street pitch (src/game/footballSim.ts PITCH, the city's own), the 7-a-side ground, the full pitch. Goals: 6 × 2.48 m on the
+ *  street, 5 × 2 m at 7 a side, 7.32 × 2.44 m at 11 a side. */
+export const PITCHES: Record<'street' | 'seven' | 'full', PitchDims> = {
+  street: PITCH,
+  seven: { hx: 30, hz: 20, post: 2.5, postR: 0.08, bar: 2.0, net: 1.2, back: 1.3, ex: 32.5, ez: 22.5 },
+  full: { hx: 50, hz: 32, post: 3.66, postR: 0.08, bar: 2.44, net: 1.6, back: 1.6, ex: 53, ez: 35 },
+};
+
+export interface FormatSpec {
+  id: CampFormat; experience: 'petit' | 'grand'; label: string;
+  /** Outfield players a side (a keeper each besides). */
+  perSide: number;
+  pitch: PitchDims; offside: boolean;
+  /** The shapes a side may choose (empty: the street's own, src/multiplayer/campEngine.ts FORMATION), the first is the default. */
+  formations: readonly string[];
+  seconds: number; goals: number;
+}
+export const FORMATS: Record<CampFormat, FormatSpec> = {
+  petit3: { id: 'petit3', experience: 'petit', label: '3 c 3', perSide: 3, pitch: PITCHES.street, offside: false, formations: [], seconds: 240, goals: 5 },
+  petit5: { id: 'petit5', experience: 'petit', label: '5 c 5', perSide: 5, pitch: PITCHES.street, offside: false, formations: [], seconds: 240, goals: 5 },
+  grand7: { id: 'grand7', experience: 'grand', label: '7 c 7', perSide: 6, pitch: PITCHES.seven, offside: true, formations: ['2-3-1', '3-2-1', '2-2-2'], seconds: 360, goals: 99 },
+  grand11: { id: 'grand11', experience: 'grand', label: '11 c 11', perSide: 10, pitch: PITCHES.full, offside: true, formations: ['4-3-3', '4-4-2', '4-2-3-1'], seconds: 480, goals: 99 },
+};
+/** The format a side count plays when none is named (the street's, as before this file). */
+export const formatOf = (perSide: number): CampFormat => (perSide >= 10 ? 'grand11' : perSide >= 6 ? 'grand7' : perSide <= 3 ? 'petit3' : 'petit5');

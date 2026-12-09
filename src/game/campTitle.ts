@@ -9,6 +9,7 @@ import { campSurface } from '../multiplayer/campProtocol';
 import { TEAM_COLORS } from '../ui/phone/apps/campText';
 import { ARCH_TEXT, ARCHETYPES, ATTR_LABEL, archAttr, rating } from './campArchetypes';
 import { isArchetype, type Attr } from '../multiplayer/campEngine';
+import { FORMATS, isCampFormat } from '../multiplayer/campFormats';
 /** A card's line: the footballer's two best attributes (they all add up to the same: what tells them apart is where). */
 const SHORT: Record<keyof Attr, string> = { spd: 'Vitesse', acc: 'Accél.', agi: 'Agilité', str: 'Force', bal: 'Équilibre', ctl: 'Contrôle', pas: 'Passe', fin: 'Finition', def: 'Défense' };
 const best2 = (a: Attr) => (Object.keys(SHORT) as (keyof Attr)[]).sort((x, y) => a[y] - a[x]).slice(0, 2).map(k => SHORT[k]).join(' · ');
@@ -165,7 +166,9 @@ class CampTitle implements GameModule {
           <div class="ct-pitch-txt"><small>Terrain · ${esc(ground)}</small><b>${esc(place(hub))}</b><span class="ct-teams">${shirt(TEAM_COLORS[0])}${esc(teams[0])} <i>contre</i> ${esc(teams[1])}${shirt(TEAM_COLORS[1])}</span></div>
           <button type="button" class="ct-arrow" data-act="next" aria-label="Terrain suivant">›</button>
         </div>
-        <div class="ct-row"><small>Format</small>${chip('side:3', '3 c 3', P.side === 3)}${chip('side:5', '5 c 5', P.side === 5)}</div>
+        <div class="ct-row"><small>Petit Camp</small>${chip('fmt:petit3', '3 c 3', P.format === 'petit3')}${chip('fmt:petit5', '5 c 5', P.format === 'petit5')}</div>
+        <div class="ct-row"><small>Grand Camp</small>${chip('fmt:grand7', '7 c 7', P.format === 'grand7')}${chip('fmt:grand11', '11 c 11', P.format === 'grand11')}</div>
+        ${FORMATS[P.format].formations.length ? `<div class="ct-row"><small>Système</small>${FORMATS[P.format].formations.map((f, i) => chip(`form:${f}`, f, (P.formation || FORMATS[P.format].formations[0]) === f || (i === 0 && !FORMATS[P.format].formations.includes(P.formation)))).join('')}</div>` : ''}
         <div class="ct-row"><small>Niveau</small>${LEVEL.map((l, i) => chip(`level:${i}`, l, P.level === i)).join('')}</div>
         <button type="button" class="ct-play" data-act="play"${here ? '' : ' disabled'}>${here ? 'Jouer' : `Direction ${esc(place(hub))}…`}</button>
         <div class="ct-row ct-small">
@@ -222,6 +225,8 @@ class CampTitle implements GameModule {
       case 'start': this.screen = 'menu'; grandCamp.titleAmbience(this.ctx.world()?.id ?? this.hub); break;
       case 'prev': case 'next': this.pick(PITCHES[(PITCHES.indexOf(this.hub) + (act === 'next' ? 1 : PITCHES.length - 1)) % PITCHES.length]); break;
       case 'side': grandCamp.setSoloPrefs({ side: +v === 3 ? 3 : 5 }); break;
+      case 'fmt': if (isCampFormat(v)) grandCamp.setSoloPrefs({ format: v, ...(v === 'petit3' || v === 'petit5' ? { side: v === 'petit3' ? 3 : 5 } : {}) }); break;
+      case 'form': grandCamp.setSoloPrefs({ formation: v }); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
@@ -254,7 +259,7 @@ class CampTitle implements GameModule {
     const P = grandCamp.soloPrefs();
     this.close();
     const at = this.spot(this.hub); if (at) this.ctx.player.place(at.x, at.z, at.yaw);
-    if (!grandCamp.startSolo({ level: P.level, side: P.side })) this.show('menu');
+    if (!grandCamp.startSolo({ level: P.level, format: P.format })) this.show('menu');
   }
 }
 

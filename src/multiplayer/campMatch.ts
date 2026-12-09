@@ -1,4 +1,5 @@
-import { BODY, CampEngine, ENGINE_HZ, LINEUP, type Archetype, type EEvent, type EPlayer, type Role } from './campEngine';
+import { FORMATS, type CampFormat } from './campFormats';
+import { BODY, CampEngine, ENGINE_HZ, type Archetype, type EEvent, type EPlayer, type Role } from './campEngine';
 import { attachAi } from './campAi';
 import type { Surface } from '../game/footballSim';
 import {
@@ -24,7 +25,12 @@ interface Seat {
   /** The body this person steers now (their own at kick-off: `sid`), when they last changed it (engine s), the bodies CHANGER offered lately (so a second press goes on to the next). */
   body: number; at: number; tried: number[];
 }
-export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; autoSwitch?: boolean }
+export interface CampMatchOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; hz?: number; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; autoSwitch?: boolean;
+  /** Petit Camp 3/5 a side or Grand Camp 7/11 a side (src/multiplayer/campFormats.ts): the pitch, the sides, the rules, the length — each overridable above. */
+  format?: CampFormat;
+  /** Each side's shape (a name from FORMATIONS; one for both, or [ours, theirs]); a Grand Camp format's first when unset. */
+  formation?: string | readonly [string, string];
+  offside?: boolean }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
@@ -41,6 +47,8 @@ export class CampMatch {
   readonly hz: number; readonly sub: number;
   readonly seconds: number; readonly goals: number; readonly firstKick: 0 | 1; readonly perSide: number;
   readonly seats = new Map<number, Seat>();
+  /** The format played (null: the street's, by count, as before formats). */
+  readonly format: CampFormat | null;
   /** Everyone on the pitch, people and AI: pitch numbers to teams. */
   readonly cast: { sid: number; team: 0 | 1; keeper: boolean; ai: boolean; role: Role }[] = [];
   tick = 0;
@@ -55,11 +63,15 @@ export class CampMatch {
   constructor(seats: readonly CampSeatIn[], o: CampMatchOptions = {}) {
     this.autoSwitch = o.autoSwitch ?? true;
     this.hz = o.hz ?? CAMP_TICK_HZ; this.sub = Math.max(1, Math.round(ENGINE_HZ / this.hz));
-    this.seconds = o.seconds ?? CAMP_MATCH.seconds; this.goals = o.goals ?? CAMP_MATCH.goals; this.firstKick = o.kick ?? 0;
+    const F = o.format ? FORMATS[o.format] : null;
+    this.format = o.format ?? null;
+    this.seconds = o.seconds ?? F?.seconds ?? CAMP_MATCH.seconds; this.goals = o.goals ?? F?.goals ?? CAMP_MATCH.goals; this.firstKick = o.kick ?? 0;
     const count = [0, 0];
     for (const s of seats) count[s.team]++;
-    this.perSide = Math.max(1, Math.min(7, o.perSide ?? Math.max(count[0], count[1], 1)));
-    const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface });
+    this.perSide = Math.max(1, Math.min(10, o.perSide ?? F?.perSide ?? Math.max(count[0], count[1], 1)));
+    const formation = o.formation ?? F?.formations[0];
+    const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface,
+      pitch: F?.pitch, offside: o.offside ?? F?.offside, formation });
     let ai = CAMP_AI_SID;
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them
@@ -68,7 +80,7 @@ export class CampMatch {
       const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * 0.96, skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
       // the places: a person who chose a kind of footballer takes the place of that kind (or, if the side has none, the most forward free one,
       // playing it his way); the others take the most forward free places (in their order); the AI the rest — each side keeps one of every kind it has
-      const L = LINEUP[this.perSide] ?? LINEUP[5], taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();
+      const L = e.lineups[t].filter((r): r is Archetype => r !== 'keeper'), taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();
       const take = (i: number, sid: number, as: Archetype) => { taken[i] = as; place.set(sid, i); };
       const fwd = () => { for (let i = L.length - 1; i >= 0; i--) if (!taken[i]) return i; return -1; };
       for (const s of people) if (s.arch) { const i = L.findIndex((r, k) => r === s.arch && !taken[k]); take(i >= 0 ? i : fwd(), s.sid, s.arch); }

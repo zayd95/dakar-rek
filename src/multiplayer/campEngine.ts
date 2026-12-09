@@ -1,5 +1,6 @@
 import { rng } from '../core/rng';
-import { ATTR_K, BALL_R, PITCH, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
+import { FORMATIONS } from './campFormats';
+import { ATTR_K, BALL_R, PITCH, type PitchDims, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
 
 /**
  * Grand Camp 2: the street-football match itself, in pure numbers (no DOM, no Three.js, no Workers API). ONE engine for every way to play: a solo
@@ -140,7 +141,9 @@ export interface EPlayer {
   ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number };
 }
 export interface ESpec { id: number; team: 0 | 1; keeper?: boolean; human?: boolean; slot: number; pace?: number; skill?: number; at?: Attr; role?: Role }
-export interface EOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; offside?: boolean }
+export interface EOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; offside?: boolean;
+  /** The pitch (the street pitch when unset: src/multiplayer/campFormats.ts PITCHES) and the side's shape (src/multiplayer/campFormats.ts FORMATIONS; unset: the street's own by count). */
+  pitch?: PitchDims; formation?: string | readonly [string, string] }
 
 const TAU = Math.PI * 2;
 const hyp = Math.hypot;
@@ -159,13 +162,15 @@ export const FORMATION: Record<number, readonly (readonly [number, number])[]> =
   7: [[-11, -7], [-12, 0], [-11, 7], [-3, -10], [-2, 0], [-3, 10], [6, 0]],
 };
 /** Kick-off places (the taker's is on the ball). */
-export function kickoffSpot(n: number, team: 0 | 1, slot: number, kicking: boolean, taker: boolean): { x: number; z: number; f: number } {
-  const d = team === 0 ? 1 : -1, shape = FORMATION[clamp(n, 1, 7)], s = shape[clamp(slot, 0, shape.length - 1)];
-  let x = Math.min(s[0] - 3, -1.4), z = s[1];
-  if (!kicking && hyp(x, z) < 4) x = -4.2;
+export function kickoffSpot(shape: readonly (readonly [number, number])[], team: 0 | 1, slot: number, kicking: boolean, taker: boolean, P: PitchDims = PITCH): { x: number; z: number; f: number } {
+  const d = team === 0 ? 1 : -1, s = shape[clamp(slot, 0, shape.length - 1)], k = P.hx / PITCH.hx, circle = 4 * Math.max(1, k * 0.75);
+  let x = Math.min(s[0] - 3 * k, -1.4), z = s[1];
+  if (!kicking && hyp(x, z) < circle) x = -circle - 0.2;
   if (taker) { x = -0.6; z = 0.2; }
   return { x: x * d, z, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 };
 }
+/** The street's own shapes as shares of its pitch (FORMATION's metres over its half length and width). */
+export const streetShape = (n: number, P: PitchDims = PITCH) => FORMATION[clamp(n, 1, 7)].map(([x, z]) => [(x / PITCH.hx) * P.hx, (z / PITCH.hz) * P.hz] as const);
 
 export class CampEngine {
   readonly ball: Ball = newBall();
@@ -215,21 +220,35 @@ export class CampEngine {
   fetch = false; fetchX = 0; fetchZ = 0; fetchF = 0;
   private queued: { id: number; k: EAction; power: number; until: number } | null = null;
 
+  /** The pitch played on; the side's places (team frame, metres, back to front) and the kind of footballer each wants. */
+  readonly P: PitchDims;
+  readonly shapes: readonly [readonly (readonly [number, number])[], readonly (readonly [number, number])[]];
+  readonly lineups: readonly [readonly Role[], readonly Role[]];
+  readonly formations: readonly [string | null, string | null];
   constructor(o: EOptions = {}) {
     this.rand = rng(o.seed ?? 1);
+    this.P = o.pitch ?? PITCH;
+    const n = o.perSide ?? 5, names = typeof o.formation === 'string' || !o.formation ? [o.formation, o.formation] : o.formation;
+    const side = (name: string | undefined) => {
+      const F = name ? FORMATIONS[name] : undefined;
+      return F && F.pos.length === n ? { name: F.name, shape: F.pos.map(([x, z]) => [x * this.P.hx, z * this.P.hz] as const), roles: F.roles as readonly Role[] }
+        : { name: null, shape: streetShape(n, this.P), roles: (LINEUP[clamp(n, 1, 7)] ?? LINEUP[5]) as readonly Role[] };
+    };
+    const a = side(names[0] ?? undefined), b = side(names[1] ?? undefined);
+    this.shapes = [a.shape, b.shape]; this.lineups = [a.roles, b.roles]; this.formations = [a.name, b.name];
     this.seconds = o.seconds ?? 240; this.goals = o.goals ?? 5; this.firstKick = o.kick ?? 0; this.level = o.level ?? 1;
     this.perSide = o.perSide ?? 5;
     this.surface = o.surface ?? 'turf'; this.offsides = o.offside ?? false;
     const g = SURFACE[this.surface]; this.grip = g.grip;
-    Object.assign(this.ball, { spin: 0, top: 0, grip: g.grip, bounce: g.bounce, skid: g.skid });
+    Object.assign(this.ball, { spin: 0, top: 0, grip: g.grip, bounce: g.bounce, skid: g.skid, dims: this.P });
   }
 
   // ------------------------------------------------------------------ roster
   add(s: ESpec): EPlayer {
     const r = this.rand, d = s.team === 0 ? 1 : -1;
     const p: EPlayer = {
-      id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot, role: s.role ?? roleOf(this.perSide, s.slot, !!s.keeper),
-      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? roleOf(this.perSide, s.slot, !!s.keeper), s.id),
+      id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot, role: s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]),
+      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]), s.id),
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
@@ -367,7 +386,7 @@ export class CampEngine {
       }
       else if (power > 0.72 && !p.man) kind = 'lob';
     } else {
-      const gx = this.dir(p.team) * PITCH.hx;
+      const gx = this.dir(p.team) * this.P.hx;
       if (Math.sin(p.aim) * this.dir(p.team) < 0.12 && hyp(gx - b.x, b.z) > 9) kind = 'clear';          // not toward the goal: a clearance that way
     }
     const throwIn = p.id === this.thrower;
@@ -414,7 +433,7 @@ export class CampEngine {
       const ang = Math.abs(wrap(Math.atan2(dx, dz) - aim));
       if (ang > cone) continue;
       // room ahead of him: the nearest opponent to the spot the ball would be played into
-      const sx = clamp(q.x + d * 5, -PITCH.hx + 1.5, PITCH.hx - 1.5);
+      const sx = clamp(q.x + d * 5, -this.P.hx + 1.5, this.P.hx - 1.5);
       let room = 7;
       for (const o of this.players) if (o.team !== p.team && !o.keeper) room = Math.min(room, hyp(o.x - sx, o.z - q.z));
       const sc = (q.x - b.x) * d * 0.35 + room * 0.5 - ang * 4 - Math.abs(D - 12) * 0.05;
@@ -463,8 +482,8 @@ export class CampEngine {
       if (q) {
         // ahead of his run, toward the goal: he meets it in his stride
         const d0 = hyp(q.x - b.x, q.z - b.z), T = d0 / 12 + 0.25, lead = clamp(3 + d0 * 0.22, 3.5, 7);
-        const gx = d * PITCH.hx - q.x, gz = clamp(-q.z, -3, 3) * 0.4, gn = hyp(gx, gz) || 1;
-        tx = clamp(q.x + q.vx * T * 0.6 + (gx / gn) * lead, -PITCH.hx + 1.2, PITCH.hx - 2.2); tz = clamp(q.z + q.vz * T * 0.6 + (gz / gn) * lead, -PITCH.hz + 1, PITCH.hz - 1);
+        const gx = d * this.P.hx - q.x, gz = clamp(-q.z, -3, 3) * 0.4, gn = hyp(gx, gz) || 1;
+        tx = clamp(q.x + q.vx * T * 0.6 + (gx / gn) * lead, -this.P.hx + 1.2, this.P.hx - 2.2); tz = clamp(q.z + q.vz * T * 0.6 + (gz / gn) * lead, -this.P.hz + 1, this.P.hz - 1);
         to = q.id;
       }
       const D = hyp(tx - b.x, tz - b.z) || 1;
@@ -481,7 +500,7 @@ export class CampEngine {
       if (q) {
         // led into his run: where he will be when the ball gets there
         const d0 = hyp(q.x - b.x, q.z - b.z), T = kind === 'lob' ? 0.55 + d0 * 0.04 : d0 / 13 + 0.12, lead = q.human ? 0.55 : 0.8;
-        const tx = clamp(q.x + q.vx * T * lead, -PITCH.hx + 0.8, PITCH.hx - 0.8), tz = clamp(q.z + q.vz * T * lead, -PITCH.hz + 0.8, PITCH.hz - 0.8);
+        const tx = clamp(q.x + q.vx * T * lead, -this.P.hx + 0.8, this.P.hx - 0.8), tz = clamp(q.z + q.vz * T * lead, -this.P.hz + 0.8, this.P.hz - 0.8);
         dir = Math.atan2(tx - b.x, tz - b.z); D = hyp(tx - b.x, tz - b.z); to = q.id;
       }
       dir += err(0.05 * sloppy + 0.03 * air);
@@ -502,7 +521,7 @@ export class CampEngine {
       if (kind === 'lob') {
         const T = 0.55 + D * 0.04; speed = (D / T) * 1.07; lift = 4.9 * T;
         // a cross from wide bends in toward the goal, away from the keeper (opened out at the strike: it still drops where it was meant to)
-        if (q && D > 11 && Math.abs(b.z) > 7) { const k = this.bend(dir, D, speed, 2.2 + 2 * at.pas, b, this.dir(p.team) * PITCH.hx, 0); dir = k.dir; spin = k.spin; }
+        if (q && D > 11 && Math.abs(b.z) > 7) { const k = this.bend(dir, D, speed, 2.2 + 2 * at.pas, b, this.dir(p.team) * this.P.hx, 0); dir = k.dir; spin = k.spin; }
       }
       else { speed = clamp(passSpeed(D, 6.5 + 0.25 * D, this.grip), 9.5, 21) * (kind === 'throw' ? 0.9 : 1); lift = kind === 'throw' ? 1.2 : 0; }
       this.stats.passes++;
@@ -511,10 +530,10 @@ export class CampEngine {
       this.emit('pass', { who: p.id, team: p.team, ...(to >= 0 ? { to } : {}), d: kind });
     } else if (kind === 'shot') {
       // toward the stick, helped inside the posts when it would go close
-      const gx = this.dir(p.team) * PITCH.hx, sx = Math.sin(dir), sz = Math.cos(dir);
+      const gx = this.dir(p.team) * this.P.hx, sx = Math.sin(dir), sz = Math.cos(dir);
       if (sx * this.dir(p.team) > 0.05) {
-        const tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = PITCH.post - 0.42;
-        if (Math.abs(z) < PITCH.post + 5.5) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
+        const tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = this.P.post - 0.42;
+        if (Math.abs(z) < this.P.post + 5.5) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
       }
       dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * 1.6);
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
@@ -577,7 +596,7 @@ export class CampEngine {
     if (i < 0) return false;
     this.off = null; this.stats.offsides++;
     this.emit('offside', { who: p.id, team: p.team });
-    this.restart((1 - p.team) as 0 | 1, 'free-kick', clamp(o.xs[i], -PITCH.hx + 1.5, PITCH.hx - 1.5), clamp(o.zs[i], -PITCH.hz + 0.8, PITCH.hz - 0.8), 1.1);
+    this.restart((1 - p.team) as 0 | 1, 'free-kick', clamp(o.xs[i], -this.P.hx + 1.5, this.P.hx - 1.5), clamp(o.zs[i], -this.P.hz + 0.8, this.P.hz - 0.8), 1.1);
     return true;
   }
   /** `p` played the ball. `control`: a touch that keeps it (dribble, trap, skill) — he then has it. */
@@ -862,7 +881,7 @@ export class CampEngine {
   }
   private release(p: EPlayer) { p.st = ST.free; p.t = 0; p.hit = false; }
   private curb(p: EPlayer) {
-    const X = PITCH.ex - 0.3, Z = PITCH.ez - 0.3;
+    const X = this.P.ex - 0.3, Z = this.P.ez - 0.3;
     if (Math.abs(p.x) > X) { p.x = Math.sign(p.x) * X; p.vx = 0; }
     if (Math.abs(p.z) > Z) { p.z = Math.sign(p.z) * Z; p.vz = 0; }
   }
@@ -893,8 +912,8 @@ export class CampEngine {
       const d = this.dir(p.team);
       if (this.phase === 'kickoff') {
         if (p.id !== this.taker && p.x * d > -0.25) { p.x = -0.25 * d; if (p.vx * d > 0) p.vx = 0; }
-        if (p.team !== this.kickTeam) pushOut(p, 0, 0, 3.6, -d);
-      } else if (p.team !== this.kickTeam && !p.keeper) pushOut(p, this.spotX, this.spotZ, 3.5, -d);
+        if (p.team !== this.kickTeam) pushOut(p, 0, 0, 3.6 * Math.max(1, this.P.hx / 26), -d, this.P);
+      } else if (p.team !== this.kickTeam && !p.keeper) pushOut(p, this.spotX, this.spotZ, 3.5, -d, this.P);
     }
   }
 
@@ -939,7 +958,7 @@ export class CampEngine {
     if (b.net) return;
     for (const p of this.players) {
       if (!p.keeper || p.st === ST.hold || p.st === ST.down) continue;
-      const own = -this.dir(p.team) * PITCH.hx;
+      const own = -this.dir(p.team) * this.P.hx;
       if (Math.abs(b.x - own) > 7.5 || Math.abs(b.z) > 8.5 || b.h > 2.6) continue;
       const sp = hyp(b.vx, b.vz, b.vh), diving = p.st === ST.dive;
       // the hands: in front of the chest, or where the dive takes them
@@ -1151,7 +1170,7 @@ export class CampEngine {
   }
   /** Over a line: a kick-in, a corner, or the keeper's ball. */
   private checkOut() {
-    const b = this.ball, P = PITCH, R = BALL_R;
+    const b = this.ball, P = this.P, R = BALL_R;
     if (b.net) return;
     let team: 0 | 1, kind: CampEngine['spotKind'], sx: number, sz: number;
     if (Math.abs(b.z) > P.hz + R) {
@@ -1200,7 +1219,7 @@ export class CampEngine {
     this.taker = taker?.id ?? -1;
     for (const p of this.players) {
       const d = this.dir(p.team);
-      const k = p.keeper ? { x: -d * (PITCH.hx - 0.9), z: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 } : kickoffSpot(this.perSide, p.team, p.slot, p.team === team, p === taker);
+      const k = p.keeper ? { x: -d * (this.P.hx - 0.9), z: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2 } : kickoffSpot(this.shapes[p.team], p.team, p.slot, p.team === team, p === taker, this.P);
       p.x = k.x; p.z = k.z; p.f = k.f; p.aim = k.f; p.vx = p.vz = 0; p.mx = p.mz = 0;
       p.st = ST.free; p.t = 0; p.hit = false; p.ask = null; p.rest = this.t + 0.15; p.boost = 0; p.fooled = 0; p.ghost = 0; p.held = 0; p.ai.think = 0.25 + this.rand() * 0.3; p.ai.spot = 0;
     }
@@ -1235,9 +1254,9 @@ export class CampEngine {
       // the taker goes to the ball (nobody is put there): he runs to just behind it, facing the play — infield and up from a kick-in, at the box
       // from a corner, at the goal from a free kick — and takes it there (`toSpot`, `onSpot`)
       const d = this.dir(best.team), k = this.spotKind;
-      const tx = k === 'corner' ? d * (PITCH.hx - 6) : k === 'kick-in' ? b.x + d * 5 : d * PITCH.hx, tz = k === 'kick-in' ? b.z * 0.3 : 0;
+      const tx = k === 'corner' ? d * (this.P.hx - 6) : k === 'kick-in' ? b.x + d * 5 : d * this.P.hx, tz = k === 'kick-in' ? b.z * 0.3 : 0;
       const ux0 = tx - b.x, uz0 = tz - b.z, un = hyp(ux0, uz0) || 1, ux = ux0 / un, uz = uz0 / un;
-      this.fetchX = k === 'kick-in' ? b.x : b.x - ux * 0.5; this.fetchZ = k === 'kick-in' ? clamp(b.z, -PITCH.hz - 0.2, PITCH.hz + 0.2) : b.z - uz * 0.5; this.fetchF = Math.atan2(ux, uz);
+      this.fetchX = k === 'kick-in' ? b.x : b.x - ux * 0.5; this.fetchZ = k === 'kick-in' ? clamp(b.z, -this.P.hz - 0.2, this.P.hz + 0.2) : b.z - uz * 0.5; this.fetchF = Math.atan2(ux, uz);
       best.ask = null; best.aim = this.fetchF;
       this.fetch = true; this.toSpot(best);
       return;
@@ -1372,7 +1391,7 @@ export function setPick(bodies: readonly { id: number; team: 0 | 1 | null; x: nu
   return best;
 }
 /** Keeps a body `r` m from a spot: moved out along the line from it, a short step a tick (walked back, never thrown). */
-function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number) {
+function pushOut(p: EPlayer, cx: number, cz: number, r: number, away: number, PITCH: PitchDims) {
   const dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz);
   if (d >= r) return;
   const ux = d > 1e-3 ? dx / d : away, uz = d > 1e-3 ? dz / d : 0, step = Math.min(r - d, 0.14);

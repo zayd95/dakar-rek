@@ -1,3 +1,4 @@
+import type { PitchDims } from './footballSim';
 import * as THREE from 'three';
 import { Crowd, defaultLook, type CrowdLook, type CrowdQuality, type CrowdSlot } from '../crowd/crowd';
 import { rng } from '../core/rng';
@@ -16,9 +17,13 @@ import { TEAM_COLORS } from '../ui/phone/apps/campText';
  * save, a tackle, a petit pont (a cheer), the ball near a goal (they lean in). On the reusable instanced crowd (src/crowd/crowd.ts): two or three
  * draw calls, no full bodies on a phone, a few near the camera on a computer; nothing per frame but the crowd's own update.
  */
-export interface CampCrowdPlace { hub: HubId; cx: number; cz: number; colliders: readonly Collider[]; ground: number }
+export interface CampCrowdPlace { hub: HubId; cx: number; cz: number; colliders: readonly Collider[]; ground: number;
+  /** Grand Camp's stadium: its pitch and its terraces' steps (src/game/campStadium.ts) — the supporters stand on them, many more of them. */
+  dims?: PitchDims; terraces?: readonly { z: number; side: 1 | -1; y: number }[] }
 /** How many watch, by the graphics quality. */
 export const CROWD_COUNT: Record<CrowdQuality, number> = { low: 16, medium: 28, high: 40 };
+/** A Navétanes crowd on the terraces, by quality. */
+export const STAND_COUNT: Record<CrowdQuality, number> = { low: 50, medium: 110, high: 180 };
 const PASSERS = 3;
 
 /** The street behind the pitch, by neighbourhood: who goes by (a look), how fast (m/s), how often (s between two). */
@@ -60,6 +65,18 @@ export function clearSpot(x: number, z: number, cols: readonly Collider[], pad =
  * The places round the pitch (world space), most wanted first: the touchlines' middles, then out to the corners and the ends; each tagged by
  * the side it supports ('s0' the north touchline, 's1' the south), 'kids' or 'old'. Spots on a wall, a bench or a tree are left out.
  */
+/** The terraces' places: both sides' supporters, front rows first, along most of the touchline (`s0` north, `s1` south as on the street). */
+export function standSlots(p: CampCrowdPlace, n: number, seed = 1): CrowdSlot[] {
+  const r = rng(seed * 13 + 5), out: CrowdSlot[] = [], D = p.dims!, T = p.terraces!, rows = [...new Set(T.map(t => Math.abs(t.z)))].sort((a, b) => a - b);
+  const span = D.hx * 0.82;
+  for (let k = 0; out.length < n && k < 4000; k++) {
+    const row = rows[Math.min(rows.length - 1, Math.floor(Math.pow(r(), 1.4) * rows.length))], side = (k % 2 ? 1 : -1) as 1 | -1;
+    const t = T.find(q => q.side === side && Math.abs(Math.abs(q.z) - row) < 1e-6)!, x = p.cx + (r() * 2 - 1) * span, z = p.cz + t.z + (r() - 0.5) * 0.3;
+    if (out.some(o => Math.hypot(o.x - x, o.z - z) < 0.7)) continue;
+    out.push({ id: `cs${out.length}`, x, y: t.y, z, yaw: side > 0 ? Math.PI : 0, seated: false, tags: [side < 0 ? 's0' : 's1', x < p.cx ? 'west' : 'east', ...(r() < 0.12 ? ['kids'] : [])] });
+  }
+  return out;
+}
 export function crowdSlots(p: CampCrowdPlace, n: number, seed = 1): CrowdSlot[] {
   const r = rng(seed * 31 + p.hub.length), out: CrowdSlot[] = [], { cx, cz, ground } = p;
   const want: { x: number; z: number; tag: string }[] = [];
@@ -92,7 +109,8 @@ export class CampCrowd {
   private shown = 0;
 
   constructor(readonly place: CampCrowdPlace, quality: CrowdQuality, readonly mobile: boolean) {
-    const n = CROWD_COUNT[quality], seats = crowdSlots(place, n, place.hub.length * 7 + 3), r = rng(41);
+    const stands = !!place.terraces?.length, n = (stands ? STAND_COUNT : CROWD_COUNT)[quality];
+    const seats = stands ? standSlots(place, n, place.hub.length * 7 + 3) : crowdSlots(place, n, place.hub.length * 7 + 3), r = rng(41);
     const st = STREET[place.hub] ?? STREET.pikine;
     const pass: CrowdSlot[] = Array.from({ length: PASSERS * 2 }, (_, i) => ({ id: `cp${i}`, x: place.cx, y: place.ground, z: place.cz, yaw: 0, seated: false, manual: true, tags: ['street'] }));
     const looks = new Map<string, CrowdLook>();
@@ -108,9 +126,11 @@ export class CampCrowd {
     this.crowd = new Crowd([...seats, ...pass], { quality, near: mobile ? 0 : 2, nearRadius: 8, name: 'camp', seed: 23, blobs: true, fidget: 0.035, look: s => looks.get(s.id) ?? defaultLook(r) });
     this.shown = seats.length;
     this.crowd.fill(seats.length);
+    // a Navétanes crowd: the organised supporters wave their ASC's flag
+    if (stands) for (const sl of seats) if (r() < 0.14) { const t = sl.tags?.[0]; this.crowd.giveFlag(sl.id, TEAM_COLORS[t === 's1' ? 1 : 0]); }
     this.passers = pass.map(s => ({ id: s.id, on: false, x: 0, z: 0, dir: 1, speed: 1, lane: 0, until: 0 }));
     // the street behind: a lane along each touchline a few metres out, if it is clear enough to walk
-    for (const z of [-24, 24, -26.5, 26.5]) {
+    for (const z of stands ? [] : [-24, 24, -26.5, 26.5]) {
       let ok = 0; for (let x = -30; x <= 30; x += 3) if (clearSpot(place.cx + x, place.cz + z, place.colliders, 0.3)) ok++;
       if (ok >= 15) this.lanes.push(z);
     }

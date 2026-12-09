@@ -1,3 +1,5 @@
+import type { PitchDims } from '../game/footballSim';
+import { FORMATS, type CampFormat } from '../multiplayer/campFormats';
 import type { Archetype } from '../multiplayer/campEngine';
 import type { HubId } from '../core/types';
 import { CampMatch, CAMP_KEEPER_SID, isAiSid } from '../multiplayer/campMatch';
@@ -27,6 +29,8 @@ export interface CampFeed {
   /** The stick, an action, the buttons held (1 SPRINT, 2 « Sortie gardien »). */
   input(mx: number, mz: number, f: number, a?: CampAction, p?: number, hold?: number, to?: number): void;
   onEvent(fn: (e: CampEvent) => void): () => void;
+  /** The pitch played on (its measures: the street's, or Grand Camp's larger ones). */
+  pitch(): PitchDims;
 }
 
 /** First names of the neighbourhood's players (the AI's bodies). */
@@ -39,7 +43,9 @@ export function campAiPlayer(seed: number, sid: number): { name: string; look: n
 }
 
 export interface LocalOptions {
-  hub: HubId; perSide: 3 | 5 | 7; level: 0 | 1 | 2; team: 0 | 1;
+  hub: HubId; perSide: number; level: 0 | 1 | 2; team: 0 | 1;
+  /** Petit Camp or Grand Camp's format (src/multiplayer/campFormats.ts); my side's shape. */
+  format?: CampFormat; formation?: string;
   name: string; look: number; app?: string | null;
   seed?: number; seconds?: number; goals?: number; teams?: [string, string];
   /** The kind of footballer I am (src/multiplayer/campEngine.ts ARCHETYPES; none: the striker's place). */
@@ -64,7 +70,9 @@ export class LocalCamp implements CampFeed {
     this.hub = o.hub; this.level = o.level;
     this.seed = o.seed ?? ((Date.now() & 0x7fffffff) || 1);
     this.names = o.teams ?? ['Rouge', 'Jaune'];
-    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, perSide: o.perSide, level: o.level, surface: campSurface(o.hub), hz: 60, seconds: o.seconds ?? CAMP_MATCH.seconds, goals: o.goals ?? CAMP_MATCH.goals });
+    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, ...(o.format ? { format: o.format } : { perSide: o.perSide }), level: o.level, surface: o.format && FORMATS[o.format].experience === 'grand' ? 'turf' : campSurface(o.hub), hz: 60,
+      ...(o.seconds !== undefined || !o.format ? { seconds: o.seconds ?? CAMP_MATCH.seconds } : {}), ...(o.goals !== undefined || !o.format ? { goals: o.goals ?? CAMP_MATCH.goals } : {}),
+      ...(o.formation && o.format ? { formation: [o.formation, FORMATS[o.format].formations[(this.seed >>> 3) % Math.max(1, FORMATS[o.format].formations.length)] ?? o.formation] as [string, string] } : {}) });
     const used = new Set<string>();
     this.players = this.match.cast.map(c => {
       if (!c.ai) return { sid: c.sid, team: c.team, keeper: false, ai: false, name: o.name, look: o.look, app: o.app ?? null };
@@ -81,6 +89,7 @@ export class LocalCamp implements CampFeed {
   me() { return this.match.bodyOf(LOCAL_SID); }
   cast() { return this.players; }
   onEvent(fn: (e: CampEvent) => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  pitch(): PitchDims { return this.match.sim.P; }
   private tell(e: CampEvent) { for (const fn of [...this.listeners]) { try { fn(e); } catch { /* a listener's error is its own */ } } }
   get over() { return this.match.stage === 'over'; }
 

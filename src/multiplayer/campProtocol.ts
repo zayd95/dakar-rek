@@ -224,7 +224,7 @@ export type CampServerMessage =
    */
   | { type: 'money'; step: CampMoneyStep; op: string; amount: number; balance?: number; why?: string; failed?: CampRefusal }
   /** Kick-off (and to a player back from a drop): the roster, who kicks off, the rules, the tick now. The events so far follow in `ev` frames. */
-  | { type: 'start'; roster: CampRosterEntry[]; kick: 0 | 1; seconds: number; goals: number; tick: number }
+  | { type: 'start'; roster: CampRosterEntry[]; kick: 0 | 1; seconds: number; goals: number; tick: number; /** Version 6: the format (src/multiplayer/campFormats.ts; none: the street's). */ format?: string }
   | CampSnapWire
   | { type: 'ev'; e: CampEvent[] }
   /** The end, after the ledger has written the money (never before): see CampResult. */

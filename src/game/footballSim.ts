@@ -18,14 +18,16 @@
  */
 import { rng } from '../core/rng';
 
-export const PITCH = {
+/** A pitch's measures (the street pitch below; Grand Camp's larger ones: src/multiplayer/campFormats.ts PITCHES). */
+export interface PitchDims { hx: number; hz: number; post: number; postR: number; bar: number; net: number; back: number; ex: number; ez: number }
+export const PITCH: PitchDims = {
   /** Half length (goal lines at ±hx) and half width (touchlines at ±hz). */
   hx: 20, hz: 15,
   /** Posts at z = ±post (centres), their radius; the crossbar's centre height. The net's depth, its back's height. */
   post: 3, postR: 0.1, bar: 2.48, net: 1.2, back: 1.5,
   /** The grass runs this far: the curb round it stops the ball and the players. */
   ex: 22, ez: 17,
-} as const;
+};
 export const BALL_R = 0.11;
 const GRAV = 9.81;
 /** Rolling: the grass's resistance (m/s²) plus the air's drag (× speed²); in the air, the drag only. */
@@ -61,6 +63,8 @@ export interface Ball {
    * bounce kept, the pace kept through a bounce.
    */
   spin?: number; top?: number; grip?: number; bounce?: number; skid?: number;
+  /** The pitch it is played on (its goals, its curb): the street pitch when unset. */
+  dims?: PitchDims;
 }
 /** The grounds of Grand Camp's pitches: sand (heavy, a dead bounce), concrete (quick, lively), artificial turf (true). */
 export type Surface = 'sand' | 'concrete' | 'turf';
@@ -74,7 +78,7 @@ export interface BallEvent { kind: 'post' | 'bar' | 'bounce' | 'goal' | 'net'; x
 export const newBall = (x = 0, z = 0): Ball => ({ x, z, h: BALL_R, vx: 0, vz: 0, vh: 0, net: 0 });
 export const ballSpeed = (b: Ball) => hyp(b.vx, b.vz);
 /** The net's roof over a point behind the goal line (it slopes from the crossbar down to the back). */
-const roof = (ax: number) => PITCH.bar - 0.1 - ((ax - PITCH.hx) / PITCH.net) * (PITCH.bar - 0.1 - PITCH.back);
+const roof = (ax: number, P: PitchDims) => P.bar - 0.1 - ((ax - P.hx) / P.net) * (P.bar - 0.1 - P.back);
 
 /**
  * Advances the ball by `dt` in small steps: rolling or flying, bounces, the posts, the crossbar, the net, the curb.
@@ -88,7 +92,7 @@ export function stepBall(b: Ball, dt: number, ev?: BallEvent[]) {
 }
 
 function sub(b: Ball, s: number, ev?: BallEvent[]) {
-  const P = PITCH, R = BALL_R;
+  const P = b.dims ?? PITCH, R = BALL_R;
   const sp = hyp(b.vx, b.vz);
   if (b.h > R + 1e-4 || b.vh > 0) {
     // in the air: gravity and drag (and the spin: the bend, the dip)
@@ -142,7 +146,7 @@ function sub(b: Ball, s: number, ev?: BallEvent[]) {
     if (ax < P.hx - R) b.net = 0;                                                  // back out in front of the goal
     else {
       // inside the net: its back, sides and roof take the pace off the ball
-      const back = P.hx + P.net - R, side = P.post - P.postR - R, top = roof(Math.min(ax, P.hx + P.net)) - R;
+      const back = P.hx + P.net - R, side = P.post - P.postR - R, top = roof(Math.min(ax, P.hx + P.net), P) - R;
       let hit = false;
       if (ax > back) { b.x = b.net * back; if (b.vx * b.net > 0) b.vx *= -0.15; hit = true; }
       if (Math.abs(b.z) > side) { b.z = Math.sign(b.z) * side; if (b.vz * b.z > 0) b.vz *= -0.2; hit = true; }
