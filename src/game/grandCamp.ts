@@ -159,6 +159,8 @@ class GrandCamp implements GameModule {
   private cam = { x: 0, z: 0, d: 18, ok: false, shake: 0, close: false, cx: 0, cy: 8, cz: 0, lx: 0, lz: 0, pro: false, pen: false };
   /** The notch on my ring that shows which way my body faces (turned smoothly to it). */
   private dirTip: THREE.Mesh | null = null; private tipYaw = 0;
+  /** The checks' slow motion (debug only: 1 is the match's own pace). */
+  private slowK = 1;
   /** After a goal: whose celebration the camera goes close to, until when (the module's clock, s). */
   private goalCam: { who: number; team: 0 | 1; until: number } | null = null;
   private near0 = -1;
@@ -496,7 +498,7 @@ class GrandCamp implements GameModule {
       if (!this.demo && this.local.match.sim.street && this.prefs.mode === 'practice' && !this.local.match.sim.doffOn(0)) {
         this.local.match.sim.doff[0].m = 1; this.sty.meter[0] = 1;
       }
-      if (ctx.mode() === 'play' || this.local.over || this.demo) this.local.step(dt);          // (a menu, the phone: the solo match waits)
+      if (ctx.mode() === 'play' || this.local.over || this.demo) this.local.step(dt * this.slowK);          // (a menu, the phone: the solo match waits)
       if (this.demo && this.local.over) { const f = this.demoFmt; this.stopDemo(); if (f) this.startDemo(f); return; }
       if (this.local.over) { this.localOverT += dt; if (this.localOverT > 3.2 && ctx.mode() === 'play') this.soloResult(); }
     }
@@ -1488,6 +1490,8 @@ class GrandCamp implements GameModule {
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */
         solo: (o?: Parameters<GrandCamp['startSolo']>[0]) => this.startSolo(o),
         endSolo: () => this.endSolo(),
+        /** Slow motion for the checks (a solo match at `k` of its pace; 1: normal). */
+        slow: (k: number) => { this.slowK = clamp(k, 0.02, 1); },
         /** The solo match's engine itself (the checks stage a shot, a duel). */
         engine: () => this.local?.match.sim ?? null,
         match: () => this.local?.match ?? null,

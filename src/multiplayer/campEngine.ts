@@ -766,6 +766,21 @@ export class CampEngine {
     const gesture = street && p.human ? decodeTouchSkill(power) : null;
     // (a swipe to the side is the screen's side, as the court is filmed — down its length toward the goal attacked: right is +z for the side going +x)
     const swipe = gesture === 'left' || gesture === 'right' ? ((gesture === 'right' ? 1 : -1) * this.dir(p.team) > 0 ? 0 : Math.PI) : null;
+    // what the stick means is read against the man in front of him (else the goal he attacks), not against his body — the body has already turned
+    // toward a stick held that way, so a stick pushed to the side would otherwise read as « straight on » and every move would be a forward one.
+    // Shown a stick, he squares up to that man (or the goal) as the move starts: the feint is made at him.
+    {
+      const gx = this.dir(p.team) * this.P.hx;
+      let ref = Math.atan2(gx - p.x, -p.z * 0.4), rd = 3.4, man = false;
+      const back = stick && Math.abs(wrap(p.aim - ref)) > 2.2;               // the stick held back, away from the goal
+      for (const o of this.players) {
+        if (o.team === p.team || o.keeper) continue;
+        const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz), a = Math.atan2(dx, dz);
+        if (d < rd && Math.abs(wrap(a - ref)) < 1.2 && (back || Math.abs(wrap(a - p.f)) < 1.9)) { rd = d; ref = a; man = true; }
+      }
+      // (held back with a man close: he had already turned away from him — the drag-back is meant: square to the man and pull it back)
+      if (stick && !gesture && (Math.abs(wrap(p.f - ref)) < 1.75 || (back && man))) p.f = ref;
+    }
     const b = this.ball, rel = swipe !== null ? wrap(swipe - p.f) : gesture === 'down' ? Math.PI : gesture ? 0 : stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
     // the defender in front, if one is close
     let opp: EPlayer | null = null, od = 2.7;
@@ -798,12 +813,12 @@ export class CampEngine {
       p.st = ST.skill; p.t = 0; p.boost = this.t + 1.0;
       let beat = 0;
       if (kind === 'soleroll') {
-        // the sole over the ball, rolled across the body: a step to the side with it
-        p.d = 0.3;
+        // the sole over the ball, rolled across the body: a step to the side with it (the ball under his sole, the body between it and the man)
+        p.d = 0.3; p.shield = this.t + 0.3;
         b.vx = fz * p.side * 3.4 + fx * 1.2; b.vz = -fx * p.side * 3.4 + fz * 1.2; b.vh = 0;
         p.vx += fz * p.side * 2.2; p.vz += -fx * p.side * 2.2;
         this.touched(p, true);
-        beat = this.fool(p, exit, 2.6, 0.6 + edge);
+        beat = this.fool(p, exit, 2.8, 1.0 + edge);
       } else if (kind === 'elastico') {
         // shown outside, snapped back inside with the same foot: the man in front goes with the first touch
         p.d = 0.34;
@@ -816,7 +831,7 @@ export class CampEngine {
         const sp = Math.max(2.8, hyp(p.vx, p.vz) * 0.7);
         b.vx = p.lx * sp * 0.6 + fx * sp * 0.4; b.vz = p.lz * sp * 0.6 + fz * sp * 0.4; b.vh = 0;
         this.touched(p, true);
-        beat = this.fool(p, exit, 2.8, 0.75 + edge);
+        beat = this.fool(p, exit, 3, 0.95 + edge);
       } else if (kind === 'juggle') {
         // the ball lifted and kept up: the next touch is a volley, a sombrero, or another
         p.d = 0.34; p.boost = 0;
@@ -825,7 +840,9 @@ export class CampEngine {
       } else {
         // over a man's head (a sombrero), or flicked up from behind the heel and over everything (the rainbow): met on the far side
         p.d = 0.32;
-        const far = kind === 'sombrero' ? od + 1.7 : Math.max(4.6, hyp(p.vx, p.vz) * 0.9 + 1.6), vh = kind === 'sombrero' ? 4.3 : 4.7, T = 2 * vh / 9.81;
+        // (a sombrero goes over the man's head — up past his shoulders — a rainbow higher still)
+        // (the ball goes at the runner's pace — he meets it as it comes down on the far side, never overruns it nor waits for it)
+        const vh = kind === 'sombrero' ? 4.75 : 5.2, T = 2 * vh / 9.81, pace = clamp(hyp(p.vx, p.vz) + 0.9, 4.4, 6.2), far = Math.max(kind === 'sombrero' ? od + 1.9 : 4.8, pace * T);
         b.vx = fx * far / T; b.vz = fz * far / T; b.vh = vh; b.h = Math.max(b.h, 0.15);
         this.touched(p, true);
         for (const o of this.players) {
@@ -833,8 +850,8 @@ export class CampEngine {
           const dx = o.x - p.x, dz = o.z - p.z, d = hyp(dx, dz);
           if (d > far + 0.4 || (dx * fx + dz * fz) / (d || 1) < 0.6) continue;
           const committed = hyp(o.vx, o.vz) > 1.2 || o.st === ST.tackle;
-          const fail = (o.human ? (committed ? 0.1 : 0.35) : 0.1 + 0.45 * o.skill - (committed ? 0.1 : 0)) - edge;
-          if (this.rand() >= fail) { o.ghost = this.t + 0.85; o.fooled = this.t + 0.6; o.fooledDir = 0; beat++; }
+          const fail = (o.human ? (committed ? 0.1 : 0.35) : 0.08 + 0.38 * o.skill - (committed ? 0.1 : 0)) - edge;
+          if (this.rand() >= fail) { o.ghost = this.t + T + 0.1; o.fooled = this.t + 0.6; o.fooledDir = 0; beat++; }
         }
         p.vx += fx * 1.5; p.vz += fz * 1.5; p.boost = this.t + 1.3;
       }
@@ -859,12 +876,12 @@ export class CampEngine {
       p.d = 0.36;
       b.vx = -fx * 2.6; b.vz = -fz * 2.6; b.vh = 0;
       this.touched(p, true);
-      this.award(p.team, p.id, kind, worth[this.fool(p, exit, 3, 0.6 + edge) > 0 ? 1 : 0]);
+      this.award(p.team, p.id, kind, worth[this.fool(p, exit, 3.2, 0.95 + edge) > 0 ? 1 : 0]);
     } else {
       // petit pont: through his legs, round him on the side he is not going
       p.d = 0.3;
       const o = opp!, lat = (o.vx * fz - o.vz * fx), committed = hyp(o.vx, o.vz) > 1.2 || o.st === ST.tackle;
-      const fail = o.human ? (committed ? 0.12 : 0.45) : 0.12 + 0.5 * o.skill - (committed ? 0.1 : 0);
+      const fail = o.human ? (committed ? 0.12 : 0.45) : 0.08 + 0.38 * o.skill - (committed ? 0.1 : 0);
       const side = lat > 0.3 ? -1 : lat < -0.3 ? 1 : this.rand() < 0.5 ? 1 : -1;
       p.side = side as 1 | -1; p.lx = fx; p.lz = fz;
       b.vx = fx * 7.4; b.vz = fz * 7.4; b.vh = 0;
@@ -1053,6 +1070,7 @@ export class CampEngine {
     }
     for (const p of this.players) this.move(p, dt);
     this.separate();
+    for (const p of this.players) this.curb(p);                                    // (a shoulder does not push a man through the curb)
     this.places();
     // the ball
     const held = this.holder();
@@ -1160,6 +1178,8 @@ export class CampEngine {
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       const a = L[i], c = L[j], dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz);
       if (d >= R) continue;
+      // (a man just beaten by a move — the ball through his legs, over his head — is brushed past, not run into)
+      if (a.team !== c.team && (a.ghost > this.t || c.ghost > this.t) && (a.id === this.last || c.id === this.last)) continue;
       const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, push = (R - d) / 2;
       // (the stronger gives less ground)
       const wa = (a.st === ST.tackle || a.st === ST.slide || a.st === ST.dive ? 0.3 : 1) * (1.3 - 0.5 * a.at.str), wc = (c.st === ST.tackle || c.st === ST.slide || c.st === ST.dive ? 0.3 : 1) * (1.3 - 0.5 * c.at.str);
