@@ -460,7 +460,7 @@ class GrandCamp implements GameModule {
     if (online && this.feed?.kind !== 'online') { if (this.local) this.endSolo(); this.feed = new OnlineFeed(c!); }
     else if (!online && solo && this.feed !== this.local) this.feed = this.local;
     else if (!playing) this.feed = null;
-    if (this.feed !== this.boundFeed) { this.boundFeed = this.feed; this.offEvent?.(); this.offEvent = this.feed ? this.feed.onEvent(e => this.onEvent(e)) : null; this.cast.clear(); }
+    if (this.feed !== this.boundFeed) { this.sty = { style: [0, 0], meter: [0, 0], burn: [0, 0] }; this.doffKey = ''; this.skillTouch = null; this.pendingDoff = false; this.boundFeed = this.feed; this.offEvent?.(); this.offEvent = this.feed ? this.feed.onEvent(e => this.onEvent(e)) : null; this.cast.clear(); }
     if (playing && !this.live) this.kickoff(ctx);
     if (!playing && this.live) this.stop(ctx);
     this.live = playing;
@@ -473,6 +473,10 @@ class GrandCamp implements GameModule {
     this.people(ctx, dt, here && (playing || this.titleOn));
     if (!playing || !this.feed) { if (this.bodies.size || this.fbs.size) this.dropBodies(); this.hideMarks(); this.fx?.update(dt); return; }
     if (this.local && this.feed === this.local) {
+      // Practice only: refill after activation ends, so the player can learn DOFF without grinding Style.
+      if (!this.demo && this.local.match.sim.street && this.prefs.mode === 'practice' && !this.local.match.sim.doffOn(0)) {
+        this.local.match.sim.doff[0].m = 1; this.sty.meter[0] = 1;
+      }
       if (ctx.mode() === 'play' || this.local.over || this.demo) this.local.step(dt);          // (a menu, the phone: the solo match waits)
       if (this.demo && this.local.over) { const f = this.demoFmt; this.stopDemo(); if (f) this.startDemo(f); return; }
       if (this.local.over) { this.localOverT += dt; if (this.localOverT > 3.2 && ctx.mode() === 'play') this.soloResult(); }
@@ -504,7 +508,7 @@ class GrandCamp implements GameModule {
     const a = this.pendingDoff ? { a: 'doff' as CampAction, p: 0.5, to: undefined } : this.act;
     if (this.pendingDoff) this.pendingDoff = false; else this.act = null;
     feed.input(move.x, move.z, this.face, a?.a, a?.p, this.holdBits(), a?.to);
-    if (a) this.log.sent[a.a]++;
+    if (a) this.log.sent[a.a] = (this.log.sent[a.a] ?? 0) + 1;
     const p = feed.kind === 'local' ? this.view?.me ?? feed.body() : feed.body();
     if (!p) return null;
     const g = this.glide, sid = feed.me() ?? -1, now = performance.now();
@@ -1202,7 +1206,7 @@ class GrandCamp implements GameModule {
         try { b.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
         b.classList.add('down');
         this.log.taps[a] = (this.log.taps[a] ?? 0) + 1;
-        if (a === 'skill' && e.pointerType === 'touch' && this.dims().street && this.feed?.kind === 'local') {
+        if (a === 'skill' && e.pointerType === 'touch' && this.dims().street && this.feed?.kind === 'local' && this.mode() === 'att') {
           if (this.skillTouch === null) this.skillTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, sid: this.feed.me() };
           return;
         }
@@ -1212,7 +1216,7 @@ class GrandCamp implements GameModule {
         const g = this.skillTouch;
         if (a === 'skill' && g?.id === e.pointerId) {
           this.skillTouch = null;
-          if (e.type === 'pointerup' && this.live && this.view?.phase === 'play' && this.feed?.me() === g.sid && this.view.own === g.sid) {
+          if (e.type === 'pointerup' && this.live && this.view?.phase === 'play' && g.sid !== null && this.feed?.me() === g.sid && this.view.own === g.sid) {
             this.tap('dribble', TOUCH_SKILL[touchSkill(e.clientX - g.x, e.clientY - g.y)]);
           }
         }
