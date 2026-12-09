@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { readPad } from '../core/gamepad';
+import { padMenuOpen } from './campPadNav';
 import type { GameCtx, GameModule } from './modules';
 import type { HubWorld } from '../world/types';
 import type { HubId } from '../core/types';
@@ -1197,9 +1199,18 @@ class GrandCamp implements GameModule {
   private holdBits() { return (this.sprintBy.size || this.autoSpr ? 1 : 0) | (this.keeperBy.size ? 2 : 0) | (this.containBy.size ? 4 : 0); }
   /** A controller, the football games' way: A/✕ pass, X/□ shoot, B/○ lob, Y/△ through ball; RT sprint, LB changer, RB geste. */
   private gamepad() {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null, g = pads ? [...pads].find(p => !!p && p.connected) : null;
+    const g = readPad();
     if (!g) return;
-    const B = (i: number) => !!g.buttons[i]?.pressed, P = this.pads;
+    // (a menu over the match — the pause, a result — takes the controller: src/game/campPadNav.ts)
+    // (and a button still held from the menu — the ✕ that pressed « Jouer » — is not a pass when the match takes over: only a new press counts)
+    if (padMenuOpen()) { for (const k of Object.keys(this.pads) as PadKey[]) if (this.pads[k]) this.up(k, 'pad'); Object.assign(this.pads, { x: g.b[0], ci: g.b[1], sq: g.b[2], tr: g.b[3], switch: g.b[4], skill: g.b[5], sprint: g.b[7] || g.b[6], doff: g.b[10] || g.b[11] }); this.padStart = g.b[9]; return; }
+    // (played with a controller — on a TV — the on-screen buttons step aside; a touch or a key brings them back)
+    if (typeof document !== 'undefined' && !document.body.classList.contains('camp-ctl') && (g.b.some(Boolean) || Math.hypot(g.lx, g.ly) > 0.5)) {
+      document.body.classList.add('camp-ctl');
+      const back = () => { document.body.classList.remove('camp-ctl'); removeEventListener('pointerdown', back, true); removeEventListener('keydown', back, true); };
+      addEventListener('pointerdown', back, true); addEventListener('keydown', back, true);
+    }
+    const B = (i: number) => !!g.b[i], P = this.pads;
     const now: Record<PadKey, boolean> = { x: B(0), ci: B(1), sq: B(2), tr: B(3), switch: B(4), skill: B(5), sprint: B(7) || B(6), doff: B(10) || B(11) };
     for (const k of Object.keys(now) as PadKey[]) { if (now[k] && !P[k]) this.down(k, 'pad'); else if (!now[k] && P[k]) this.up(k, 'pad'); }
     Object.assign(P, now);

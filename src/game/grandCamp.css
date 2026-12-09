@@ -45,3 +45,6 @@ body.touch .cp.touch-freestyle .cp-doff-m { inset:0; width:auto; border-radius:5
 body.touch .cp.touch-freestyle .cp-doff-m::after { content:''; position:absolute; inset:4px; border-radius:50%; background:#22231f; }
 body.touch .cp.touch-freestyle .cp-doff.ready { border:2px solid #ffd24a; background:#b85b18; animation:none; }
 body.touch .cp.touch-freestyle .cp-doff.burn .cp-doff-m { background:conic-gradient(#ff9e41 var(--m, 0%), #ffffff26 0); }
+
+/* played with a controller: the on-screen buttons step aside */
+body.camp-ctl #campPad { display: none !important; }

@@ -4,7 +4,7 @@
    Anton (OFL) for names and numbers; the system's sans for the rest. */
 @font-face { font-family: 'CT Anton'; src: url('../assets/fonts/anton-latin.woff2') format('woff2'); font-display: swap; }
 
-html.ct-on body > *:not(#c):not(.ct):not(.ct-dip):not(.crt) { visibility: hidden !important; }
+html.ct-on body > *:not(#c):not(.ct):not(.ct-dip):not(.crt):not(.padnote) { visibility: hidden !important; }
 html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the stadium's shots: a touch of the grade the street's sun gives */
 .ct-dip { position: fixed; inset: 0; z-index: 59; background: var(--cx-ink); opacity: 0; pointer-events: none; }
 .ct-dip[hidden] { display: none; }

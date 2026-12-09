@@ -74,6 +74,7 @@ import { POUCE_COUNTERS, pouceWanted, setPouceOn } from './economy/pouce';
 import { grandCamp } from './game/grandCamp';
 import { STANDALONE, campTitle } from './game/campTitle';
 import { installRotateHint } from './game/campRotate';
+import { installPadNav } from './game/campPadNav';
 import { FramePace } from './core/framePace';
 import { visitDeps } from './online/visit';
 import { fakeOnlineRequested, installFakeOnline } from './online/fake';
@@ -2042,6 +2043,7 @@ async function start() {
   if (STANDALONE) { campTitle.show('splash'); installRotateHint(on => grandCamp.holdForRotate(on)); }
   else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
+  installPadNav();
   started = true; markStarted();
   requestAnimationFrame(frame);
   if (DEBUG && params.get('bout')) void previewBout(params.get('bout')!);   // the new bout's preview address (docs/wrestling/COMBAT.md « Aperçu »)
