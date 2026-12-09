@@ -224,12 +224,12 @@ class GrandCamp implements GameModule {
     this.stadium.group.visible = true;
   }
   /** The start screen's ground for a format: Grand Camp's stadium of the district (built, shown), else the district's pitch; its centre and size. */
-  titleVenue(format: CampFormat): { x: number; z: number; hx: number; stadium: boolean } | null {
+  titleVenue(format: CampFormat): { x: number; z: number; hx: number; hz: number; stadium: boolean } | null {
     const ctx = this.ctx, F = FORMATS[format];
     if (!ctx || !this.cityPitch) return null;
-    if (F.experience === 'grand') { this.buildVenue(ctx, format); return { x: STADIUM.x, z: STADIUM.z, hx: F.pitch.hx, stadium: true }; }
+    if (F.experience === 'grand') { this.buildVenue(ctx, format); return { x: STADIUM.x, z: STADIUM.z, hx: F.pitch.hx, hz: F.pitch.hz, stadium: true }; }
     if (this.stadium) this.stadium.group.visible = false;
-    return { x: this.cityPitch.x, z: this.cityPitch.z, hx: PITCH.hx, stadium: false };
+    return { x: this.cityPitch.x, z: this.cityPitch.z, hx: PITCH.hx, hz: PITCH.hz, stadium: false };
   }
   /** The name of the ground a format is played on here. */
   venueName(format: CampFormat): string { return FORMATS[format].experience === 'grand' ? STADIUMS[this.hub ?? 'pikine'].name : `Terrain de ${placeName(this.hub)}`; }
@@ -1096,6 +1096,10 @@ class GrandCamp implements GameModule {
           return { sid: f.me(), own: v.own, ownTeam: v.ownTeam, taker: v.taker, phase: v.phase, clock: v.clock, score: v.score, ball: { x: pt.x + v.ball.x, z: pt.z + v.ball.z, h: v.ball.h, vx: v.ball.vx, vz: v.ball.vz }, me: v.me ? { x: pt.x + v.me.x, z: pt.z + v.me.z, f: v.me.f } : null,
             players: v.players.map(p => ({ sid: p.sid, team: p.team, x: pt.x + p.x, z: pt.z + p.z, st: p.st, k: KICK_KINDS[p.k] })), team: this.myTeam() };
         },
+        /** The match graphics shown on demand (the checks' pictures of the goal and full-time bands). */
+        hudShow: (k: 'goal' | 'result' | 'banner') => { const h = this.hud, f = this.feed; if (!h || !f) return false; const T = f.teams();
+          if (k === 'goal') h.goal({ team: T[0], color: TEAM_COLORS[0], scorer: 'Moussa Diop', line: scoreText(T, [1, 0]), own: false, mine: false }, () => h.endGoal());
+          else if (k === 'result') h.result({ title: 'Victoire !', line: scoreText(T, [2, 1]), win: true }); else h.banner('Petit pont !', 'good'); return true; },
         /** Each match body's gait this frame (the running checks): where it stands, how fast the match moves it, the gait's own reading. */
         gaits: () => [...this.bodies.values()].map(b => ({ sid: b.sid, x: b.h.group.position.x, z: b.h.group.position.z, f: b.h.group.rotation.y, vx: b.p?.vx ?? 0, vz: b.p?.vz ?? 0, st: b.p?.st ?? 0, g: b.h.gaitInfo(), clip: (b.h as unknown as { clipName: string }).clipName })),
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */

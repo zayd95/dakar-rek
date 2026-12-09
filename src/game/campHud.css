@@ -1,150 +1,126 @@
-/* Grand Camp's match graphics (src/game/campHud.ts): a street scoreboard, event banners, the « BUT ! » plate, the end plate, the minimap.
-   Hand-painted wall / sabar-poster look: sun-bleached yellow, Senegal's green and red, black outlines, slight tilts. Nothing takes a touch
-   except the goal card, its pill and the solo ✕ (the stick and the buttons below stay free). */
-.chud { --ch-y:#f6c915; --ch-y2:#f2c12e; --ch-g:#1f9d55; --ch-r:#d9322b; --ch-k:#111; --ch-paper:#fff7e0;
-  --ch-font:var(--font, system-ui, -apple-system, "Segoe UI", sans-serif);
-  position:absolute; inset:0; z-index:4; display:none; overflow:hidden; font-family:var(--ch-font); color:#fff; }
-.chud.on { display:block; }
-#ui > .chud { pointer-events:none; }   /* above the joystick and the pad: only its own buttons take touches (style.css gives #ui > * pointer-events) */
-.chud b, .chud em, .chud small, .chud span { font-family:inherit; }
+/* The match graphics (src/game/campHud.ts) in the game's broadcast style: charcoal glass, off-white type, sand for what matters, each team's
+   colour as a bar — the palette of src/game/campCamPanel.css, the mark of src/game/campBrand.ts, Anton (src/game/campTitle.css) for names and
+   numbers. Nothing tilted, outlined or bursting. Nothing takes a touch except the goal band (a tap skips it), its « Passer » and the pause
+   button (the stick and the buttons below stay free). */
+@font-face { font-family: 'CT Anton'; src: url('../assets/fonts/anton-latin.woff2') format('woff2'); font-display: swap; }
+.chud { --ch-ink: var(--cx-ink, #15120e); --ch-glass: rgba(21, 18, 14, .84); --ch-paper: var(--cx-paper, #f2ece1); --ch-mute: var(--cx-mute, rgba(242, 236, 225, .62));
+  --ch-sand: var(--cx-sand, #d8b47f); --ch-g: var(--cx-green, #1d8a55); --ch-r: var(--cx-red, #c2452f);
+  --ch-head: 'CT Anton', 'AvenirNextCondensed-Bold', 'Arial Narrow', Impact, sans-serif; --ch-font: var(--cx-sans, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  position: absolute; inset: 0; z-index: 4; display: none; overflow: hidden; font-family: var(--ch-font); color: var(--ch-paper); -webkit-font-smoothing: antialiased; }
+.chud.on { display: block; }
+#ui > .chud { pointer-events: none; }   /* above the joystick and the pad: only its own buttons take touches (style.css gives #ui > * pointer-events) */
+.chud b, .chud em, .chud small, .chud span { font-family: inherit; }
 
-/* ------------------------------------------------------------------ the scoreboard */
-.chud-sb { position:absolute; left:50%; top:calc(8px + var(--sa-t, 0px)); transform:translateX(-50%); display:flex; align-items:stretch; height:38px;
-  filter:drop-shadow(0 4px 0 rgba(0,0,0,.35)); white-space:nowrap; }
-.chud-tm, .chud-sc, .chud-ck { display:flex; align-items:center; justify-content:center; border:3px solid var(--ch-k); transform:skewX(-14deg); box-sizing:border-box; }
-.chud-tm > b, .chud-sc > b, .chud-ck > * { transform:skewX(14deg); }
-.chud-tm { background:var(--tc, var(--ch-r)); color:var(--ti, #fff); padding:0 14px; min-width:84px;
-  background-image:repeating-linear-gradient(-14deg, rgba(255,255,255,.1) 0 2px, transparent 2px 7px), linear-gradient(180deg, rgba(255,255,255,.18), rgba(0,0,0,.12)); }
-.chud-tm.t0 { border-radius:3px 0 0 3px; margin-right:-3px; }
-.chud-tm.t1 { border-radius:0 3px 3px 0; margin-left:-3px; }
-.chud-tm > b { display:block; max-width:24vw; overflow:hidden; text-overflow:ellipsis; font-weight:900; font-style:italic; font-stretch:condensed; font-size:15px; letter-spacing:.3px; text-transform:uppercase; }
-.chud-sc { background:var(--ch-k); min-width:38px; padding:0 6px; position:relative; z-index:1; }
-.chud-sc > b { display:block; font-weight:900; font-size:26px; line-height:1; font-variant-numeric:tabular-nums; color:#fff; }
-.chud-ck { flex-direction:column; gap:1px; background:var(--ch-paper); color:var(--ch-k); padding:0 10px; min-width:64px; margin:0 -3px; position:relative; z-index:2;
-  background-image:radial-gradient(circle at 30% 20%, rgba(255,255,255,.7), transparent 60%); }
-.chud-clock { font-weight:900; font-size:16px; line-height:1; font-variant-numeric:tabular-nums; }
-.chud-per { font-weight:850; font-size:8.5px; line-height:1; letter-spacing:.8px; text-transform:uppercase; color:#3b3b3b; }
-.chud-per:empty { display:none; }
-.chud-net { display:none; position:absolute; top:calc(100% + 4px); left:50%; transform:translateX(-50%); padding:2px 8px; background:var(--ch-k); color:#fde68a; font-weight:800; font-size:10.5px; }
-.chud-sb.net .chud-net { display:block; }
-.chud-x { display:none; position:absolute; right:-34px; top:50%; margin-top:-13px; width:26px; height:26px; border:2px solid var(--ch-k); border-radius:50%; background:rgba(14,16,20,.82); color:#fff;
-  font:800 12px/1 var(--ch-font); align-items:center; justify-content:center; pointer-events:auto; cursor:pointer; padding:0; }
-.chud-sb.solo .chud-x { display:inline-flex; }
-.chud-x { gap:3px; } .chud-x i { display:block; width:3px; height:10px; border-radius:1px; background:currentColor; }
-/* a goal: the digit pops, the scorers' block pulses */
-.chud-sc.pop > b { animation:chPop .75s cubic-bezier(.2,1.6,.4,1) both; }
-.chud-sc.pop { animation:chFlash .9s ease-out both; }
-.chud-tm.pulse { animation:chPulse .5s ease-in-out 3; }
-@keyframes chPop { 0% { transform:skewX(14deg) scale(1); } 30% { transform:skewX(14deg) scale(1.9); color:var(--ch-k); } 100% { transform:skewX(14deg) scale(1); color:#fff; } }
-@keyframes chFlash { 0%, 40% { background:var(--ch-y); } 100% { background:var(--ch-k); } }
-@keyframes chPulse { 50% { filter:brightness(1.45) saturate(1.2); box-shadow:0 0 0 3px var(--ch-y), 0 0 18px var(--ch-y); } }
+/* ------------------------------------------------------------------ the score bug */
+.chud-sb { position: absolute; left: 50%; top: calc(10px + var(--sa-t, 0px)); transform: translateX(-50%); display: flex; align-items: stretch; height: 34px;
+  border-radius: 3px; overflow: visible; background: var(--ch-glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 22px -10px rgba(0, 0, 0, .55); white-space: nowrap; }
+.chud-mk { display: flex; align-items: center; padding: 0 8px 0 9px; color: var(--ch-paper); border-right: 1px solid rgba(242, 236, 225, .1); }
+.chud-mk .cb-emblem { width: 18px; height: 18px; }
+.chud-tm { position: relative; display: flex; align-items: center; padding: 0 10px 0 13px; min-width: 52px; }
+.chud-tm::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 4px; border-radius: 1px; background: var(--tc, var(--ch-r)); }
+.chud-tm.t1 { padding: 0 13px 0 10px; } .chud-tm.t1::before { left: auto; right: 0; }
+.chud-tm > b { display: block; font-family: var(--ch-head); font-weight: 400; font-size: 17px; letter-spacing: .08em; line-height: 1; }
+.chud-sc { display: flex; align-items: center; justify-content: center; min-width: 24px; }
+.chud-sc > b { display: block; font-family: var(--ch-head); font-weight: 400; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
+.chud-dash { width: 8px; height: 2px; align-self: center; margin: 0 4px; background: var(--ch-mute); }
+.chud-ck { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 0 11px; min-width: 56px; margin-left: 2px;
+  background: var(--ch-paper); color: var(--ch-ink); border-radius: 0 3px 3px 0; }
+.chud-clock { font-weight: 800; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.chud-per { font-weight: 700; font-size: 7.5px; line-height: 1; letter-spacing: .14em; text-transform: uppercase; color: rgba(21, 18, 14, .62); }
+.chud-per:empty { display: none; }
+.chud-net { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 3px 8px; border-radius: 2px; background: var(--ch-glass); color: var(--ch-sand); font-weight: 700; font-size: 10px; letter-spacing: .06em; }
+.chud-sb.net .chud-net { display: block; }
+.chud-x { display: none; position: absolute; right: -40px; top: 50%; margin-top: -15px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--ch-glass); color: var(--ch-paper);
+  align-items: center; justify-content: center; gap: 3px; pointer-events: auto; cursor: pointer; padding: 0; }
+.chud-x::after { content: ''; position: absolute; inset: -7px; }   /* a 44 px target */
+.chud-x i { display: block; width: 3px; height: 10px; border-radius: 1px; background: currentColor; }
+.chud-sb.solo .chud-x { display: inline-flex; }
+/* a goal: the digit lifts, the scorers' bar glows sand for a moment */
+.chud-sc.pop > b { animation: chPop .9s cubic-bezier(.2, .9, .3, 1) both; }
+.chud-tm.pulse::before { animation: chBar 1.4s ease-out both; }
+@keyframes chPop { 0% { transform: translateY(0); } 25% { transform: translateY(-5px); color: var(--ch-sand); } 100% { transform: none; } }
+@keyframes chBar { 0%, 60% { background: var(--ch-sand); box-shadow: 0 0 10px var(--ch-sand); } }
 
-/* ------------------------------------------------------------------ the event banner */
-.chud-bn { position:absolute; left:50%; top:calc(56px + var(--sa-t, 0px)); transform:translateX(-50%); opacity:0; transition:opacity .2s; }
-.chud-bn.on { opacity:1; }
-.chud-bx { position:relative; display:inline-block; background:var(--ch-k); padding:5px 18px 5px 14px; border-left:8px solid var(--ch-y); transform:rotate(-1.5deg) skewX(-8deg);
-  box-shadow:4px 4px 0 rgba(0,0,0,.35); animation:chBanIn .24s cubic-bezier(.2,1.3,.4,1) both; white-space:nowrap; }
-.chud-bx > b { display:block; transform:skewX(8deg); font-weight:900; font-style:italic; font-stretch:condensed; font-size:18px; letter-spacing:.6px; line-height:1.1; color:#fff; }
-.chud-bx.good { border-left-color:var(--ch-y); box-shadow:inset 4px 0 0 var(--ch-g), 4px 4px 0 rgba(0,0,0,.35); }
-.chud-bx.bad { border-left-color:var(--ch-r); }
-.chud-bx.neutral { border-left-color:var(--ch-paper); }
-@keyframes chBanIn { 0% { opacity:0; transform:translateX(-40px) rotate(-1.5deg) skewX(-20deg); } 100% { opacity:1; transform:rotate(-1.5deg) skewX(-8deg); } }
+/* ------------------------------------------------------------------ the moment's lower-third */
+.chud-bn { position: absolute; left: 50%; top: calc(52px + var(--sa-t, 0px)); transform: translateX(-50%); opacity: 0; transition: opacity .2s; }
+.chud-bn.on { opacity: 1; }
+.chud-bx { position: relative; display: inline-flex; align-items: center; padding: 6px 14px 6px 12px; border-radius: 2px; background: var(--ch-glass); white-space: nowrap;
+  box-shadow: inset 3px 0 0 var(--ch-paper); animation: chBanIn .28s cubic-bezier(.2, .8, .2, 1) both; }
+.chud-bx > b { display: block; font-weight: 700; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; line-height: 1.1; }
+.chud-bx.good { box-shadow: inset 3px 0 0 var(--ch-sand); }
+.chud-bx.bad { box-shadow: inset 3px 0 0 var(--ch-r); }
+@keyframes chBanIn { from { opacity: 0; transform: translateY(-6px); } }
 
-/* ------------------------------------------------------------------ the goal card, the end plate */
-.chud-goal, .chud-res { position:absolute; left:50%; top:calc(54px + var(--sa-t, 0px)); transform:translateX(-50%); width:max-content; max-width:84vw; display:flex; flex-direction:column; align-items:center; }
-.chud-goal { pointer-events:auto; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
-.chud-gin, .chud-rin { position:relative; display:flex; flex-direction:column; align-items:center; animation:chSlam .55s cubic-bezier(.18,1.5,.35,1) both; }
-.chud-rays { position:absolute; left:50%; top:44%; width:540px; height:540px; margin:-270px 0 0 -270px; border-radius:50%; pointer-events:none;
-  background:repeating-conic-gradient(from 0deg, rgba(246,201,21,.28) 0 9deg, transparent 9deg 20deg);
-  -webkit-mask-image:radial-gradient(circle, #000 18%, transparent 62%); mask-image:radial-gradient(circle, #000 18%, transparent 62%);
-  animation:chRays 7s linear infinite, chFadeIn .4s ease-out both; }
-.chud-gteam { position:relative; padding:3px 12px; margin-bottom:6px; background:var(--tc, var(--ch-r)); color:var(--ti, #fff); border:2.5px solid var(--ch-k); transform:rotate(-3deg);
-  font-weight:900; font-size:13px; letter-spacing:2px; box-shadow:3px 3px 0 var(--ch-k); animation:chDrop .35s .2s cubic-bezier(.2,1.5,.4,1) both; max-width:70vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.chud-plate { position:relative; padding:4px 34px 14px; background:var(--ch-y); border:4px solid var(--ch-k); transform:rotate(-6deg) skewX(-10deg); box-shadow:11px 11px 0 var(--ch-k);
-  background-image:repeating-linear-gradient(-8deg, rgba(255,255,255,.12) 0 3px, transparent 3px 10px), radial-gradient(ellipse at 25% 20%, rgba(255,250,220,.75), transparent 55%), radial-gradient(ellipse at 80% 90%, rgba(200,130,20,.28), transparent 60%); }
-.chud-slab { position:absolute; left:0; right:0; bottom:0; height:7px; border-top:3px solid var(--ch-k); background:linear-gradient(90deg, var(--ch-g) 0 33.3%, var(--ch-y2) 33.3% 66.6%, var(--ch-r) 66.6%); }
-.chud-but { display:block; transform:skewX(4deg) scaleX(.92); color:var(--ch-k); font-weight:900; font-style:italic; font-stretch:condensed; font-size:clamp(56px, 18vh, 124px); line-height:.95; letter-spacing:-1px;
-  -webkit-text-stroke:1.5px var(--ch-k); text-shadow:4px 4px 0 var(--ch-paper); white-space:nowrap; }
-.chud-flav { position:absolute; bottom:-16px; right:-24px; padding:2px 8px; background:var(--ch-r); color:#fff; border:2.5px solid var(--ch-k); transform:rotate(-4deg) skewX(10deg);
-  font-weight:900; font-size:12px; letter-spacing:1px; font-style:italic; animation:chStamp .3s .45s cubic-bezier(.2,1.8,.4,1) both; }
-.chud-tag { margin-top:18px; padding:4px 12px; background:var(--ch-k); color:#fff; border-left:5px solid var(--tc, var(--ch-y)); transform:rotate(2deg); font-weight:900; font-size:14px; letter-spacing:1px;
-  font-stretch:condensed; box-shadow:3px 3px 0 rgba(0,0,0,.3); animation:chSlide .3s .35s ease-out both; max-width:80vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.chud-line { margin-top:7px; padding:3px 12px; border-radius:4px; background:rgba(14,16,20,.62); color:#fff; font-weight:850; font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap;
-  animation:chFadeIn .3s .5s both; }
-.chud-line:empty { display:none; }
-.chud-row { display:flex; align-items:center; gap:10px; margin-top:7px; }
-.chud-row .chud-line { margin-top:0; }
-.chud-skip { min-height:32px; padding:0 14px; border:2.5px solid var(--ch-k); border-radius:999px; background:rgba(255,247,224,.94); color:var(--ch-k);
-  font:900 12px/1 var(--ch-font); letter-spacing:1px; cursor:pointer; pointer-events:auto; box-shadow:2px 2px 0 var(--ch-k); animation:chFadeIn .3s .7s both; }
-.chud-goal.mine .chud-plate { box-shadow:11px 11px 0 var(--ch-g); }
-.chud-goal.own .chud-plate { filter:saturate(.75); }
-.chud-goal.own .chud-flav { background:var(--ch-k); }
-.chud-goal.own .chud-flav::after { content:" · CSC"; }
-/* the burst: street shapes flying out in three waves */
-.chud-burst { position:absolute; left:50%; top:46%; width:0; height:0; pointer-events:none; }
-.chud-p { position:absolute; left:0; top:0; display:block; opacity:0; animation:chFly 1s var(--d, 0s) cubic-bezier(.15,.7,.3,1) both; }
-.chud-p.sq { width:12px; height:12px; margin:-6px; background:var(--c); border:2px solid var(--ch-k); }
-.chud-p.dot { width:11px; height:11px; margin:-6px; border-radius:50%; background:var(--c); border:2px solid var(--ch-k); }
-.chud-p.strip { width:6px; height:22px; margin:-11px -3px; background:var(--c); border-radius:2px; }
-.chud-p.tri { width:0; height:0; margin:-8px -9px; border-left:9px solid transparent; border-right:9px solid transparent; border-bottom:16px solid var(--c); }
-.chud-p.star { width:20px; height:20px; margin:-10px; background:var(--c); clip-path:polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-.chud-goal.out .chud-gin, .chud-res.out .chud-rin { animation:chOut .38s ease-in both; }
-.chud-goal.out .chud-rays, .chud-goal.out .chud-burst, .chud-goal.out .chud-skip, .chud-res.out .chud-rays { animation:chFadeOut .3s ease-in both; }
-.chud-goal.out { pointer-events:none; }
-/* the end plate */
-.chud-rsub { margin-bottom:8px; padding:3px 12px; background:var(--ch-k); color:#fff; font-weight:900; font-size:12px; letter-spacing:2px; transform:rotate(-2deg); animation:chDrop .3s .15s both; }
-.chud-res .chud-plate { padding:6px 28px 14px; }
-.chud-res .chud-but { font-size:clamp(44px, 14vh, 100px); }
-.chud-res.win .chud-plate { box-shadow:11px 11px 0 var(--ch-g); }
-.chud-res.loss .chud-plate { background-color:var(--ch-r); background-image:repeating-linear-gradient(-8deg, rgba(0,0,0,.08) 0 3px, transparent 3px 10px); transform:rotate(3deg) skewX(-6deg); }
-.chud-res.loss .chud-but { color:#fff; -webkit-text-stroke:1.5px var(--ch-k); text-shadow:4px 4px 0 var(--ch-k); }
-.chud-res.loss .chud-rays { display:none; }
-.chud-res.draw .chud-plate { background-color:var(--ch-paper); transform:rotate(-2deg) skewX(-8deg); }
-.chud-res.draw .chud-rays { opacity:.5; }
-.chud-res .chud-line { margin-top:16px; }
-
-@keyframes chSlam { 0% { opacity:0; transform:scale(2.6) rotate(-16deg); } 55% { opacity:1; transform:scale(.93) rotate(2deg); } 78% { transform:scale(1.04) rotate(-1deg); } 100% { opacity:1; transform:none; } }
-@keyframes chOut { to { opacity:0; transform:translateY(-36px) scale(.82) rotate(4deg); } }
-@keyframes chRays { to { transform:rotate(360deg); } }
-@keyframes chFadeIn { from { opacity:0; } to { opacity:1; } }
-@keyframes chFadeOut { from { opacity:1; } to { opacity:0; } }
-@keyframes chDrop { from { opacity:0; transform:translateY(-14px) rotate(-3deg); } to { opacity:1; transform:rotate(-3deg); } }
-@keyframes chSlide { from { opacity:0; transform:translateX(30px) rotate(2deg); } to { opacity:1; transform:rotate(2deg); } }
-@keyframes chStamp { from { opacity:0; transform:scale(2.4) rotate(30deg); } to { opacity:1; transform:rotate(-4deg) skewX(10deg); } }
-@keyframes chFly { 0% { opacity:1; transform:translate(0, 0) scale(.3) rotate(0); } 70% { opacity:1; } 100% { opacity:0; transform:translate(var(--dx), var(--dy)) scale(1.1) rotate(var(--r)); } }
+/* ------------------------------------------------------------------ the goal band, the full-time band */
+.chud-goal, .chud-res { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-58%); display: flex; justify-content: center; }
+.chud-goal { pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.chud-gin, .chud-rin { position: relative; display: flex; flex-direction: column; align-items: center; min-width: min(560px, 86vw); padding: 18px 28px 16px;
+  background: linear-gradient(90deg, transparent, var(--ch-glass) 18%, var(--ch-glass) 82%, transparent); animation: chBandIn .5s cubic-bezier(.2, .8, .2, 1) both; }
+/* the mark's horizon and its sun, drawn out from the middle */
+.chud-hz { position: relative; width: min(320px, 60vw); height: 9px; margin-bottom: 8px; }
+.chud-hz::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--ch-paper); opacity: .5; transform-origin: center; animation: chDraw .7s .1s cubic-bezier(.2, .8, .2, 1) both; }
+.chud-hz i { position: absolute; left: 50%; top: 0; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--tc, var(--ch-sand)); animation: chSun .6s .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.chud-gteam { font-size: 11px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; color: var(--ch-sand); max-width: 80vw; overflow: hidden; text-overflow: ellipsis; animation: chUp .4s .2s both; }
+.chud-but { display: block; margin-top: 2px; font-family: var(--ch-head); font-weight: 400; font-size: clamp(64px, 19vh, 130px); line-height: .92; letter-spacing: .06em; text-transform: uppercase;
+  white-space: nowrap; animation: chUp .5s .15s cubic-bezier(.2, .8, .2, 1) both; }
+.chud-tag { margin-top: 6px; font-size: 15px; font-weight: 700; letter-spacing: .02em; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: chUp .4s .35s both; }
+.chud-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; animation: chUp .4s .5s both; }
+.chud-line { font-size: 13px; font-weight: 600; color: var(--ch-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chud-line:empty { display: none; }
+.chud-skip { min-height: 30px; padding: 0 14px; border: 1px solid rgba(242, 236, 225, .22); border-radius: 999px; background: transparent; color: var(--ch-paper);
+  font: 700 10.5px/1 var(--ch-font); letter-spacing: .2em; text-transform: uppercase; cursor: pointer; pointer-events: auto; position: relative; }
+.chud-skip::after { content: ''; position: absolute; inset: -8px; }
+.chud-goal.mine .chud-gteam { color: var(--ch-paper); }
+.chud-goal.mine .chud-tag { color: var(--ch-sand); }
+.chud-goal.own .chud-hz i { background: var(--ch-mute); }
+.chud-goal.out .chud-gin, .chud-res.out .chud-rin { animation: chBandOut .38s ease-in both; }
+.chud-goal.out { pointer-events: none; }
+.chud-rsub { font-size: 11px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; color: var(--ch-sand); animation: chUp .4s .2s both; }
+.chud-res .chud-but { font-size: clamp(48px, 14vh, 96px); }
+.chud-res .chud-line { margin-top: 8px; font-size: 15px; color: var(--ch-paper); animation: chUp .4s .4s both; }
+.chud-res.win .chud-hz i { background: var(--ch-sand); }
+.chud-res.loss .chud-hz i { background: var(--ch-r); }
+.chud-res.draw .chud-hz i { background: var(--ch-paper); }
+@keyframes chBandIn { from { opacity: 0; transform: scaleX(.86); } }
+@keyframes chBandOut { to { opacity: 0; transform: translateY(-10px); } }
+@keyframes chUp { from { opacity: 0; transform: translateY(10px); } }
+@keyframes chDraw { from { transform: scaleX(0); } }
+@keyframes chSun { from { opacity: 0; transform: translateY(8px) scale(.4); } }
+@keyframes chFadeIn { from { opacity: 0; } }
+@keyframes chFadeOut { to { opacity: 0; } }
 
 /* ------------------------------------------------------------------ the minimap: between the stick and the buttons, above the build tag */
-.chud-mini { position:absolute; left:50%; bottom:calc(22px + var(--sa-b, 0px)); transform:translateX(-50%); padding:3px; border-radius:9px; background:rgba(10,12,10,.28);
-  box-shadow:0 0 0 1.5px rgba(255,255,255,.22); opacity:.9; transition:opacity .2s; }
-.chud-mini.off, .chud.goal .chud-mini { opacity:0; }
-.chud-mini canvas { display:block; width:132px; height:92px; }
+.chud-mini { position: absolute; left: 50%; bottom: calc(22px + var(--sa-b, 0px)); transform: translateX(-50%); padding: 3px; border-radius: 4px; background: rgba(21, 18, 14, .5);
+  opacity: .92; transition: opacity .2s; }
+.chud-mini.off, .chud.goal .chud-mini { opacity: 0; }
+.chud-mini canvas { display: block; width: 132px; height: 92px; }
 
 /* ------------------------------------------------------------------ a phone held on its side (844 × 390) */
-@media (orientation:landscape) and (max-height:500px) {
-  .chud-sb { top:calc(5px + var(--sa-t, 0px)); height:32px; }
-  .chud-tm { min-width:70px; padding:0 11px; } .chud-tm > b { font-size:13px; max-width:18vw; }
-  .chud-sc { min-width:32px; } .chud-sc > b { font-size:22px; }
-  .chud-ck { min-width:56px; padding:0 8px; } .chud-clock { font-size:14px; } .chud-per { font-size:7.5px; }
-  .chud-bn { top:calc(45px + var(--sa-t, 0px)); } .chud-bx > b { font-size:16px; }
-  .chud-goal, .chud-res { top:calc(46px + var(--sa-t, 0px)); }
-  .chud-but { font-size:clamp(50px, 17vh, 80px); }
-  .chud-gteam { font-size:11.5px; margin-bottom:4px; } .chud-tag { margin-top:14px; font-size:12.5px; } .chud-line { font-size:13px; margin-top:5px; }
-  .chud-mini { bottom:calc(20px + var(--sa-b, 0px)); } .chud-mini canvas { width:116px; height:81px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .chud-sb { top: calc(6px + var(--sa-t, 0px)); height: 30px; }
+  .chud-mk { padding: 0 7px; } .chud-mk .cb-emblem { width: 15px; height: 15px; }
+  .chud-tm { min-width: 44px; } .chud-tm > b { font-size: 15px; } .chud-sc > b { font-size: 19px; }
+  .chud-ck { min-width: 50px; padding: 0 9px; } .chud-clock { font-size: 13px; } .chud-per { font-size: 7px; }
+  .chud-bn { top: calc(43px + var(--sa-t, 0px)); } .chud-bx > b { font-size: 11px; }
+  .chud-gin, .chud-rin { padding: 12px 24px 12px; }
+  .chud-but { font-size: clamp(54px, 19vh, 84px); } .chud-res .chud-but { font-size: clamp(42px, 14vh, 64px); }
+  .chud-tag { font-size: 13px; } .chud-row { margin-top: 6px; }
+  .chud-mini { bottom: calc(20px + var(--sa-b, 0px)); } .chud-mini canvas { width: 116px; height: 81px; }
 }
-/* upright on a phone: the stick and the buttons leave no room at the bottom, the minimap goes under the menu button */
-@media (orientation:portrait) and (max-width:600px) {
-  .chud-tm > b { max-width:22vw; font-size:13px; } .chud-tm { min-width:0; padding:0 9px; }
-  .chud-mini { left:auto; right:calc(10px + var(--sa-r, 0px)); bottom:auto; top:calc(66px + var(--sa-t, 0px)); transform:none; }
-  .chud-mini canvas { width:104px; height:72px; }
-  .chud-goal, .chud-res { top:calc(70px + var(--sa-t, 0px)); }
-  .chud-but { font-size:clamp(54px, 17vw, 90px); }
+/* upright on a phone: the minimap goes under the pause button */
+@media (orientation: portrait) and (max-width: 600px) {
+  .chud-mk { display: none; }
+  .chud-mini { left: auto; right: calc(10px + var(--sa-r, 0px)); bottom: auto; top: calc(66px + var(--sa-t, 0px)); transform: none; }
+  .chud-mini canvas { width: 104px; height: 72px; }
+  .chud-but { font-size: clamp(56px, 18vw, 90px); }
+  .chud-res .chud-but { font-size: min(15vw, 64px); }
+  .chud-gin, .chud-rin { min-width: 92vw; padding: 14px 12px; }
 }
 
-/* ------------------------------------------------------------------ reduced motion: no slams, no bursts, simple fades */
-@media (prefers-reduced-motion:reduce) {
-  .chud-burst, .chud-rays { display:none; }
-  .chud-gin, .chud-rin, .chud-bx, .chud-gteam, .chud-tag, .chud-line, .chud-skip, .chud-flav, .chud-rsub { animation:chFadeIn .25s ease-out both !important; }
-  .chud-goal.out .chud-gin, .chud-res.out .chud-rin { animation:chFadeOut .3s ease-in both !important; }
-  .chud-sc.pop > b, .chud-tm.pulse { animation:none; }
-  .chud-sc.pop { animation:chFlash .9s ease-out both; }
+/* ------------------------------------------------------------------ reduced motion: simple fades */
+@media (prefers-reduced-motion: reduce) {
+  .chud-gin, .chud-rin, .chud-bx, .chud-gteam, .chud-but, .chud-tag, .chud-row, .chud-rsub, .chud-line, .chud-hz::before, .chud-hz i { animation: chFadeIn .25s ease-out both !important; }
+  .chud-goal.out .chud-gin, .chud-res.out .chud-rin { animation: chFadeOut .3s ease-in both !important; }
+  .chud-sc.pop > b, .chud-tm.pulse::before { animation: none; }
 }

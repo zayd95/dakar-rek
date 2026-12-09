@@ -207,6 +207,9 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   }
   const posts = new THREE.Mesh(keep(boxes(gl)), keep(new THREE.MeshLambertMaterial({ vertexColors: true }))); posts.castShadow = true; g.add(posts);
   const nets = netMesh(P); nets.name = 'camp_stadium_nets'; keep(nets.geometry); keep(nets.material as THREE.Material); g.add(nets);
+  // a soft fill from the open bowl (the sky over the stands, the light off the pitch): a body seen against the sun is not a silhouette. Part of
+  // the stadium's group, so it lights only while a stadium is shown (the city's own light is untouched)
+  const fill = new THREE.HemisphereLight(0xfff1dc, st.surface === 'sand' ? 0xb48a56 : 0x5f8a4e, 0.55); fill.name = 'camp_stadium_fill'; g.add(fill);
   return { group: g, nets, terraces, dispose() { g.removeFromParent(); for (const d of disp) d.dispose(); } };
 }
 

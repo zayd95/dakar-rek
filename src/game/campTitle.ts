@@ -117,7 +117,7 @@ class CampTitle implements GameModule {
   }
   private close() {
     this.open = false;
-    document.documentElement.classList.remove('ct-on');
+    document.documentElement.classList.remove('ct-on', 'ct-stadium');
     if (this.el) this.el.hidden = true;
     if (this.dip) this.dip.hidden = true;
     this.ctx.setMode('play');
@@ -131,6 +131,7 @@ class CampTitle implements GameModule {
     // the ground of the format chosen: the district's pitch, or its stadium (Grand Camp) — the shots scaled to its size
     const v = this.venue ?? (this.venue = grandCamp.titleVenue(this.demoFormat()));
     if (!v) return false;
+    document.documentElement.classList.toggle('ct-stadium', v.stadium);   // (the stadium's shots graded brighter: campTitle.css)
     this.t += Math.min(dt, 0.1);
     const n = Math.floor(this.t / SHOT_S), u = (this.t % SHOT_S) / SHOT_S, cut = n !== this.shot;
     if (cut) { this.shot = n; this.flash(); this.subject = -1; }
@@ -140,20 +141,29 @@ class CampTitle implements GameModule {
     let fov = 40, P: [number, number, number], L: [number, number, number];
     const sub = d && kind !== 'wide' ? this.follow(d.v, dt, cut) : null;
     if (sub && d) {
-      const { x: sx, z: sz, dx, dz } = sub, px = -dz, pz = dx, ox = d.x, oz = d.z, hz = v.hx * 0.7;
+      const { x: sx, z: sz, dx, dz } = sub, px = -dz, pz = dx, ox = d.x, oz = d.z, hz = v.hz;
       if (kind === 'track') { fov = 24; P = [sx + dx * 7.5 + px * 2.6, 1.05, sz + dz * 7.5 + pz * 2.6]; L = [sx + dx * 0.6, 1.2, sz + dz * 0.6]; }
       else if (kind === 'long') { const side = sz > 0 ? -1 : 1; fov = 13; P = [sx - dx * 3, 1.7, side * (hz - 0.6)]; L = [sx, 1.1, sz]; }
       else if (kind === 'shoulder') { fov = 34; P = [sx - dx * 3.6 + px * 0.9, 1.75, sz - dz * 3.6 + pz * 0.9]; L = [sx + dx * 14, 1.0, sz + dz * 14]; }
-      else { const r = 5.2 - 1.4 * u; fov = 21; P = [sx + dx * r - px * 1.2, 0.65, sz + dz * r - pz * 1.2]; L = [sx, 1.45, sz]; }
+      else { const r = 6.6 - 1.2 * u; fov = 22; P = [sx + dx * r - px * 1.4, 0.7, sz + dz * r - pz * 1.4]; L = [sx, 1.25, sz]; }
+      // never inside someone: a body within a metre of the lens, the camera goes up over it (a crane's move, eased like the rest)
+      if (d.v.players.some(q => q.sid !== this.subject && Math.hypot(q.x - P[0], q.z - P[2]) < 1.1)) P[1] = Math.max(P[1], 2.7);
       P = [ox + P[0], y + P[1], oz + P[2]]; L = [ox + L[0], y + L[1], oz + L[2]];
     } else {
-      const sh = SHOTS[kind === 'wide' ? 4 : n % SHOTS.length](u);
-      P = [v.x + sh[0] * k, y + sh[1] * kh, v.z + sh[2] * k]; L = [v.x + sh[3] * k, y + sh[4] * kh, v.z + sh[5] * k];
+      if (kind === 'wide' && v.stadium) {
+        // a stadium's crane: rising along the near touchline, the whole pitch and its stands opening up
+        fov = 36; P = [v.x - v.hx * 0.35 + v.hx * 0.7 * u, y + 7 + 9 * u, v.z + v.hz + 10 - 4 * u]; L = [v.x + v.hx * 0.1 * (u - 0.5), y + 0.5, v.z - v.hz * 0.15];
+      } else {
+        const sh = SHOTS[kind === 'wide' ? 4 : n % SHOTS.length](u);
+        P = [v.x + sh[0] * k, y + sh[1] * kh, v.z + sh[2] * k]; L = [v.x + sh[3] * k, y + sh[4] * kh, v.z + sh[5] * k];
+      }
     }
     // eased (a hand-held operator's smoothness), cut at once
     const e = cut || !this.camOk ? 1 : 1 - Math.exp(-dt * 4.5), C = this.cp, T = this.ct;
     for (let i = 0; i < 3; i++) { C[i] += (P[i] - C[i]) * e; T[i] += (L[i] - T[i]) * e; }
     this.camOk = true;
+    // a body run into the lens: cut to the next shot (as a director would), never a picture from inside a shirt
+    if (d && C[1] < PITCH_GRASS + 2.2 && d.v.players.some(q => Math.hypot(d.x + q.x - C[0], d.z + q.z - C[2]) < 0.9)) this.t = (n + 1) * SHOT_S;
     const cam = ctx.camera;
     if (Math.abs(cam.fov - fov) > 0.01 || cam.near > 0.2) { cam.fov = cut ? fov : cam.fov + (fov - cam.fov) * e; cam.near = Math.min(cam.near, 0.2); cam.updateProjectionMatrix(); }
     cam.position.set(C[0], C[1], C[2]);
@@ -193,7 +203,7 @@ class CampTitle implements GameModule {
     return w;
   }
   /** The ground filmed (recomputed when the format or the district changes). */
-  private venue: { x: number; z: number; hx: number; stadium: boolean } | null = null;
+  private venue: { x: number; z: number; hx: number; hz: number; stadium: boolean } | null = null;
   private refilm() { this.venue = null; this.t = 0; this.shot = -1; this.camOk = false; }
   /** A cut: the picture comes back from black (a short dip), as between two shots on television. */
   private flash() {

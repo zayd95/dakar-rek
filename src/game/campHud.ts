@@ -1,9 +1,11 @@
 import './campHud.css';
+import { EMBLEM } from './campBrand';
 
 /**
- * Grand Camp's match graphics on the screen (src/game/grandCamp.ts drives them): the street scoreboard at the top (two slanted team blocks, the
- * score on black, the clock and the half between), the short event banner under it (« PETIT PONT ! »), the big « BUT ! » plate on a goal (the
- * scoring team above, the scorer's tag below, the new score, « PASSER ▸▸ »), the end-of-match plate, and the small pitch at the bottom (a canvas).
+ * The match graphics on the screen (src/game/grandCamp.ts drives them), in the game's broadcast style (src/game/campCamPanel.css palette): a score
+ * bug at the top (the mark, each team's three letters on its colour, the score, the clock and the half), a slim lower-third under it for the
+ * moments (« Petit pont »), a goal band (the scoring team, BUT, the scorer, the new score, « Passer »), the full-time band, and the small pitch
+ * at the bottom (a canvas).
  *
  * - Nothing here takes a touch except the goal card (a tap skips it), its pill and the scoreboard's ✕ (a solo match, when `onQuit` is given): the
  *   stick (bottom left) and the buttons (bottom right) are never covered; the minimap sits between them, above the build tag.
@@ -109,9 +111,12 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 // ------------------------------------------------------------------ the HUD
 
-/** The burst's shapes and colours (Senegal's green, yellow, red, and the street's white). */
-const BURST = ['tri', 'sq', 'star', 'strip', 'dot', 'tri', 'strip', 'sq', 'star', 'strip', 'tri', 'dot', 'sq', 'strip', 'star', 'tri', 'strip', 'sq'] as const;
-const BURST_COL = ['#1f9d55', '#f2c12e', '#d9322b', '#fff7e0'];
+/** A team's three letters, as a broadcast's score bug shows them: the name's last word (« ASC Corniche » → COR, « Fann » → FAN). */
+export function teamCode(name: string): string {
+  const w = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/).filter(Boolean);
+  const last = (w[w.length - 1] ?? '').replace(/[^A-Za-z0-9]/g, '');
+  return (last.length >= 3 ? last.slice(0, 3) : (w.join('').replace(/[^A-Za-z0-9]/g, '') || '???').slice(0, 3)).toUpperCase();
+}
 
 export class CampHud {
   readonly el: HTMLElement | null;
@@ -158,9 +163,10 @@ export class CampHud {
     el.className = 'chud';
     el.innerHTML =
       '<div class="chud-sb" role="status" aria-live="off">' +
-        '<span class="chud-tm t0"><b></b></span><span class="chud-sc s0"><b>0</b></span>' +
-        '<span class="chud-ck"><b class="chud-clock">0:00</b><small class="chud-per"></small></span>' +
+        `<span class="chud-mk" aria-hidden="true">${EMBLEM}</span>` +
+        '<span class="chud-tm t0"><b></b></span><span class="chud-sc s0"><b>0</b></span><span class="chud-dash" aria-hidden="true"></span>' +
         '<span class="chud-sc s1"><b>0</b></span><span class="chud-tm t1"><b></b></span>' +
+        '<span class="chud-ck"><b class="chud-clock">0:00</b><small class="chud-per"></small></span>' +
         '<button type="button" class="chud-x" aria-label="Pause"><i></i><i></i></button>' +
         '<small class="chud-net"></small>' +
       '</div>' +
@@ -197,7 +203,7 @@ export class CampHud {
       for (const i of [0, 1] as const) {
         const tm = sb.querySelector<HTMLElement>(`.chud-tm.t${i}`)!;
         tm.style.setProperty('--tc', hex(v.colors[i])); tm.style.setProperty('--ti', inkOn(v.colors[i]));
-        tm.querySelector('b')!.textContent = v.teams[i];
+        tm.querySelector('b')!.textContent = teamCode(v.teams[i]); tm.title = v.teams[i];
       }
     }
     for (const i of [0, 1] as const) {
@@ -249,24 +255,18 @@ export class CampHud {
     g.className = 'chud-goal' + (v.own ? ' own' : '') + (v.mine ? ' mine' : '');
     g.setAttribute('role', 'alert');
     g.style.setProperty('--tc', hex(v.color)); g.style.setProperty('--ti', inkOn(v.color));
-    const burst = BURST.map((s, i) => {
-      const a = (i / BURST.length) * Math.PI * 2 + (i % 3) * 0.35, r = 120 + (i % 4) * 38;
-      const dx = Math.round(Math.cos(a) * r * 1.5), dy = Math.round(Math.sin(a) * r * 0.75);
-      return `<i class="chud-p ${s}" style="--dx:${dx}px;--dy:${dy}px;--r:${(i * 97) % 360}deg;--c:${BURST_COL[i % BURST_COL.length]};--d:${(i % 3) * 0.25}s"></i>`;
-    }).join('');
     g.innerHTML =
-      '<div class="chud-rays" aria-hidden="true"></div>' +
-      `<div class="chud-burst" aria-hidden="true">${burst}</div>` +
       '<div class="chud-gin">' +
+        '<span class="chud-hz" aria-hidden="true"><i></i></span>' +
         '<span class="chud-gteam"></span>' +
-        '<div class="chud-plate"><span class="chud-slab" aria-hidden="true"></span><b class="chud-but">BUT&nbsp;!</b><em class="chud-flav" aria-hidden="true">GOAAAL</em></div>' +
+        '<b class="chud-but">But</b>' +
         '<span class="chud-tag"></span>' +
-        '<span class="chud-row"><span class="chud-line"></span><button type="button" class="chud-skip">PASSER <span aria-hidden="true">▸▸</span></button></span>' +
+        '<span class="chud-row"><span class="chud-line"></span><button type="button" class="chud-skip">Passer</button></span>' +
       '</div>';
-    g.querySelector('.chud-gteam')!.textContent = v.team.toUpperCase();
+    g.querySelector('.chud-gteam')!.textContent = v.team;
     const tag = g.querySelector<HTMLElement>('.chud-tag')!;
-    const who = v.scorer ? v.scorer.toUpperCase() : '';
-    tag.textContent = v.own ? (who ? `${who} · CONTRE SON CAMP` : 'CONTRE SON CAMP') : v.mine ? (who ? `${who} · C’EST TOI !` : 'C’EST TOI !') : who;
+    const who = v.scorer ?? '';
+    tag.textContent = v.own ? (who ? `${who} · contre son camp` : 'Contre son camp') : v.mine ? (who ? `${who} · c’est toi` : 'C’est toi') : who;
     if (!tag.textContent) tag.remove();
     g.querySelector('.chud-line')!.textContent = v.line;
     g.setAttribute('aria-label', `But ! ${v.team}${v.scorer ? `, ${v.scorer}` : ''}. ${v.line}`);
@@ -302,8 +302,8 @@ export class CampHud {
     const r = document.createElement('div');
     r.className = 'chud-res ' + (v.win === true ? 'win' : v.win === false ? 'loss' : 'draw');
     r.setAttribute('role', 'alert');
-    r.innerHTML = '<div class="chud-rays" aria-hidden="true"></div><div class="chud-rin"><span class="chud-rsub">FIN DU MATCH</span><div class="chud-plate"><span class="chud-slab" aria-hidden="true"></span><b class="chud-but"></b></div><span class="chud-line"></span></div>';
-    r.querySelector('.chud-but')!.textContent = v.title.toUpperCase();
+    r.innerHTML = '<div class="chud-rin"><span class="chud-hz" aria-hidden="true"><i></i></span><span class="chud-rsub">Fin du match</span><b class="chud-but"></b><span class="chud-line"></span></div>';
+    r.querySelector('.chud-but')!.textContent = v.title.replace(/\s*!$/, '');
     r.querySelector('.chud-line')!.textContent = v.line;
     this.el.appendChild(r);
     this.resultEl = r;
@@ -329,8 +329,8 @@ export class CampHud {
     const PAD = 7, P = (x: number, z: number) => miniPoint(x, z, v.hx, v.hz, W, H, PAD, v.flip);
     // the pitch: lines in chalk
     const [x0, y0] = P(-v.hx * (v.flip ? -1 : 1), -v.hz * (v.flip ? -1 : 1)), [x1, y1] = P(v.hx * (v.flip ? -1 : 1), v.hz * (v.flip ? -1 : 1));
-    ctx.fillStyle = 'rgba(20,24,18,.5)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(29,90,52,.55)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = 'rgba(242,236,225,.5)'; ctx.lineWidth = 1;
     ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
     ctx.beginPath(); ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo((x0 + x1) / 2, y1); ctx.stroke();
     ctx.beginPath(); ctx.arc((x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * 0.17, 0, Math.PI * 2); ctx.stroke();
@@ -350,7 +350,7 @@ export class CampHud {
       }
     }
     const [bx, by] = P(v.ball.x, v.ball.z);
-    ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#f2ece1'; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke();
     return true;
   }
