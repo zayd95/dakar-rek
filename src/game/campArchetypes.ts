@@ -5,6 +5,7 @@ export const ARCH_TEXT: Record<Archetype, { name: string; short: string; plus: s
   winger: { name: 'Ailier technique', short: 'Ailier', plus: 'Vitesse, crochets, dribble lancé', minus: 'Se fait bousculer, défend peu' },
   playmaker: { name: 'Meneur créatif', short: 'Meneur', plus: 'Passes justes, contrôle propre', minus: 'Léger dans les duels, pas rapide' },
   defender: { name: 'Défenseur physique', short: 'Défenseur', plus: 'Duels, tacles, épaule contre épaule', minus: 'Lent à se retourner, touche lourde' },
+  allrounder: { name: 'Joueur complet', short: 'Complet', plus: 'Fiable partout, aucun point faible', minus: 'Le meilleur nulle part' },
   striker: { name: 'Buteur clinique', short: 'Buteur', plus: 'Frappe, démarrage, sang-froid', minus: 'Passe moyenne, ne défend pas' },
 };
 /** The nine attributes, in the order the cards show them. */

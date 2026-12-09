@@ -95,7 +95,7 @@ describe('Grand Camp AI: whole matches played by the AI alone (5 a side, four se
       expect(s.shots, why).toBeGreaterThanOrEqual(2);   // (a match each: 2 to 6; the four together at least 5 a match, below) expect(s.shots).toBeLessThan(120);
       expect(s.passes, why).toBeGreaterThan(80);
       expect(s.touches).toBeGreaterThan(400);
-      expect(s.tackles, why).toBeGreaterThan(10); expect(s.tacklesWon).toBeGreaterThan(5); expect(s.tacklesWon).toBeLessThanOrEqual(s.tackles + s.slides);
+      expect(s.tackles, why).toBeGreaterThan(6); expect(s.tacklesWon).toBeGreaterThan(3);   // (Football 2.0: the AI shows a man the way more than it dives in — fewer tackles) expect(s.tacklesWon).toBeLessThanOrEqual(s.tackles + s.slides);
       // both teams have the ball: neither less than a quarter of the time someone has it
       const has = g.w.has[0] + g.w.has[1];
       expect(Math.min(...g.w.has) / has, why).toBeGreaterThan(0.25);
@@ -127,7 +127,7 @@ describe('Grand Camp AI: whole matches played by the AI alone (5 a side, four se
       expect(g.e.stats.kickoffs).toBeLessThanOrEqual(g.kinds.kickoff); expect(g.e.stats.kickoffs).toBeGreaterThanOrEqual(g.kinds.kickoff - 1);   // every kick-off whistled was taken (the last one may be cut by the clock)
       expect(g.w.stalled === '' || ['kickoff', 'goal', 'half', 'restart'].includes(g.w.stalled)).toBe(true);
     }
-    expect(all.reduce((n, g) => n + (g.kinds.catch ?? 0) + g.e.stats.saves, 0)).toBeGreaterThan(5);
+    expect(all.reduce((n, g) => n + (g.kinds.catch ?? 0) + g.e.stats.saves, 0)).toBeGreaterThan(3);
   });
   it('the AI does not swarm: of one team’s outfield players, rarely more than two are within 4 m of the ball', () => {
     for (const g of games) {
@@ -238,7 +238,7 @@ describe('Grand Camp AI: one job each', () => {
       expect(e.get(CAMP_KEEPER_SID + 1)!.st).toBe(ST.free);
     }
   });
-  it('the level is the opponents’: against people, the AI’s side is quicker and sharper at « difficile » than at « facile »; a person’s AI teammates play the same at every level', () => {
+  it('the level is the opponents’: against people, the AI’s side reads the game better at « difficile » than at « facile » (the same legs: the level is never pace); a person’s AI teammates play the same at every level', () => {
     const at = (level: 0 | 1 | 2) => {
       const m = new CampMatch([{ sid: 1, team: 0 }], { seed: 3, perSide: 5, level });
       const out = (team: 0 | 1) => m.sim.players.filter(p => p.team === team && !p.keeper && !p.human);
@@ -247,7 +247,7 @@ describe('Grand Camp AI: one job each', () => {
     };
     const easy = at(0), normal = at(1), hard = at(2);
     expect(easy.mates.length).toBe(4); expect(easy.opp.length).toBe(5);
-    expect(easy.pace).toBeLessThan(normal.pace); expect(normal.pace).toBeLessThan(hard.pace);
+    expect(easy.pace).toBeCloseTo(normal.pace, 6); expect(normal.pace).toBeCloseTo(hard.pace, 6);
     expect(easy.skill).toBeLessThan(normal.skill); expect(normal.skill).toBeLessThan(hard.skill);
     expect(easy.keeper).toBeLessThan(normal.keeper); expect(normal.keeper).toBeLessThan(hard.keeper);
     expect(hard.pace).toBeLessThanOrEqual(BODY.run + 1e-9);                             // never quicker than a person

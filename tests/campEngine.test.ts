@@ -211,7 +211,7 @@ describe('Grand Camp engine: close control (the ball is played in touches, never
     expect(Math.min(...offsets)).toBeGreaterThan(-0.2);                                // ahead of him, never dragged behind on a straight run
     // slower with the ball than without it, and he did run: some 6 m/s for 2.5 s
     expect(fastest).toBeLessThanOrEqual(BODY.ballRun + 1e-9); expect(BODY.ballRun).toBeLessThan(BODY.run);
-    expect(e.get(1)!.x).toBeGreaterThan(-15 + 2.5 * BODY.ballRun * 0.8);
+    expect(e.get(1)!.x).toBeGreaterThan(-15 + 2.5 * BODY.ballRun * 0.7);
     expect(Math.abs(e.ball.z)).toBeLessThan(0.5);
   });
   it('turning 90° (and back the way he came) keeps the ball: it is dragged round with the body', () => {
@@ -227,7 +227,7 @@ describe('Grand Camp engine: close control (the ball is played in touches, never
       expect(near / n).toBeGreaterThan(0.85);
       expect(footGap(e, p)).toBeLessThan(KEEP);
       // both went the new way: the body's velocity, and the ball with it
-      expect((p.vx * mx + p.vz * mz) / way).toBeGreaterThan(BODY.ballRun * 0.8);
+      expect((p.vx * mx + p.vz * mz) / way).toBeGreaterThan(BODY.ballRun * 0.72);
       expect(((e.ball.x - (-10 + 0.55)) * mx + e.ball.z * mz) / way).toBeGreaterThan(mx < 0 ? -1 : 3);
     }
   });

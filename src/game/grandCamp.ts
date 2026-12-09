@@ -825,14 +825,14 @@ class GrandCamp implements GameModule {
         for (const q of v.players) {
           if ((q.team ?? this.cast.get(q.sid)?.team) === team || q.sid >= CAMP_KEEPER_SID) continue;
           const rx = q.x - me.x, rz = q.z - me.z, d = Math.hypot(rx, rz);
-          if (d < 4.5 && (rx * ux + rz * uz) / (d || 1) > 0.25) { open = false; break; }
+          if (d < 8 && (rx * ux + rz * uz) / (d || 1) > 0.2) { open = false; break; }        // (only real open grass: a beginner is not run into the defenders)
         }
         const straight = sp < 2 || (me.vx * ux + me.vz * uz) / sp > 0.75;
         go = open && straight;
       } else if (Math.hypot(v.ball.x - me.x, v.ball.z - me.z) > 7 && (v.ball.vx * (me.x - v.ball.x) + v.ball.vz * (me.z - v.ball.z)) / Math.hypot(me.x - v.ball.x, me.z - v.ball.z) < 3) { go = true; now = true; }   // (not with a pass on its way to me: met at a jog, a clean first touch)
     }
     this.autoT = go ? this.autoT + dt : 0;
-    this.autoSpr = go && (now || this.autoT > 0.25);
+    this.autoSpr = go && (now || this.autoT > 0.6);
   }
   private autoT = 0; private autoSpr = false;
   /** The buttons held, as the match reads them: 1 sprint (held, or the run's own), 2 the keeper comes out, 4 contain. */

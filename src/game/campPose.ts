@@ -60,7 +60,7 @@ const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - 
 const CHECKS = globalThis as { __campBodies?: Map<number, Humanoid> };
 /** The pitch number's hash (0–1): which celebration, which arm. */
 const hash = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
-/** The jog's and the sprint's ground speeds (campEngine BODY.run 7, RUN_EASY 0.84). */
+/** The jog's and the sprint's ground speeds (campEngine BODY.run 7, RUN_EASY 0.8). */
 const JOG = 5.9, SPRINT = 6.9;
 /** A touch's pose lasts this long (s). */
 const TOUCH_LEN = 0.2;

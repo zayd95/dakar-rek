@@ -65,7 +65,7 @@ export class CampMatch {
       // people forward (the last places of the shape), the AI behind them
       const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
       // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
-      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * (mates ? 0.98 : [0.86, 0.9, 0.95][lv]), skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];
+      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * 0.96, skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
       // the places: a person who chose a kind of footballer takes the place of that kind (or, if the side has none, the most forward free one,
       // playing it his way); the others take the most forward free places (in their order); the AI the rest — each side keeps one of every kind it has
       const L = LINEUP[this.perSide] ?? LINEUP[5], taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();

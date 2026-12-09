@@ -27,7 +27,7 @@ export const FOOT = { fwd: 0.34, kick: 1.35, vol: 1.05, low: 0.6 } as const;
 /** How close to the dribbler's foot the ball is still his (m): an opponent then needs a tackle. */
 export const KEEP = 1.7;
 /** A person without SPRINT held runs at this share of the full pace (close control with the ball; the sprint is the full pace, the ball played further ahead). */
-export const RUN_EASY = 0.84;
+export const RUN_EASY = 0.8;
 /** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
 export const TACKLE_SET = 0.12;
 
@@ -37,13 +37,15 @@ export const TACKLE_SET = 0.12;
  * Light: a few percent of pace, a heavier or cleaner touch, a little more or less accuracy — the man is felt, the match is not decided by them.
  */
 export interface Attr { spd: number; acc: number; agi: number; str: number; bal: number; ctl: number; pas: number; fin: number; def: number }
-export type Role = 'defender' | 'winger' | 'playmaker' | 'striker' | 'keeper';
+export type Role = 'defender' | 'winger' | 'playmaker' | 'striker' | 'allrounder' | 'keeper';
 export const PROFILES: Record<Role, Attr> = {
   // (the sums are equal: 5.6 each — strengths paid for by weaknesses, no footballer better than the others)
   defender: { spd: 0.54, acc: 0.54, agi: 0.42, str: 0.88, bal: 0.82, ctl: 0.54, pas: 0.64, fin: 0.34, def: 0.88 },
   winger: { spd: 0.88, acc: 0.82, agi: 0.88, str: 0.34, bal: 0.48, ctl: 0.72, pas: 0.6, fin: 0.52, def: 0.36 },
   playmaker: { spd: 0.56, acc: 0.58, agi: 0.72, str: 0.32, bal: 0.64, ctl: 0.84, pas: 0.9, fin: 0.52, def: 0.5 },
   striker: { spd: 0.72, acc: 0.76, agi: 0.6, str: 0.66, bal: 0.56, ctl: 0.58, pas: 0.48, fin: 0.9, def: 0.34 },
+  // the all-rounder: no strength, no weakness — good at everything, the best at nothing (the same total)
+  allrounder: { spd: 0.64, acc: 0.63, agi: 0.62, str: 0.62, bal: 0.62, ctl: 0.64, pas: 0.63, fin: 0.6, def: 0.6 },
   keeper: { spd: 0.5, acc: 0.6, agi: 0.6, str: 0.6, bal: 0.6, ctl: 0.5, pas: 0.55, fin: 0.3, def: 0.5 },
 };
 /** Everything at 0.6: no player above or below the rest (the attributes then change nothing). */
@@ -52,7 +54,7 @@ export const NEUTRAL: Attr = { spd: 0.6, acc: 0.6, agi: 0.6, str: 0.6, bal: 0.6,
  *  the winger is quick and turns on a coin but is knocked off the ball and does not defend; the playmaker passes and controls best but is
  *  neither quick nor strong; the defender wins duels and stays on his feet but is slow to turn and heavy on the ball; the striker finishes
  *  and accelerates but passes and defends poorly. */
-export const ARCHETYPES = ['winger', 'playmaker', 'defender', 'striker'] as const;
+export const ARCHETYPES = ['winger', 'playmaker', 'defender', 'striker', 'allrounder'] as const;
 export type Archetype = typeof ARCHETYPES[number];
 export const isArchetype = (v: unknown): v is Archetype => typeof v === 'string' && (ARCHETYPES as readonly string[]).includes(v);
 /** The roles of a side's places (FORMATION's order, back to front): every side has its defender and its striker, a creative midfielder from three
@@ -1109,7 +1111,7 @@ export class CampEngine {
       let press = 0;
       for (const o of this.players) if (o.team !== p.team && !o.keeper) press = Math.max(press, 1 - hyp(o.x - p.x, o.z - p.z) / 2.2);
       const behind = clamp(((b.vx * Math.sin(p.f) + b.vz * Math.cos(p.f)) / inV), 0, 1);
-      const heavy = clamp((0.75 - p.at.ctl) * 0.7 + press * 0.4 + behind * 0.3 + (v0 > 5.5 ? 0.3 : 0), 0, 1) * clamp(inV / 11, 0.3, 1.2);
+      const heavy = clamp((0.75 - p.at.ctl) * 0.7 + press * 0.25 + behind * 0.2 + (v0 > 5.5 ? 0.3 : 0), 0, 1) * clamp(inV / 11, 0.3, 1.2);
       speed *= 1 + heavy * 0.5;
       const a = Math.atan2(dx, dz) + (this.rand() - 0.5) * heavy * 0.5; dx = Math.sin(a); dz = Math.cos(a);
     }

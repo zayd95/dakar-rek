@@ -177,7 +177,7 @@ describe('Grand Camp match: bodies and set pieces', () => {
     expect(Math.hypot(m.sim.ball.vx, m.sim.ball.vz)).toBeGreaterThan(1);
     expect(body(m, 1).st).toBe(ST.free); expect(m.seats.get(1)!.on).toBe(true);        // she was not dropped for it: still hers to play
     // the others play on round her: the ball changes feet, the clock runs
-    const later = play(m, 6);
+    const later = play(m, 10);
     expect(m.clock).toBeGreaterThan(5);
     expect(later.some(e => (e.k === 'pass' || e.k === 'tackle' || e.k === 'shot') && e.who !== 1)).toBe(true);
   });

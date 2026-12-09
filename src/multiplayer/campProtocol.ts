@@ -21,7 +21,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
 export const CAMP_FEATURE = 'camp';
 export const CAMP_VERSION = 6;
 /** The kinds of footballer (src/multiplayer/campEngine.ts ARCHETYPES). */
-const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker'];
+const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker', 'allrounder'];
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */
 export const CAMP_MAX_FRAME = 8192;
 

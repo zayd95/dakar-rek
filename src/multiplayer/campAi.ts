@@ -149,7 +149,9 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
     const mineT = r.time.get(p.id) ?? 9;
     if (rank === 0 && mineT < 1.6) { meet(e, p, T1); go(p, T1.x, T1.z, 1, 0.1); return; }
     const q = e.get(e.pass.to);
-    if (q && (rank === 1 || rank === 0)) { closeDown(e, p, q.x, q.z, 1.6); return; }
+    // one goes to the receiver (arriving as the ball does: a few steps off, not on his back), the next covers; the rest mark
+    if (q && rank === 0) { closeDown(e, p, q.x, q.z, [3, 2.5, 1.8][e.level]); return; }
+    if (q && rank === 1) { const o2 = q; return cover(e, p, o2); }
     return mark(e, p, r, q);
   }
   if (!o) { const s = shape(e, p, false, T2); go(p, s.x, s.z, 0.8, 0.8); return; }
@@ -161,7 +163,7 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
 /** Goal-side of (x, z), `gap` metres from it, facing it. */
 function closeDown(e: CampEngine, p: EPlayer, x: number, z: number, gap: number) {
   const g = -e.dir(p.team) * PITCH.hx, n = hyp(g - x, z) || 1;
-  go(p, x + ((g - x) / n) * gap, z + (-z / n) * gap, 1, 0.3);
+  go(p, x + ((g - x) / n) * gap, z + (-z / n) * gap, 0.85, 0.3);
   face(p, x, z);
 }
 
@@ -174,9 +176,13 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
   // from far: straight at a point goal-side of the ball. Close: a man running AT him is met (he holds his ground: the ball comes onto his foot);
   // one going across is followed, a step off. The easy level stands off further and is slower to step in.
   const os = hyp(o.vx, o.vz), coming = o.st !== ST.skill && e.t - o.skillAt > 0.45 && os > 2 && ((p.x - o.x) * o.vx + (p.z - o.z) * o.vz) / ((hyp(p.x - o.x, p.z - o.z) || 1) * os) > 0.55;
-  const gap = hold >= 0 ? (d > 3.5 ? Math.min(hold, 1.1) : hold) : d > 3.5 ? 1.1 : coming ? [1.5, 1.15, 0.4][lv] : [1.6, 1.3, 0.85][lv];
+  const gap = hold >= 0 ? (d > 3.5 ? Math.min(hold, 1.1) : hold) : d > 4.5 ? 2.2 : coming ? [2.3, 1.9, 1.2][lv] : [3.0, 2.6, 1.9][lv];
+  // the longer he keeps it without going anywhere, the tighter he is shown: time on the ball, not for ever
+  const still = os < 1.2 ? clamp(1.25 - 0.35 * o.held, 0.35, 1) : 1;
+  const gap2 = hold >= 0 ? gap : gap * still;
   const ahead = d < 3 && !coming ? 0.22 : 0;
-  go(p, b.x + o.vx * ahead + ((g - b.x) / n) * gap, b.z + o.vz * ahead + (-b.z / n) * gap, 1, 0.2);
+  // (closing down from far is a jog, not a sprint: the man on the ball has the time to look up — the human's own presser help sprints)
+  go(p, b.x + o.vx * ahead + ((g - b.x) / n) * gap2, b.z + o.vz * ahead + (-b.z / n) * gap2, hold >= 0 || d < 4.5 ? 1 : [0.72, 0.8, 0.9][lv], 0.2);
   face(p, b.x, b.z);
   if (!tackles || a.think > 0 || p.fooled > e.t || p.st !== ST.free) return;
   a.think = [0.3, 0.26, 0.16][lv] + e.rand() * 0.1;
@@ -223,7 +229,8 @@ function mark(e: CampEngine, p: EPlayer, r: TeamRead, o: EPlayer | null) {
   if (!m) { go(p, s.x, s.z, 0.85, 0.7); face(p, b.x, b.z); return; }
   const n = hyp(g - m.x, m.z) || 1, bn = hyp(b.x - m.x, b.z - m.z) || 1;
   const sh = [0, 0.25, 0.5][e.levelFor(p.team) === 1 && e.players.some(q => q.team === p.team && q.human) ? 1 : e.level];
-  const x = m.x + ((g - m.x) / n) * 1.8 + ((b.x - m.x) / bn) * sh, z = m.z + (-m.z / n) * 1.8 + ((b.z - m.z) / bn) * sh;
+  const gs = [3.4, 2.9, 2.3][e.levelFor(p.team) === 1 && e.players.some(q => q.team === p.team && q.human) ? 1 : e.level];   // goal-side, off him: he can take a pass, not turn into us freely
+  const x = m.x + ((g - m.x) / n) * gs + ((b.x - m.x) / bn) * sh, z = m.z + (-m.z / n) * gs + ((b.z - m.z) / bn) * sh;
   // a marker stays between the ball and his own goal: a man left behind the ball is not followed upfield
   const d = e.dir(p.team), mx = x * 0.75 + s.x * 0.25, lim = b.x * d - 1;
   let gx = mx * d > lim ? lim * d : mx; const gz = z * 0.75 + s.z * 0.25;
@@ -369,14 +376,15 @@ function onBall(e: CampEngine, p: EPlayer) {
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
   const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);
-  if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.5 : 1))) {
+  if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
     const tz = side * (1.8 + 0.85 * e.rand());
     // blocked by a body right in front: not this time
     let blocked = false;
     const sx = gx - b.x, sz = tz - b.z, sn = hyp(sx, sz) || 1;
-    for (const o of e.players) if (o.team !== p.team && !o.keeper) { const t = ((o.x - b.x) * sx + (o.z - b.z) * sz) / sn; if (t > 0.3 && t < 4 && Math.abs((o.x - b.x) * sz - (o.z - b.z) * sx) / sn < 0.5) blocked = true; }
+    for (const o of e.players) if (o.team !== p.team && !o.keeper) { const t = ((o.x - b.x) * sx + (o.z - b.z) * sz) / sn; if (t > 0.3 && t < 2.6 && Math.abs((o.x - b.x) * sz - (o.z - b.z) * sx) / sn < 0.5) blocked = true; }
+    if (blocked && dist < 9 && e.rand() < 0.3) blocked = false;                      // (close in, now and then struck anyway: a block is a fair outcome)
     if (!blocked) { p.aim = Math.atan2(sx, sz); p.mx = Math.sin(p.aim) * 0.6; p.mz = Math.cos(p.aim) * 0.6; e.ask(p.id, 'shot', clamp(0.42 + dist / 34 + e.rand() * 0.15, 0.4, 0.92)); return; }
   }
   const pass = bestPass(e, p);
@@ -387,7 +395,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   const want = press < 2.4 || corner ? -0.4 + 0.5 * style : p.held > 3 ? 0.6 : drib.score * 0.55 + 2.4 + style;
   if (pass && e.canKick(p) && (pass.score > want || (pass.p.human && pass.p.call > e.t && pass.score > -1.5))) { if (passBest(e, p, false, pass)) return; }
   // a defender closing in front: a skill move, now and then
-  if (front && press < 2.6 && press > 1.1 && e.t - p.skillAt > 1.4 && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
+  if (front && press < 3.4 && press > 1.1 && e.t - p.skillAt > 1.4 && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
     const fx = Math.sin(p.f), fz = Math.cos(p.f), lat = (front.x - p.x) * fz - (front.z - p.z) * fx;
     const ahead = ((front.x - p.x) * fx + (front.z - p.z) * fz) / (press || 1);
     if (ahead > 0.6) {

@@ -271,9 +271,11 @@ describe('Grand Camp: the four kinds of footballer', () => {
     const keys = Object.keys(PROFILES.winger) as (keyof typeof PROFILES.winger)[];
     const sums = ARCHETYPES.map(a => keys.reduce((s, k) => s + PROFILES[a][k], 0));
     expect(Math.max(...sums) - Math.min(...sums)).toBeLessThan(0.05);
-    for (const a of ARCHETYPES) {
-      const best = keys.filter(k => ARCHETYPES.every(b => PROFILES[a][k] >= PROFILES[b][k]));
-      const worst = keys.filter(k => ARCHETYPES.every(b => PROFILES[a][k] <= PROFILES[b][k]));
+    const specialists = ARCHETYPES.filter(a => a !== 'allrounder');
+    for (const k of keys) { expect(PROFILES.allrounder[k]).toBeGreaterThanOrEqual(0.58); expect(PROFILES.allrounder[k]).toBeLessThanOrEqual(0.66); }   // the all-rounder: no hole, no peak
+    for (const a of specialists) {
+      const best = keys.filter(k => specialists.every(b => PROFILES[a][k] >= PROFILES[b][k]));
+      const worst = keys.filter(k => specialists.every(b => PROFILES[a][k] <= PROFILES[b][k]));
       expect(best.length, `${a} best at`).toBeGreaterThan(0); expect(worst.length, `${a} worst at`).toBeGreaterThan(0);
     }
   });

@@ -5,7 +5,7 @@ import {
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
-import { attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
+import { RUN_EASY, attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
 
 /** A body's attributes as the server has them (src/multiplayer/campEngine.ts attrOf): its slot is its place among its team's outfield players in the roster's order (the match's cast). */
 export function rosterAttr(R: readonly CampRosterEntry[], sid: number) {
@@ -261,7 +261,7 @@ export class CampClient {
     if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
     // (the body's own pace, acceleration and agility, as the server has them: its place in the line-up the roster gives, its number)
     const at = this.attrs(sid!);
-    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : 0.84); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at); }
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at); }
     return b;
   }
 
