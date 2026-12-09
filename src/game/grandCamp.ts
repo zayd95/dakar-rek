@@ -694,6 +694,16 @@ class GrandCamp implements GameModule {
   }
   /** The pause (the scoreboard's pause button, Échap): resume, the camera, leave a solo match. A solo match waits; an online one goes on. */
   private pauseUi = new CampPause();
+  /** The phone turned upright during a match (src/game/campRotate.ts): a solo match waits, frozen where it is, and goes on when it is turned back
+   *  (an online one cannot wait: it goes on, the screen asks to turn the phone). Nothing is reset, nothing is pressed for the player. */
+  private rotHeld = false;
+  holdForRotate(on: boolean) {
+    const ctx = this.ctx; if (!ctx) return;
+    if (on) {
+      this.letGo();
+      if (this.live && this.feed?.kind === 'local' && !this.demo && ctx.mode() === 'play') { ctx.setMode('busy'); this.rotHeld = true; }
+    } else if (this.rotHeld) { this.rotHeld = false; if (ctx.mode() === 'busy' && !this.pauseUi.open) ctx.setMode('play'); }
+  }
   pause() {
     const ctx = this.ctx, feed = this.feed; if (!this.live || !feed || this.demo || this.pauseUi.open) return;
     const solo = feed.kind === 'local', v = this.view, teams = feed.teams();

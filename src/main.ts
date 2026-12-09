@@ -73,6 +73,7 @@ import { campSession } from './online/campSession';
 import { POUCE_COUNTERS, pouceWanted, setPouceOn } from './economy/pouce';
 import { grandCamp } from './game/grandCamp';
 import { STANDALONE, campTitle } from './game/campTitle';
+import { installRotateHint } from './game/campRotate';
 import { FramePace } from './core/framePace';
 import { visitDeps } from './online/visit';
 import { fakeOnlineRequested, installFakeOnline } from './online/fake';
@@ -2038,7 +2039,7 @@ async function start() {
     else if (restored.includes('monthly')) hud.toast('Ton bail au mois a été retrouvé (et ce qui restait dû) : la partie avait été ouverte avec une version plus ancienne du jeu.');
   };
   // 1.0.1: the first launch on this device flies in over Pikine once the character is made (src/game/opening.ts); the welcome comes with the HUD, when it lands
-  if (STANDALONE) campTitle.show('splash');
+  if (STANDALONE) { campTitle.show('splash'); installRotateHint(on => grandCamp.holdForRotate(on)); }
   else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
   started = true; markStarted();
