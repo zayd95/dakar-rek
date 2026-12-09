@@ -37,8 +37,8 @@ export const FORMATIONS: Record<string, Formation> = {
 export const PITCHES: Record<'street' | 'mini3' | 'mini5' | 'seven' | 'full', PitchDims> = {
   street: PITCH,
   // Petit Camp: the small goals (posts 1.8 m apart and the bar at 0.9 m at three a side, 2 m and 1 m at five; thin tube), the pitch sized to the players (about 70 m² each)
-  mini3: { hx: 13, hz: 8, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 14.6, ez: 9.6 },
-  mini5: { hx: 17, hz: 11, post: 1.0, postR: 0.03, bar: 1.0, net: 0.7, back: 0.45, ex: 18.6, ez: 12.6 },
+  mini3: { hx: 13, hz: 8, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 14.6, ez: 9.6, street: true },
+  mini5: { hx: 17, hz: 11, post: 1.0, postR: 0.03, bar: 1.0, net: 0.7, back: 0.45, ex: 18.6, ez: 12.6, street: true },
   seven: { hx: 30, hz: 20, post: 2.5, postR: 0.08, bar: 2.0, net: 1.2, back: 1.3, ex: 32.5, ez: 22.5 },
   full: { hx: 50, hz: 32, post: 3.66, postR: 0.08, bar: 2.44, net: 1.6, back: 1.6, ex: 53, ez: 35 },
 };
@@ -75,10 +75,20 @@ export const COURTS: Record<string, CourtSpec> = {
   almadies: { name: 'Plage de Ngor', place: 'Ngor', ground: 'sand', walls: false },
 };
 /** The pitch a format is played on at a court (`court`: a district's id): Petit Camp's cages add their walls; everything else is the format's. */
-export function pitchFor(format: CampFormat, court?: string | null): PitchDims {
-  const F = FORMATS[format], P = F.pitch;
-  if (F.experience !== 'petit' || !court || !COURTS[court]?.walls) return P;
-  return { ...P, walls: 3.2, ex: P.hx + 0.3, ez: P.hz + 0.3 };
+export interface CourtOptions {
+  /** The ball comes back off the walls (a cage's, or boards put round an open court); unset: the court's own way. */
+  walls?: boolean;
+  /** A keeper each, and the goal a keeper can stand in (3 × 2 m) in place of the small one. */
+  keepers?: boolean;
+}
+export function pitchFor(format: CampFormat, court?: string | null, o: CourtOptions = {}): PitchDims {
+  const F = FORMATS[format];
+  let P = F.pitch;
+  if (F.experience !== 'petit') return P;
+  if (o.keepers) P = { ...P, post: 1.5, postR: 0.04, bar: 2, net: 1, back: 0.8 };
+  if (!(o.walls ?? !!(court && COURTS[court]?.walls))) return P;
+  // (a built cage is square; boards put round an open court have rounded corners — the ball runs round them)
+  return { ...P, walls: 3.2, round: court && COURTS[court]?.walls ? 0 : 2.2, ex: P.hx + 0.3, ez: P.hz + 0.3 };
 }
 export const formatOf = (perSide: number): CampFormat => (perSide >= 10 ? 'grand11' : perSide >= 6 ? 'grand7' : perSide <= 3 ? 'petit3' : 'petit5');
 

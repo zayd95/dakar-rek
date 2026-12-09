@@ -51,6 +51,8 @@ export interface LocalOptions {
   surface?: Surface;
   name: string; look: number; app?: string | null;
   seed?: number; seconds?: number; goals?: number; teams?: [string, string];
+  /** Petit Camp: the ball comes back off the walls; a keeper each (and the bigger goal). */
+  walls?: boolean; keepers?: boolean;
   /** The kind of footballer I am (src/multiplayer/campEngine.ts ARCHETYPES; none: the striker's place). */
   arch?: Archetype;
 }
@@ -73,7 +75,7 @@ export class LocalCamp implements CampFeed {
     this.hub = o.hub; this.level = o.level;
     this.seed = o.seed ?? ((Date.now() & 0x7fffffff) || 1);
     this.names = o.teams ?? ['Rouge', 'Jaune'];
-    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, court: o.hub, ...(o.format ? { format: o.format } : { perSide: o.perSide }), level: o.level, surface: o.surface ?? (o.format && FORMATS[o.format].experience === 'grand' ? 'turf' : campSurface(o.hub)), hz: 60,
+    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, court: o.hub, ...(o.walls !== undefined ? { walls: o.walls } : {}), ...(o.keepers !== undefined ? { keepers: o.keepers } : {}), ...(o.format ? { format: o.format } : { perSide: o.perSide }), level: o.level, surface: o.surface ?? (o.format && FORMATS[o.format].experience === 'grand' ? 'turf' : campSurface(o.hub)), hz: 60,
       ...(o.seconds !== undefined || !o.format ? { seconds: o.seconds ?? CAMP_MATCH.seconds } : {}), ...(o.goals !== undefined || !o.format ? { goals: o.goals ?? CAMP_MATCH.goals } : {}),
       ...(o.formation && o.format ? { formation: [o.formation, FORMATS[o.format].formations[(this.seed >>> 3) % Math.max(1, FORMATS[o.format].formations.length)] ?? o.formation] as [string, string] } : {}) });
     const used = new Set<string>();

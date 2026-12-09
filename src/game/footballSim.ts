@@ -21,7 +21,11 @@ import { rng } from '../core/rng';
 /** A pitch's measures (the street pitch below; Grand Camp's larger ones: src/multiplayer/campFormats.ts PITCHES). */
 export interface PitchDims { hx: number; hz: number; post: number; postR: number; bar: number; net: number; back: number; ex: number; ez: number;
   /** An enclosed court (a street cage): the ball comes back off its walls up to this height (m) — no touchline, no goal line but the goals' mouths. */
-  walls?: number }
+  walls?: number;
+  /** A cage's corners are rounded to this radius (m): the ball runs round them and comes back out instead of dying there. */
+  round?: number;
+  /** Petit Camp's court: the street's game (moves, Style, DOFF) is played on it. */
+  street?: boolean }
 export const PITCH: PitchDims = {
   /** Half length (goal lines at ±hx) and half width (touchlines at ±hz). */
   hx: 20, hz: 15,
@@ -158,6 +162,16 @@ function sub(b: Ball, s: number, ev?: BallEvent[]) {
   }
   // a cage: the ball comes back off the fence and the boards (all round, but for the goals' mouths), a little of its pace lost
   if (P.walls && !b.net && b.h < P.walls) {
+    const rc = P.round ?? 0;
+    if (rc > 0 && Math.abs(b.x) > P.hx - rc && Math.abs(b.z) > P.hz - rc) {
+      // a rounded corner: the ball meets the arc, and leaves it as off a wall turned that way
+      const cx = Math.sign(b.x) * (P.hx - rc), cz = Math.sign(b.z) * (P.hz - rc), dx = b.x - cx, dz = b.z - cz, d = Math.hypot(dx, dz);
+      if (d > rc - R && d > 1e-6) {
+        const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
+        b.x = cx + nx * (rc - R); b.z = cz + nz * (rc - R);
+        if (vn > 0) { b.vx -= 1.72 * vn * nx; b.vz -= 1.72 * vn * nz; b.vx *= 0.96; b.vz *= 0.96; if (b.spin) b.spin *= 0.3; if (vn > 1.5) ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); }
+      }
+    }
     if (Math.abs(b.z) > P.hz - R) { b.z = Math.sign(b.z) * (P.hz - R); if (b.vz * b.z > 0) { b.vz *= -0.72; b.vx *= 0.92; if (b.spin) b.spin *= 0.3; ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); } }
     const mouth = Math.abs(b.z) < P.post && b.h < P.bar;
     if (!mouth && Math.abs(b.x) > P.hx - R) { b.x = Math.sign(b.x) * (P.hx - R); if (b.vx * b.x > 0) { b.vx *= -0.72; b.vz *= 0.92; if (b.spin) b.spin *= 0.3; ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); } }

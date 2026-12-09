@@ -24,7 +24,7 @@ export interface CamRig { dist: number; el: number; fov: number; follow: number;
 const BASE: Record<CamPreset, CamRig> = {
   broadcast: { dist: 19, el: 33, fov: 38, follow: 0.6, edge: 7 },
   tactique: { dist: 26, el: 52, fov: 38, follow: 0.4, edge: 9 },
-  street: { dist: 15.5, el: 37, fov: 46, follow: 0.7, edge: 0 },
+  street: { dist: 16, el: 41, fov: 46, follow: 0.7, edge: 0 },
   pro: { dist: 9.5, el: 19, fov: 50, follow: 1, edge: 0 },
 };
 /** The street pitch's half length: the presets are drawn for it, and scaled from it. */

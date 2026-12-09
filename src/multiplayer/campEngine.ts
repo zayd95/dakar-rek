@@ -104,6 +104,8 @@ const READS = [0.4, 0.5, 0.68] as const;
 const PASS_FREE = [0.3, 0.24, 0.14] as const;
 export const KICK_KINDS: readonly KickKind[] = ['pass', 'lob', 'shot', 'clear', 'throw', 'through'];
 /** Petit Camp: the share of low shots that go through or past a man in the way (by the defending side's level). */
+/** Petit Camp: □ held to here or beyond is the power shot. */
+export const POWER_SHOT = 0.9;
 const STREET_LEGS = [0.46, 0.37, 0.28] as const;
 export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock', 'soleroll', 'elastico', 'roulette', 'rainbow', 'sombrero', 'juggle'];
 /**
@@ -113,8 +115,8 @@ export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragbac
  */
 export const STYLE = {
   skill: { stepover: [40, 150], nutmeg: [0, 350], dragback: [30, 120], knock: [0, 0], soleroll: [30, 120], elastico: [60, 250], roulette: [60, 250], rainbow: [100, 400], sombrero: [0, 400], juggle: [40, 40] } as Record<SkillKind, readonly [number, number]>,
-  pass: 30, wallPass: 150, heel: 100, steal: 80, tackle: 100, counter: 220, goal: 500, volley: 300, legs: 200, wallGoal: 300, afterSkill: 200, doffGoal: 500, breakDoff: 300,
-  window: 3.2, maxMult: 5, doff: 2600, doffTime: 7,
+  pass: 30, wallPass: 150, heel: 100, steal: 80, tackle: 100, counter: 220, goal: 500, volley: 300, legs: 200, power: 250, wallGoal: 300, afterSkill: 200, doffGoal: 500, breakDoff: 300,
+  window: 3.2, maxMult: 5, doff: 1500, doffTime: 8,
 } as const;
 
 export type EPhase = 'kickoff' | 'play' | 'goal' | 'restart' | 'half' | 'over';
@@ -203,9 +205,9 @@ export class CampEngine {
   readonly style: [number, number] = [0, 0];
   readonly doff: [{ m: number; until: number }, { m: number; until: number }] = [{ m: 0, until: 0 }, { m: 0, until: 0 }];
   private combo: [{ n: number; until: number; recent: string[] }, { n: number; until: number; recent: string[] }] = [{ n: 0, until: 0, recent: [] }, { n: 0, until: 0, recent: [] }];
-  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false; private shotX = 0; private shotZ = 0;
+  private wallAt = -9; private shotAir = false; private shotWall = false; private shotLegs = false; private shotPower = false; private shotX = 0; private shotZ = 0;
   /** Petit Camp (small goals): the street's game — Style, DOFF, the chained moves. */
-  get street() { return this.P.post < 1.5; }
+  get street() { return !!this.P.street; }
   /** Whether `team`'s DOFF burns now. */
   doffOn(team: 0 | 1) { return this.t < this.doff[team].until; }
   /** The set piece: its team, taker, spot and kind. */
@@ -418,7 +420,9 @@ export class CampEngine {
     if (throwIn) { this.throwLong = kind === 'lob'; kind = 'throw'; }
     p.st = ST.windup; p.t = 0; p.hit = false; p.k = KICK_KINDS.indexOf(kind); p.kPow = power; p.kDir = dir; p.kTo = to; p.want = -1; p.man = false;
     // (quick: a strike is on its way a tenth of a second after the press, a full one a little later)
-    p.d = throwIn ? 0.2 : kind === 'shot' || kind === 'clear' ? 0.07 + 0.06 * power : kind === 'lob' ? 0.12 : kind === 'through' ? 0.09 : 0.07;
+    // (Petit Camp — a full □: the power shot, « frappe ». A longer back-lift — time to get a foot in — then struck through the ball)
+    const frappe = this.street && kind === 'shot' && power >= POWER_SHOT && this.ball.h < 0.3;
+    p.d = throwIn ? 0.2 : frappe ? 0.3 : kind === 'shot' || kind === 'clear' ? 0.07 + 0.06 * power : kind === 'lob' ? 0.12 : kind === 'through' ? 0.09 : 0.07;
     // the foot nearer the ball's side
     const lat = (b.x - p.x) * Math.cos(dir) - (b.z - p.z) * Math.sin(dir);
     p.side = lat >= 0 ? 1 : -1;
@@ -564,7 +568,7 @@ export class CampEngine {
       }
       dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));
       // (a small goal from range is a hard target for anyone — a person too: the further out and the faster he runs, the wider it may go)
-      if (this.street) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 4) * 0.09, 0, 0.45) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
+      if (this.street && this.P.post < 1.5) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 4) * 0.09, 0, 0.45) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
       speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
@@ -575,8 +579,11 @@ export class CampEngine {
       // a full strike dips (topspin): it comes down under the bar instead of over it
       if (pow > 0.8 && this.P.post >= 1.5) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
       if (this.street && this.doffOn(p.team)) speed *= 1.12;
+      const frappe = this.street && pow >= POWER_SHOT && !air;
+      if (frappe) { speed = Math.max(speed, 27) * 1.12; lift *= 0.85; }
+      this.shotPower = frappe;
       this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1; this.shotAir = b.h > 0.3; this.shotWall = false; this.shotLegs = false; this.shotX = b.x; this.shotZ = b.z;
-      this.emit('shot', { who: p.id, team: p.team });
+      this.emit('shot', { who: p.id, team: p.team, ...(frappe ? { d: 'power' } : {}) });
     } else {
       dir += err(0.06 * sloppy); speed = 12 + 10 * pow; lift = 3 + 4 * pow; this.pass = null;
       this.emit('pass', { who: p.id, team: p.team, d: 'clear' });
@@ -805,7 +812,7 @@ export class CampEngine {
    *  the big ones, quicker and harder to read, its strikes harder and truer, its Style doubled. Lose the ball and it is out. */
   private lightDoff(p: EPlayer) {
     const D = this.doff[p.team];
-    if (!this.street || this.phase !== 'play' || D.m < 1 || this.doffOn(p.team) || this.owner !== p.id) return;
+    if (!this.street || this.phase !== 'play' || D.m < 1 || this.doffOn(p.team) || this.ownerTeam() === ((1 - p.team) as 0 | 1)) return;
     D.until = this.t + STYLE.doffTime; D.m = 0;
     this.emit('doff', { team: p.team, who: p.id, d: 'on' });
   }
@@ -1100,6 +1107,7 @@ export class CampEngine {
         if (this.rand() < (STREET_LEGS[this.levelFor(p.team)] + (moving ? 0.2 : 0) + (this.doffOn(this.lastTeam as 0 | 1) ? 0.15 : 0)) * near) { p.ghost = this.t + 0.35; this.shotLegs = true; continue; }
         p.ghost = 0;
       }
+      if (this.street && this.shotPower && this.t - this.shotAt < 1.2 && p.team !== this.lastTeam && !p.keeper) this.fall(p, 0.5, true);   // (a power shot takes the man it hits off his feet)
       b.x = p.x + nx * R; b.z = p.z + nz * R;
       b.vx -= 1.42 * vn * nx; b.vz -= 1.42 * vn * nz; b.vx *= 0.8; b.vz *= 0.8;
       if (b.h > 0.5) b.vh = Math.max(b.vh, 1.5);
@@ -1334,8 +1342,8 @@ export class CampEngine {
     if (real && this.street) {
       // the goal's Style: the strike itself, how it was struck (a volley, off the wall), what came just before (a move), a DOFF goal
       const sc = this.byId.get(who)!, hot = this.doffOn(team), struck = this.shotBy === who && this.t - this.shotAt < 4;
-      const what = hot ? 'but-doff' : struck && this.shotWall ? 'but-mur' : struck && this.shotAir ? 'volee' : struck && this.shotLegs ? 'but-pont' : this.t - sc.skillAt < 3 ? 'geste-but' : 'but';
-      this.award(team, who, what, STYLE.goal + (hot ? STYLE.doffGoal : 0) + (struck && this.shotWall ? STYLE.wallGoal : 0) + (struck && this.shotAir ? STYLE.volley : 0) + (struck && this.shotLegs ? STYLE.legs : 0) + (this.t - sc.skillAt < 3 ? STYLE.afterSkill : 0));
+      const what = hot ? 'but-doff' : struck && this.shotWall ? 'but-mur' : struck && this.shotAir ? 'volee' : struck && this.shotPower ? 'frappe' : struck && this.shotLegs ? 'but-pont' : this.t - sc.skillAt < 3 ? 'geste-but' : 'but';
+      this.award(team, who, what, STYLE.goal + (hot ? STYLE.doffGoal : 0) + (struck && this.shotWall ? STYLE.wallGoal : 0) + (struck && this.shotAir ? STYLE.volley : 0) + (struck && this.shotLegs ? STYLE.legs : 0) + (struck && this.shotPower ? STYLE.power : 0) + (this.t - sc.skillAt < 3 ? STYLE.afterSkill : 0));
       if (hot) { this.doff[team].until = 0; this.emit('doff', { team, who, d: 'goal' }); }
     }
     for (const c of this.combo) { c.n = 0; c.until = 0; c.recent.length = 0; }

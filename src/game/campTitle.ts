@@ -259,6 +259,7 @@ class CampTitle implements GameModule {
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
           ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
+          ${grand ? '' : step('rules', 'Règles', `${P.keepers ? 'Gardiens' : 'Sans gardien'} · ${P.walls ? 'rebonds' : 'lignes'}`, P.keepers ? 'Buts 3 × 2 m' : 'Petits buts')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
           ${step('cam', 'Caméra', CAM_LABEL[cam.preset])}
           <button type="button" class="ct-step ct-row-btn" data-act="player"><span class="ct-step-l">Joueur</span><span class="ct-step-v"><b>${esc(A.name)}</b><small>${esc(best2(archAttr(P.arch)))}</small></span><span class="ct-chev">›</span></button>
@@ -289,13 +290,14 @@ class CampTitle implements GameModule {
       const mv = (k: string, a: string, b: string) => `<tr><td><span class="ct-key ct-key-w">${k}</span></td><td>${a}</td><td>${b}</td></tr>`;
       body = `${head('menu', 'Petit Camp', 'Gestes')}
         <table class="ct-keys ct-moves"><tr><th>Geste +</th><th>Le geste</th><th>Enchaîné</th></tr>
-          ${mv('↑', 'Petit pont · poussette', 'Sombrero · arc-en-ciel')}
-          ${mv('↗', 'Passement de jambes', 'Élastique')}
-          ${mv('→', 'Semelle', 'Roulette <small>esquive un tacle</small>')}
-          ${mv('↓', 'Râteau', 'Râteau')}
-          ${mv('·', 'Jongle <small>à l’arrêt</small>', 'puis □ : volée')}
+          ${mv('↑', 'Petit pont <small>entre ses jambes</small>', 'Baobab <small>par-dessus lui</small> · Gorée <small>l’arc-en-ciel</small>')}
+          ${mv('↗', 'Faux-Lion <small>la feinte de corps</small>', 'Sabar <small>l’élastique</small>')}
+          ${mv('→', 'La Vague <small>la semelle</small>', 'Mbalax <small>la roulette : esquive un tacle</small>')}
+          ${mv('↓', 'Reflux <small>le râteau</small>', 'Reflux')}
+          ${mv('•', 'Jongle <small>à l’arrêt</small>', 'puis □ : volée')}
+          ${mv('□', 'Tenu à fond : Frappe <small>renverse celui qui la contre</small>', '')}
         </table>
-        <p class="ct-note"><b>Style</b> — chaque geste réussi rapporte ; enchaînés sans perdre le ballon, ils se multiplient (×2 … ×5). Le même geste répété vaut moitié moins.<br><b>DOFF</b> — la jauge pleine, ballon au pied : <span class="ct-key ct-key-w">Sprint + Geste</span>. Sept secondes de folie : gestes plus forts, frappes plus dures, Style doublé. Perds le ballon et c’est fini.</p>`;
+        <p class="ct-note"><b>Style</b> — chaque geste réussi rapporte ; enchaînés sans perdre le ballon, ils se multiplient (×2 … ×5). Le même geste répété vaut moitié moins.<br><b>DOFF</b> — la jauge pleine et le ballon à ton équipe : le bouton <span class="ct-key ct-key-w">DOFF</span>. Huit secondes de folie : gestes plus forts, frappes plus dures, Style doublé. Perds le ballon et c’est fini.</p>`;
     } else {
       const row = (k: string, cls: string, a: string, b: string) => `<tr><td><span class="ct-key ${cls}">${k}</span></td><td>${a}</td><td>${b}</td></tr>`;
       body = `${head('settings', 'Manette', 'Commandes')}
@@ -352,6 +354,7 @@ class CampTitle implements GameModule {
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
       case 'mode': grandCamp.setSoloPrefs({ mode: cyc(['first5', 'timed', 'practice'] as const, P.mode) }); break;
+      case 'rules': { const i = ((P.keepers ? 2 : 0) + (P.walls ? 0 : 1) + d + 4) % 4; grandCamp.setSoloPrefs({ keepers: i >= 2, walls: i % 2 === 0 }); this.refilm(); break; }
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, P.level + d)) as 0 | 1 | 2 }); break;
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;

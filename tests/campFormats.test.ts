@@ -124,3 +124,35 @@ describe('Petit Camp: the street game — chained moves, Style, DOFF, cages', ()
     expect(pitchFor('petit3', 'plateau').walls).toBeGreaterThan(2); expect(pitchFor('petit3', 'pikine').walls).toBeUndefined(); expect(pitchFor('grand7', 'plateau').walls).toBeUndefined();
   });
 });
+
+describe('Petit Camp: the court\'s options — rebounds, rounded corners, keepers, the power shot', () => {
+  it('boards round an open court: the ball stays in, and a ball driven into a corner comes back out of it', () => {
+    const P = pitchFor('petit3', 'pikine', { walls: true });
+    expect(P.walls).toBeGreaterThan(2); expect(P.round).toBeGreaterThan(1); expect(pitchFor('petit3', 'plateau', { walls: true }).round).toBe(0); expect(pitchFor('petit3', 'plateau', { walls: false }).walls).toBeUndefined();
+    const b = newBall(); b.dims = P; b.x = P.hx - 3; b.z = P.hz - 3; b.vx = 9; b.vz = 9;
+    let far = 0;
+    for (let i = 0; i < 240; i++) { stepBall(b, 1 / 60); far = Math.max(far, Math.hypot(Math.max(0, Math.abs(b.x) - (P.hx - P.round!)), Math.max(0, Math.abs(b.z) - (P.hz - P.round!)))); }
+    expect(far).toBeLessThanOrEqual(P.round! + 0.01);                                   // never beyond the arc
+    expect(b.x).toBeLessThan(P.hx - 1.5); expect(b.z).toBeLessThan(P.hz - 1.5);          // and back out toward the middle
+  });
+  it('with keepers: a keeper each in a 3 × 2 m goal, still the street game', () => {
+    const m = new CampMatch([], { seed: 4, format: 'petit3', keepers: true, seconds: 60, goals: 99 }), e = m.sim;
+    expect(e.players.filter(p => p.keeper).length).toBe(2); expect(2 * e.P.post).toBeCloseTo(3); expect(e.P.bar).toBeCloseTo(2);
+    expect(e.street).toBe(true); expect(smallGoal(e.P)).toBe(false);
+    expect(new CampMatch([], { seed: 4, format: 'petit3' }).sim.players.some(p => p.keeper)).toBe(false);
+  });
+  it('a full □ is the power shot: a longer wind-up, a harder strike', () => {
+    const shot = (pw: number) => {
+      const m = new CampMatch([{ sid: 1, team: 0 }], { seed: 5, format: 'petit3' }), e = m.sim, p = e.players.find(q => q.human)!;
+      for (const q of e.players) if (q !== p) { q.x = -11; q.z = (q.id % 5) - 6; }
+      const E = e as unknown as { ball: { x: number; z: number; vx: number; vz: number; h: number; vh: number }; owner: number; last: number; lastTeam: number; phase: string };
+      p.x = 2; p.z = 0; p.f = Math.PI / 2; E.phase = 'play'; E.ball.x = 2.4; E.ball.z = 0; E.ball.vx = E.ball.vz = E.ball.vh = 0; E.ball.h = 0; E.owner = p.id; E.last = p.id; E.lastTeam = 0;
+      e.input(p.id, 1, 0); e.ask(p.id, 'shot', pw);
+      let t = 0, ev: string | undefined, sp = 0;
+      for (let i = 0; i < 60 && ev === undefined; i++) { const out = m.stepOnce(); t = i; const s = out.find(v => v.k === 'shot'); if (s) { ev = s.d ?? ''; sp = Math.hypot(E.ball.vx, E.ball.vz); } }
+      return { t, ev, sp };
+    };
+    const soft = shot(0.6), hard = shot(1);
+    expect(soft.ev).toBe(''); expect(hard.ev).toBe('power'); expect(hard.t).toBeGreaterThan(soft.t + 6); expect(hard.sp).toBeGreaterThan(soft.sp + 5);
+  });
+});

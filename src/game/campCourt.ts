@@ -451,3 +451,55 @@ export function buildCourt(id: string, P: PitchDims, cx: number, cz: number, qua
   } else { const fill = new THREE.HemisphereLight(0xfff1dc, L.around, cid === 'corniche' ? 0.5 : 0.4); fill.name = 'camp_court_fill'; group.add(fill); }
   return { group, mood, dispose() { group.removeFromParent(); for (const d of disp) d.dispose(); } };
 }
+
+/**
+ * Boards put round an open court so the ball comes back (Petit Camp's « rebonds » on a court that is not a cage): painted planks a metre high and
+ * a light net above them to the walls' height, the corners rounded (PitchDims.round), the goals' mouths left open. One group, two draw calls.
+ */
+export function buildBoards(P: PitchDims, colour: number, trim: number): { group: THREE.Group; dispose(): void } {
+  const group = new THREE.Group(); group.name = 'camp_boards';
+  const hx = P.hx + 0.11, hz = P.hz + 0.11, rc = Math.max(0, P.round ?? 0), BH = 1, top = P.walls ?? 3.2, open = P.post + 0.16, lint = P.bar + 0.08;
+  // the line the boards follow: a rounded rectangle, counter-clockwise from the +x end's lower corner
+  const pts: [number, number][] = [], N = 5;
+  for (const [sx, sz, a0] of [[1, -1, -Math.PI / 2], [1, 1, 0], [-1, 1, Math.PI / 2], [-1, -1, Math.PI]] as const) {
+    if (rc <= 0) { pts.push([sx * hx, sz * hz]); continue; }
+    for (let i = 0; i <= N; i++) { const a = a0 + (i / N) * Math.PI / 2; pts.push([sx * (hx - rc) + Math.cos(a) * rc, sz * (hz - rc) + Math.sin(a) * rc]); }
+  }
+  const solid: THREE.BufferGeometry[] = [], rail: THREE.BufferGeometry[] = [], npos: number[] = [], nuv: number[] = [];
+  const wall = (ax: number, az: number, bx: number, bz: number, y0: number, y1: number, list: THREE.BufferGeometry[], t: number) => {
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.02 || y1 - y0 < 0.02) return;
+    const g = new THREE.BoxGeometry(L, y1 - y0, t); g.rotateY(-Math.atan2(bz - az, bx - ax)); g.translate((ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2); list.push(g);
+  };
+  const net = (ax: number, az: number, bx: number, bz: number, y0: number) => {
+    const L = Math.hypot(bx - ax, bz - az), S = 0.14; if (L < 0.02 || top - y0 < 0.05) return;
+    npos.push(ax, y0, az, bx, y0, bz, bx, top, bz, ax, y0, az, bx, top, bz, ax, top, az); nuv.push(0, 0, L / S, 0, L / S, (top - y0) / S, 0, 0, L / S, (top - y0) / S, 0, (top - y0) / S);
+  };
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], end = Math.abs(ax) > hx - 0.01 && Math.abs(bx) > hx - 0.01;
+    if (end) {
+      // an end: the board either side of the goal's mouth, a lintel over it if the bar is below the boards' top; the net runs over the mouth
+      const lo = Math.min(az, bz), hi = Math.max(az, bz);
+      if (lo < -open) wall(ax, lo, ax, Math.min(hi, -open), 0, BH, solid, 0.1);
+      if (hi > open) wall(ax, Math.max(lo, open), ax, hi, 0, BH, solid, 0.1);
+      if (lint < BH) wall(ax, Math.max(lo, -open), ax, Math.min(hi, open), lint, BH, solid, 0.1);
+      net(ax, lo, ax, Math.min(hi, -open), BH); net(ax, Math.max(lo, open), ax, hi, BH); net(ax, Math.max(lo, -open), ax, Math.min(hi, open), Math.max(BH, lint));
+    } else { wall(ax, az, bx, bz, 0, BH, solid, 0.1); net(ax, az, bx, bz, BH); }
+    wall(ax, az, bx, bz, BH, BH + 0.06, rail, 0.14); wall(ax, az, bx, bz, top - 0.05, top, rail, 0.05);
+    // a post at each joint
+    const p = new THREE.CylinderGeometry(0.035, 0.035, top, 6); p.translate(ax, top / 2, az); rail.push(p);
+  }
+  const disp: { dispose(): void }[] = [];
+  const bm = new THREE.MeshLambertMaterial({ color: colour }), rm = new THREE.MeshLambertMaterial({ color: trim }); disp.push(bm, rm);
+  // (the planks' colour on the boards, the trim on the rail and posts: one merged mesh, coloured by vertex)
+  const paint = (g: THREE.BufferGeometry, c: number) => { const col = new THREE.Color(c), n = g.getAttribute('position').count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const all = mergeGeometries([...solid.map(g => paint(g.toNonIndexed(), colour)), ...rail.map(g => paint(g.toNonIndexed(), trim))], false)!;
+  for (const g of [...solid, ...rail]) g.dispose();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); disp.push(all, mat);
+  const mesh = new THREE.Mesh(all, mat); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+  const c = document.createElement('canvas'); c.width = c.height = 16; const g2 = c.getContext('2d')!; g2.fillStyle = '#fff'; g2.fillRect(0, 0, 16, 2); g2.fillRect(0, 0, 2, 16);
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.NearestFilter;
+  const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(npos, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(nuv, 2)); ng.computeVertexNormals();
+  const nm = new THREE.MeshBasicMaterial({ color: 0xf1efe6, map: tex, alphaTest: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }); disp.push(tex, ng, nm);
+  group.add(new THREE.Mesh(ng, nm));
+  return { group, dispose() { group.removeFromParent(); for (const d of disp) d.dispose(); } };
+}

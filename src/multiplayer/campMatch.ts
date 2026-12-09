@@ -34,7 +34,7 @@ export interface CampMatchOptions { seed?: number; seconds?: number; goals?: num
   /** A keeper in each goal (the format's say when unset; true without a format). */
   keepers?: boolean;
   /** The court played on (a district's id: src/multiplayer/campFormats.ts COURTS) — a Petit Camp cage has walls. */
-  court?: string }
+  court?: string; walls?: boolean }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
@@ -75,7 +75,7 @@ export class CampMatch {
     this.perSide = Math.max(1, Math.min(10, o.perSide ?? F?.perSide ?? Math.max(count[0], count[1], 1)));
     const formation = o.formation ?? F?.formations[0];
     const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface,
-      pitch: o.format ? pitchFor(o.format, o.court) : undefined, offside: o.offside ?? F?.offside, formation });
+      pitch: o.format ? pitchFor(o.format, o.court, { walls: o.walls, keepers: F?.experience === 'petit' ? !!o.keepers : undefined }) : undefined, offside: o.offside ?? F?.offside, formation });
     let ai = CAMP_AI_SID;
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them

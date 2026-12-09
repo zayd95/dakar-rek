@@ -154,7 +154,7 @@
 .chud-doff { position: absolute; left: 50%; bottom: calc(22px + var(--sa-b, 0px)); transform: translateX(-50%) scale(.6); display: flex; flex-direction: column; align-items: center; justify-content: center;
   width: 84px; height: 84px; border-radius: 50%; border: 2px solid #ffd24a; background: radial-gradient(circle at 50% 35%, #ff8a2a, #b8320f 70%); color: #fff; opacity: 0; pointer-events: none;
   transition: opacity .2s, transform .25s cubic-bezier(.2, .9, .2, 1.4); box-shadow: 0 0 0 0 rgba(255, 180, 60, .7); touch-action: none; -webkit-tap-highlight-color: transparent; }
-.chud-doff.on { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); animation: chDoff 1s ease-out infinite; }
+.chud-doff.on { display: none; opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); animation: chDoff 1s ease-out infinite; }
 .chud-doff > b { font-family: var(--ch-head); font-weight: 400; font-size: 26px; letter-spacing: .08em; line-height: 1; }
 .chud-doff > small { font-weight: 700; font-size: 8px; letter-spacing: .2em; text-transform: uppercase; opacity: .85; margin-top: 2px; }
 @keyframes chDoff { 0% { box-shadow: 0 0 0 0 rgba(255, 180, 60, .7); } 100% { box-shadow: 0 0 0 22px rgba(255, 180, 60, 0); } }
@@ -169,3 +169,14 @@
   .chud-pop { top: 22%; } .chud-pp > b { font-size: 16px; } .chud-pp.big > b { font-size: 22px; } .chud-pp > i { font-size: 16px; }
   .chud-doff { width: 66px; height: 66px; bottom: calc(12px + var(--sa-b, 0px)); } .chud-doff > b { font-size: 20px; }
 }
+
+/* how to do the moves: GESTE + the stick */
+.chud-hint { position: absolute; left: 44%; bottom: calc(6px + var(--sa-b, 0px)); transform: translateX(-50%); display: none; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 2px;
+  background: var(--ch-glass); white-space: nowrap; pointer-events: none; }
+.chud-hint.on { display: flex; }
+.chud-hint > small { font-weight: 700; font-size: 8px; letter-spacing: .2em; text-transform: uppercase; opacity: .6; margin-right: 2px; }
+.chud-hint > span { display: flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; }
+.chud-hint > span > i { font-style: normal; min-width: 16px; height: 16px; padding: 0 3px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px;
+  background: rgba(242, 236, 225, .16); font-size: 10px; font-weight: 800; }
+.chud-hint.chain { box-shadow: inset 0 -2px 0 #ffd24a; } .chud-hint.chain > small, .chud-hint.chain > span > i { color: #ffd24a; opacity: 1; }
+@media (max-width: 720px) { .chud-hint { bottom: calc(6px + var(--sa-b, 0px)); gap: 4px; } .chud-hint > span { font-size: 9.5px; } }

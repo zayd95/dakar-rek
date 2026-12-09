@@ -72,6 +72,17 @@ export const CLIPS: ClipDef[] = [
     [0.66, pose([0, -6, 16], leg('L', -6, 40, 26, 2, 2), leg('R', 26, 22, 2, 2, 4), arm('L', 12, 30, 30), arm('R', 14, 30, 12), trunk(10, 6, 0, 8))],
     [0.82, READY()],
   ] },
+  // the power shot (« frappe »): a long back-lift with the whole body wound up — the standing leg sunk, the arm flung out, the chest opened — then
+  // struck through the ball and carried off the ground by it
+  { name: 'PowerShot', dur: 1.0, contact: 0.5, keys: [
+    [0, READY(3)],
+    [0.16, pose([0, -9, -6], leg('L', 20, 30, -12, 6, 2), leg('R', -20, 70, 20, 8, 6), arm('L', 20, 30, 60), arm('R', -10, 40, 30), trunk(4, -10, 0, 10))],
+    [0.34, pose([0, -15, -8], leg('L', 30, 48, -18, 6, 2), leg('R', -58, 124, 40, 10, 8), arm('L', 44, 24, 96), arm('R', -34, 50, 34), trunk(-6, -26, -6, 8))],
+    [0.46, pose([0, -12, 2], leg('L', 26, 38, -16, 4, 2), leg('R', 16, 40, 40, 2, 4), arm('L', 36, 30, 80), arm('R', 4, 44, 26), trunk(18, 4, 0, 22))],
+    [0.6, pose([0, 6, 18], leg('L', 2, 50, 34, 2, 2), leg('R', 96, 20, 34, -4, 2), arm('L', 10, 36, 40), arm('R', 40, 40, 30), trunk(22, 22, 4, 10))],
+    [0.78, pose([0, -8, 22], leg('L', -14, 50, 20, 2, 2), leg('R', 34, 40, 0, 2, 4), arm('L', 12, 30, 30), arm('R', 16, 30, 16), trunk(14, 10, 0, 8))],
+    [1.0, READY()],
+  ] },
   // the ball thrown back in: both hands behind the head, the back arched, thrown over with the trunk
   { name: 'ThrowIn', dur: 0.9, contact: 0.5, keys: [
     [0, READY()],
@@ -299,7 +310,7 @@ export function buildClip(c: ClipDef, b: BindData): THREE.AnimationClip {
   return new THREE.AnimationClip(c.name, c.dur, tracks);
 }
 /** Every clip of the library (and the left-footed mirrors of the one-footed moves) for one body. */
-export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'Tackle', 'Slide', 'Trap', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
+export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'PowerShot', 'Tackle', 'Slide', 'Trap', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
 export function buildLibrary(b: BindData): Map<string, { clip: THREE.AnimationClip; def: ClipDef }> {
   const m = new Map<string, { clip: THREE.AnimationClip; def: ClipDef }>();
   for (const c of CLIPS) { m.set(c.name, { clip: buildClip(c, b), def: c }); if (ONE_FOOTED.has(c.name)) { const mc = mirror(c); m.set(mc.name, { clip: buildClip(mc, b), def: mc }); } }

@@ -178,6 +178,7 @@ export class CampHud {
       '</div>' +
       '<div class="chud-sty" aria-hidden="true"><b class="chud-sp p0">0</b><span class="chud-dm d0"><i></i></span><em>STYLE</em><span class="chud-dm d1"><i></i></span><b class="chud-sp p1">0</b></div>' +
       '<div class="chud-pop" aria-live="off"></div>' +
+      '<div class="chud-hint" aria-hidden="true"></div>' +
       '<button type="button" class="chud-doff" aria-label="DOFF"><b>DOFF</b><small>prêt</small></button>' +
       '<div class="chud-burn" aria-hidden="true"></div>' +
       '<div class="chud-bn" aria-live="polite"></div>' +
@@ -254,6 +255,21 @@ export class CampHud {
     const hot = mine !== null && v.burn[mine] > 0, theirs = mine !== null && v.burn[1 - mine] > 0;
     this.burnEl?.classList.toggle('on', hot); this.burnEl?.classList.toggle('theirs', !hot && theirs);
   }
+  private hintEl: HTMLElement | null = null; private hintMode = 'off';
+  /** How to do the moves, on screen: what GESTE gives with each direction of the stick now (`chain`: the bigger moves; `air`: the ball is up). */
+  hint(mode: 'off' | 'base' | 'chain' | 'air') {
+    const h = this.hintEl ?? (this.hintEl = this.el?.querySelector<HTMLElement>('.chud-hint') ?? null);
+    if (!h || mode === this.hintMode) return;
+    this.hintMode = mode;
+    h.className = `chud-hint${mode === 'off' ? '' : ' on'}${mode === 'chain' ? ' chain' : ''}`;
+    if (mode === 'off') return;
+    const M: Record<string, [string, string][]> = {
+      base: [['↑', 'Petit pont'], ['↗', 'Faux-Lion'], ['→', 'La Vague'], ['↓', 'Reflux'], ['•', 'Jongle']],
+      chain: [['↑', 'Baobab · Gorée'], ['↗', 'Sabar'], ['→', 'Mbalax']],
+      air: [['↑', 'Baobab'], ['•', 'Jongle'], ['□', 'Volée']],
+    };
+    h.innerHTML = `<small>${mode === 'chain' ? 'Enchaîne' : 'Geste'}</small>` + M[mode].map(([k, n]) => `<span><i>${k}</i>${n}</span>`).join('');
+  }
   /** A Style moment: the move's name, its points and the chain. */
   pop(v: StylePop) {
     const box = this.popEl; if (!box) return;
@@ -261,8 +277,8 @@ export class CampHud {
     const row = document.createElement('div');
     row.className = `chud-pp${v.mine ? '' : ' theirs'}${v.big ? ' big' : ''}${v.mult >= 3 ? ' hot' : ''}`;
     const t = document.createElement('b'); t.textContent = v.text.toUpperCase();
-    const s = document.createElement('span'); s.textContent = `+${v.pts}`;
-    row.appendChild(t); row.appendChild(s);
+    row.appendChild(t);
+    if (v.pts > 0) { const s = document.createElement('span'); s.textContent = `+${v.pts}`; row.appendChild(s); }
     if (v.mult > 1) { const m = document.createElement('i'); m.textContent = `×${v.mult}`; row.appendChild(m); }
     if (v.cheer) { const c = document.createElement('em'); c.textContent = v.cheer; row.appendChild(c); }
     box.appendChild(row);
