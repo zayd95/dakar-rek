@@ -1,4 +1,5 @@
 import { rng } from '../core/rng';
+import { decodeTouchSkill } from './campTouch';
 import { FORMATIONS } from './campFormats';
 import { ATTR_K, BALL_R, PITCH, type PitchDims, ROLL, SURFACE, ballPath, newBall, passSpeed, stepBall, type Ball, type BallEvent, type Surface } from '../game/footballSim';
 
@@ -331,7 +332,12 @@ export class CampEngine {
     }
     const can = this.canKick(p, k === 'shot');
     if (k === 'skill') {
-      if ((can || (this.street && this.owner === p.id && this.canKick(p, true))) && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p);
+      const touch = this.street && p.human && decodeTouchSkill(power) !== null;
+      if (touch && this.owner === p.id && fresh && (!can && !this.canKick(p, true) || this.t - p.skillAt < (this.doffOn(p.team) ? 0.3 : 0.4))) {
+        p.ask = { k, p: power, aim: p.aim, until: this.t + 0.6 }; return;
+      }
+      if ((can || (this.street && this.owner === p.id && this.canKick(p, true))) && (this.owner === p.id || this.ownerTeam() !== ((1 - p.team) as 0 | 1))) return this.skill(p, power);
+      if (touch) return; // a buffered touch skill must never become an accidental tackle
       if (this.setPiece()) return;
       if (this.ownerTeam() === p.team && this.owner !== p.id) return;         // a teammate has it: nothing to tackle
       return this.tackle(p, false);
@@ -658,11 +664,12 @@ export class CampEngine {
   }
 
   // ------------------------------------------------------------------ skill moves
-  private skill(p: EPlayer) {
+  private skill(p: EPlayer, power = 0.6) {
     const street = this.street, hot = street && this.doffOn(p.team);
     if (this.t - p.skillAt < (hot ? 0.3 : street ? 0.4 : 0.55)) return;
     const stick = hyp(p.mx, p.mz) > 0.3, chain = street && (hot || this.t - p.skillAt < 1.8);
-    const b = this.ball, rel = stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
+    const gesture = street && p.human ? decodeTouchSkill(power) : null;
+    const b = this.ball, rel = gesture === 'left' ? -Math.PI / 2 : gesture === 'right' ? Math.PI / 2 : gesture === 'down' ? Math.PI : gesture ? 0 : stick ? wrap(p.aim - p.f) : 0, fx = Math.sin(p.f), fz = Math.cos(p.f);
     // the defender in front, if one is close
     let opp: EPlayer | null = null, od = 2.7;
     for (const o of this.players) {
@@ -675,13 +682,17 @@ export class CampEngine {
     if (!street) kind = ar >= 2.1 ? 'dragback' : ar >= 0.4 ? 'stepover' : man && od > 0.9 ? 'nutmeg' : 'knock';
     // Petit Camp: the stick picks the move, a move chained on another (or under DOFF) is its bigger sister
     else if (b.h > 0.45) kind = man && ar < 1.2 ? 'sombrero' : 'juggle';                    // the ball in the air: kept up, or over his head
+    else if (gesture === 'up') kind = man ? 'sombrero' : 'rainbow';
+    else if (gesture === 'down') kind = 'dragback';
+    else if (gesture === 'left' || gesture === 'right') kind = chain ? 'roulette' : 'soleroll';
+    else if (gesture === 'tap') kind = man && od > 0.9 ? 'nutmeg' : chain ? 'elastico' : 'stepover';
     else if (!stick && hyp(p.vx, p.vz) < 2.6) kind = 'juggle';
     else if (ar >= 2.2) kind = 'dragback';
     else if (ar >= 1.2) kind = chain ? 'roulette' : 'soleroll';
     else if (ar >= 0.45) kind = chain ? 'elastico' : 'stepover';
     else kind = man ? (chain || od <= 0.9 ? 'sombrero' : 'nutmeg') : chain ? 'rainbow' : 'knock';
     p.skillAt = this.t; p.k = SKILL_KINDS.indexOf(kind); p.hit = false; p.ask = null;
-    const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : p.aim;
+    const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : gesture ? p.f + rel : p.aim;
     p.lx = Math.sin(exit); p.lz = Math.cos(exit); p.side = rel >= 0 ? 1 : -1;
     this.stats.skills++;
     this.emit('skill', { who: p.id, team: p.team, d: kind });
@@ -800,7 +811,7 @@ export class CampEngine {
     c.recent.push(what); if (c.recent.length > 4) c.recent.shift();
     c.until = this.t + STYLE.window;
     this.style[team] += pts;
-    if (!hot) D.m = Math.min(1, D.m + pts / STYLE.doff);
+    if (!hot) D.m = Math.min(1, (Math.round(D.m * STYLE.doff) + pts) / STYLE.doff); // avoid a displayed 100% with a fractional shortfall
     this.emit('style', { team, who, d: `${what}:${pts}:${mult}:${this.style[team]}:${Math.round(D.m * 100)}` });
   }
   /** `team` lost the ball to `by`: its chain is over; its DOFF, if it burned, is put out (and that is worth something to the side that did it). */
@@ -812,7 +823,7 @@ export class CampEngine {
    *  the big ones, quicker and harder to read, its strikes harder and truer, its Style doubled. Lose the ball and it is out. */
   private lightDoff(p: EPlayer) {
     const D = this.doff[p.team];
-    if (!this.street || this.phase !== 'play' || D.m < 1 || this.doffOn(p.team) || this.ownerTeam() === ((1 - p.team) as 0 | 1)) return;
+    if (!this.street || this.phase !== 'play' || D.m < 1 - 1e-8 || this.doffOn(p.team) || this.ownerTeam() === ((1 - p.team) as 0 | 1)) return;
     D.until = this.t + STYLE.doffTime; D.m = 0;
     this.emit('doff', { team: p.team, who: p.id, d: 'on' });
   }
@@ -938,6 +949,7 @@ export class CampEngine {
       }
       if (p.ask && p.st === ST.free) {
         if (this.t > p.ask.until) p.ask = null;
+        else if (p.ask.k === 'skill' && this.street && p.human && decodeTouchSkill(p.ask.p) !== null && (this.owner !== p.id || !this.canKick(p, true) || this.t - p.skillAt < (this.doffOn(p.team) ? 0.3 : 0.4))) { if (this.owner !== p.id) p.ask = null; }
         else if (p.ask.k === 'skill' || this.canKick(p, p.ask.k === 'shot')) { const a = p.ask; p.ask = null; p.aim = hyp(p.mx, p.mz) > 0.15 ? p.aim : a.aim; this.act(p, a.k as Exclude<EAction, 'doff'>, a.p, false); }
       }
     }
