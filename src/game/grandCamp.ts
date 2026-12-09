@@ -125,7 +125,7 @@ const BW = new THREE.Vector3(), AXIS = new THREE.Vector3(), QB = new THREE.Quate
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** The controller's own blue, faded: my facing notch and the pass guide (the line, its arrowhead, the ring under the man it goes to). */
+/** The controller's own blue, faded: mine — my ring and its facing notch, the pass line from me. The man it goes to stays white. */
 const PAD_BLUE = 0x78bdf2;
 /** An angle brought into −π…π. */
 const wrapA = (a: number) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
@@ -250,7 +250,7 @@ class GrandCamp implements GameModule {
       m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.noLod = true; m.renderOrder = 2;
       return m;
     };
-    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, 0xffffff, 0.95); this.target = flat(0.45, 0.53, PAD_BLUE, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8); this.thru = flat(0.5, 0.74, 0xffd24a, 0.9);
+    this.blob = flat(0, 0.2, 0x000000, 0.32); this.ring = flat(0.52, 0.72, PAD_BLUE, 0.95); this.target = flat(0.45, 0.53, 0xffffff, 0.45); this.halo = flat(0.38, 0.52, 0xfff6c4, 0.8); this.thru = flat(0.5, 0.74, 0xffd24a, 0.9);
     { const m = this.ball.material as THREE.MeshLambertMaterial; if (m.emissive) m.emissive.setHex(0x4a4a4a); }   // read at night too
     // the way my body faces: a small notch on the ring's outer edge, in the ring's own white — part of the ring, not a floating arrow
     {
@@ -271,7 +271,7 @@ class GrandCamp implements GameModule {
       this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: PAD_BLUE, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       for (const m of [this.line, this.arrow]) { m.visible = false; m.userData.noLod = true; m.renderOrder = 3; }
       const ap = new THREE.BufferGeometry(); ap.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(ARC_N * 3), 3));
-      this.arc = new THREE.Points(ap, new THREE.PointsMaterial({ color: PAD_BLUE, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
+      this.arc = new THREE.Points(ap, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0, depthWrite: false }));
       this.arc.visible = false; this.arc.userData.noLod = true; this.arc.renderOrder = 3; this.arc.frustumCulled = false;
     }
     g.add(this.ball, this.blob, this.halo, this.ring, this.dirTip!, this.target, this.mark, this.line!, this.arrow!, this.arc!, this.thru!);
@@ -926,7 +926,7 @@ class GrandCamp implements GameModule {
     ring.position.set(pt.x + this.glide.x, PITCH_GRASS + 0.02, pt.z + this.glide.z);
     const charge = this.hold >= 0 ? clamp(this.hold / SHOT_FULL, 0, 1) : 0;
     ring.scale.setScalar(1 + charge * 0.55);
-    (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : 0xffffff);
+    (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : PAD_BLUE);
     // the notch turns with my body's real facing (eased, never a snap), and grows and colours with the ring
     const tip = this.dirTip;
     if (tip) {
