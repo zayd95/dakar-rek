@@ -1236,6 +1236,7 @@ class GrandCamp implements GameModule {
     // the look never changes; only the shot's dose fills □, and a held button shows held
     // Petit Camp: the DOFF button fills with the meter, and beats when it is ready
     const df = pad.querySelector<HTMLElement>('.cp-doff'), tm = this.myTeam(), st = !!this.dims().street && tm !== null;
+    pad.classList.toggle('touch-freestyle', st && this.feed?.kind === 'local');
     if (df) {
       const burn = st ? clamp((this.sty.burn[tm!] - performance.now()) / (STYLE.doffTime * 1000), 0, 1) : 0, m = st ? (burn > 0 ? burn : this.sty.meter[tm!]) : 0;
       const ready = st && burn <= 0 && m >= 1;
