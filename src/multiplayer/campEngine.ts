@@ -576,7 +576,8 @@ export class CampEngine {
       // (a small goal from range is a hard target for anyone — a person too: the further out and the faster he runs, the wider it may go)
       if (this.street && this.P.post < 1.5) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 4) * 0.09, 0, 0.45) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
-      speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
+      // (Petit Camp's shots are struck harder: a placed one still has pace, a full one is a rocket; Grand Camp's keepers keep the shots they know)
+      speed = this.street ? (14.5 + 15.5 * pow + 4.5 * (at.fin - 0.6)) * 1.12 : 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
       // a small goal: struck low — the ball must pass under a bar at the knee (it rises no higher than the bar on its way there)
       if (this.P.post < 1.5) { const T = D / Math.max(speed, 1); lift = Math.min(lift * 0.45, Math.max(0, (this.P.bar * (0.35 + 0.5 * this.rand()) - b.h + 4.9 * T * T) / Math.max(T, 0.05))); }
@@ -586,7 +587,7 @@ export class CampEngine {
       if (pow > 0.8 && this.P.post >= 1.5) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
       if (this.street && this.doffOn(p.team)) speed *= 1.12;
       const frappe = this.street && pow >= POWER_SHOT && !air;
-      if (frappe) { speed = Math.max(speed, 27) * 1.12; lift *= 0.85; }
+      if (frappe) { speed = Math.max(speed, 33) * 1.1; lift *= 0.8; }
       this.shotPower = frappe;
       this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1; this.shotAir = b.h > 0.3; this.shotWall = false; this.shotLegs = false; this.shotX = b.x; this.shotZ = b.z;
       this.emit('shot', { who: p.id, team: p.team, ...(frappe ? { d: 'power' } : {}) });
