@@ -156,7 +156,7 @@ describe('Grand Camp protocol: the match on the wire', () => {
     own: 1, ownTeam: 0, taker: -1, ctl: [[1, 100], [7, 7]],
   };
   it('a snapshot round-trips to the centimetre — the bodies’ states with it — and the client accepts what the server sends', () => {
-    expect(CAMP_VERSION).toBe(6);
+    expect(CAMP_VERSION).toBe(7);
     const w = encodeSnap(snap), back = decodeSnap(w);
     expect(back.k).toBe(1234); expect(back.clock).toBeCloseTo(61.3, 5); expect(back.phase).toBe('play'); expect(back.score).toEqual([2, 1]);
     expect(Math.abs(back.ball.x - 3.456)).toBeLessThan(0.006); expect(Math.abs(back.players[0].f - 1.5708)).toBeLessThan(0.006);

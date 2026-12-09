@@ -18,6 +18,7 @@ import { benchSeats, type Seat } from '../interact/seats';
  *  - Mermoz: a synthetic-turf five-a-side inside a terracotta kerb, steps for the spectators, two benches, a clipped hedge.
  *  - Almadies · Ngor: pale beach sand, blue tape for lines, rope between driftwood posts, two painted pirogues pulled up beside it, palms.
  */
+const CAMP_ONLY: boolean = (() => { try { return (import.meta as { env?: Record<string, string> }).env?.VITE_CAMP_STANDALONE === '1'; } catch { return false; } })();
 export const PITCH_SIZE = { w: 40, d: 30, run: 2 } as const;
 
 export type PitchLook = 'corniche' | 'pikine' | 'plateau' | 'mermoz' | 'almadies';
@@ -100,6 +101,8 @@ export function buildPitch(k: PitchKit, cx: number, cz: number, B: number, st: P
     merged(plain, marks, st.marks);
   }
   // the goals: two posts and a bar (the nets are the match's: src/game/football.ts)
+  // (the football game on its own plays Petit Camp on these grounds, with its own small goals — src/game/campStreet.ts: no big frames there)
+  if (CAMP_ONLY) { DRESS[st.look]?.(k, cx, cz, B); return; }
   const bands = st.post.length, bh = 2.4 / bands;
   for (const sx of [-1, 1]) {
     for (const pz of [-3, 3]) for (let n = 0; n < bands; n++) plain.box(0.2, bh, 0.2, cx + sx * (w / 2), B + n * bh, cz + pz, st.post[n]);

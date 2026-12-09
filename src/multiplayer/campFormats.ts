@@ -3,7 +3,8 @@ import { PITCH, type PitchDims } from '../game/footballSim';
 /**
  * The four ways to play on the one football engine (src/multiplayer/campEngine.ts):
  *
- *  - Petit Camp — street football on the neighbourhoods' own pitches (40 × 30 m): 3 a side and 5 a side, a keeper each, no offside.
+ *  - Petit Camp — Senegal's street football: small goals (1.8 × 0.9 m, a metal frame), nobody in goal, a compact pitch marked inside the
+ *    neighbourhood's own ground (26 × 16 m at 3 a side, 34 × 22 m at 5 a side), no offside. Scoring is a matter of precision and combinations.
  *  - Grand Camp — the Navétanes: 7 a side on a 60 × 40 m ground, 11 a side on a full 100 × 64 m pitch, a keeper each, offside, formations.
  *
  * A format is data: the pitch and its goals, how many a side, the shapes a side may play, the rules, the match's length. The engine, the AI, the
@@ -33,26 +34,34 @@ export const FORMATIONS: Record<string, Formation> = {
 
 /** The pitches: the street pitch (src/game/footballSim.ts PITCH, the city's own), the 7-a-side ground, the full pitch. Goals: 6 × 2.48 m on the
  *  street, 5 × 2 m at 7 a side, 7.32 × 2.44 m at 11 a side. */
-export const PITCHES: Record<'street' | 'seven' | 'full', PitchDims> = {
+export const PITCHES: Record<'street' | 'mini3' | 'mini5' | 'seven' | 'full', PitchDims> = {
   street: PITCH,
+  // Petit Camp: the small goals (posts 1.8 m apart, the bar at 0.9 m, thin tube), the pitch sized to the players (about 70 m² each)
+  mini3: { hx: 13, hz: 8, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 14.6, ez: 9.6 },
+  mini5: { hx: 17, hz: 11, post: 0.9, postR: 0.03, bar: 0.9, net: 0.7, back: 0.45, ex: 18.6, ez: 12.6 },
   seven: { hx: 30, hz: 20, post: 2.5, postR: 0.08, bar: 2.0, net: 1.2, back: 1.3, ex: 32.5, ez: 22.5 },
   full: { hx: 50, hz: 32, post: 3.66, postR: 0.08, bar: 2.44, net: 1.6, back: 1.6, ex: 53, ez: 35 },
 };
 
 export interface FormatSpec {
   id: CampFormat; experience: 'petit' | 'grand'; label: string;
-  /** Outfield players a side (a keeper each besides). */
+  /** Outfield players a side (a keeper each besides, where the format has keepers). */
   perSide: number;
+  /** A keeper in each goal (Grand Camp); Petit Camp's small goals have none. */
+  keepers: boolean;
   pitch: PitchDims; offside: boolean;
   /** The shapes a side may choose (empty: the street's own, src/multiplayer/campEngine.ts FORMATION), the first is the default. */
   formations: readonly string[];
   seconds: number; goals: number;
 }
 export const FORMATS: Record<CampFormat, FormatSpec> = {
-  petit3: { id: 'petit3', experience: 'petit', label: '3 c 3', perSide: 3, pitch: PITCHES.street, offside: false, formations: [], seconds: 240, goals: 5 },
-  petit5: { id: 'petit5', experience: 'petit', label: '5 c 5', perSide: 5, pitch: PITCHES.street, offside: false, formations: [], seconds: 240, goals: 5 },
-  grand7: { id: 'grand7', experience: 'grand', label: '7 c 7', perSide: 6, pitch: PITCHES.seven, offside: true, formations: ['2-3-1', '3-2-1', '2-2-2'], seconds: 360, goals: 99 },
-  grand11: { id: 'grand11', experience: 'grand', label: '11 c 11', perSide: 10, pitch: PITCHES.full, offside: true, formations: ['4-3-3', '4-4-2', '4-2-3-1'], seconds: 480, goals: 99 },
+  petit3: { id: 'petit3', experience: 'petit', label: '3 c 3', perSide: 3, keepers: false, pitch: PITCHES.mini3, offside: false, formations: [], seconds: 240, goals: 5 },
+  petit5: { id: 'petit5', experience: 'petit', label: '5 c 5', perSide: 5, keepers: false, pitch: PITCHES.mini5, offside: false, formations: [], seconds: 240, goals: 5 },
+  grand7: { id: 'grand7', experience: 'grand', label: '7 c 7', perSide: 6, keepers: true, pitch: PITCHES.seven, offside: true, formations: ['2-3-1', '3-2-1', '2-2-2'], seconds: 360, goals: 99 },
+  grand11: { id: 'grand11', experience: 'grand', label: '11 c 11', perSide: 10, keepers: true, pitch: PITCHES.full, offside: true, formations: ['4-3-3', '4-4-2', '4-2-3-1'], seconds: 480, goals: 99 },
 };
 /** The format a side count plays when none is named (the street's, as before this file). */
 export const formatOf = (perSide: number): CampFormat => (perSide >= 10 ? 'grand11' : perSide >= 6 ? 'grand7' : perSide <= 3 ? 'petit3' : 'petit5');
+
+/** A small goal (Petit Camp's): no keeper could stand in it; shots are placed low, the AI defends it with its feet. */
+export const smallGoal = (P: PitchDims) => P.post < 1.5;

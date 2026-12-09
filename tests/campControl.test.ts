@@ -442,7 +442,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
 
 describe('Grand Camp control: on the wire', () => {
   it('a real match’s `ctl` survives the wire as it changes; the client accepts the frame; version 3', () => {
-    expect(CAMP_VERSION).toBe(6);
+    expect(CAMP_VERSION).toBe(7);
     const m = match([{ sid: 1, team: 0 }, { sid: 7, team: 1 }]), e = m.sim, [a] = ais(m, 0), opp = ais(m, 1);
     put(m, 1, 12, -8); put(m, a, -6.5, 0.4); put(m, opp[0], -5, 0, -Math.PI / 2); put(m, 7, 15, 10);
     giveBall(e, opp[0], 0.4); m.step();

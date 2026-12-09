@@ -71,7 +71,8 @@ describe('Grand Camp in the street', () => {
     expect(solo).toBeInstanceOf(LocalCamp);
     expect(solo).toMatchObject({ kind: 'local', hub: 'corniche', seed: 3, level: 2 });
     expect(solo.match).toMatchObject({ perSide: 3, seconds: 30, goals: 2 });
-    expect(solo.cast().length).toBe(8); expect(solo.cast().filter(p => !p.ai).map(p => p.sid)).toEqual([solo.me()]);
+    expect(solo.cast().length).toBe(6);                                              // (3 against 3: Petit Camp has no keepers)
+    expect(solo.cast().filter(p => !p.ai).map(p => p.sid)).toEqual([solo.me()]);
     expect(grandCamp.startSolo({ seed: 4 })).toBe(false);                          // one at a time
     expect(gc.local).toBe(solo);
     grandCamp.hubLoaded(ctx, { id: 'corniche' } as HubWorld);                      // the same district loaded again (a quality change): the match goes on

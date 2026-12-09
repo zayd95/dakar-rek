@@ -533,17 +533,20 @@ export class CampEngine {
       // toward the stick, helped inside the posts when it would go close
       const gx = this.dir(p.team) * this.P.hx, sx = Math.sin(dir), sz = Math.cos(dir);
       if (sx * this.dir(p.team) > 0.05) {
-        const tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = this.P.post - 0.42;
-        if (Math.abs(z) < this.P.post + 5.5) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
+        // (a small goal — Petit Camp — is aimed at: the help is only for a shot already close to it, and it is brought just inside the posts)
+        const mini = this.P.post < 1.5, tt = (gx - b.x) / sx, z = b.z + sz * tt, lim = mini ? this.P.post * 0.6 : this.P.post - 0.42;
+        if (Math.abs(z) < this.P.post + (mini ? 1.6 : 5.5)) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
       }
-      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * 1.6);
+      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? 1.0 : 1.6));   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
       speed = 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
       const D = Math.abs((gx - b.x) / (Math.sin(dir) || 1e-3));
+      // a small goal: struck low — the ball must pass under a bar at the knee (it rises no higher than the bar on its way there)
+      if (this.P.post < 1.5) { const T = D / Math.max(speed, 1); lift = Math.min(lift * 0.45, Math.max(0, (this.P.bar * (0.35 + 0.5 * this.rand()) - b.h + 4.9 * T * T) / Math.max(T, 0.05))); }
       // a placed shot from range is curled: opened out past the post, it bends back in
       if (pow < 0.78 && D > 8 && D < 26 && !air) { const k = this.bend(dir, D, speed, (2.5 + 4 * at.fin) * (1 - pow * 0.8), b, gx, 0, true); dir = k.dir; spin = k.spin; }
       // a full strike dips (topspin): it comes down under the bar instead of over it
-      if (pow > 0.8) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
+      if (pow > 0.8 && this.P.post >= 1.5) { top = 6 * ((pow - 0.8) / 0.2) * (0.6 + 0.4 * at.fin); lift += 0.35 * top * Math.min(1, D / speed); }
       this.stats.shots++; this.pass = null; this.shotBy = p.id; this.shotAt = this.t; this.saveRoll = -1;
       this.emit('shot', { who: p.id, team: p.team });
     } else {
@@ -720,7 +723,11 @@ export class CampEngine {
     if (!slide && mine && o && o.st !== ST.stun && o.st !== ST.down) {
       // the ball tight at his foot: a fifty-fifty — the tackler's clean win, or it squirts loose off both
       const f = this.foot(o, V2), tight = hyp(b.x - f.x, b.z - f.z) < 0.6;
-      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str));
+      // (Petit Camp — small goals, nobody in them: a ball run straight at a defender at full pace is his; beating him takes a move, a change of
+      // pace or a pass, not a sprint)
+      const ov = hyp(o.vx, o.vz), headOn = ov > 1 ? ((p.x - o.x) * o.vx + (p.z - o.z) * o.vz) / ((hyp(p.x - o.x, p.z - o.z) || 1) * ov) : 0;
+      const street = this.P.post < 1.5 ? 0.12 + (ov > 5.2 && headOn > 0.6 && this.t - o.skillAt > 0.6 ? 0.3 : 0) : 0;
+      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str)) + street;
       if (tight && roll > win + 0.3) {
         // he rides it: the ball stays his, the tackler goes past
         this.fall(p, 0.4, false);
@@ -730,6 +737,8 @@ export class CampEngine {
       if (tight && roll > win) {
         const a = this.rand() * TAU, sp = 3 + this.rand() * 2.5;
         b.vx = Math.sin(a) * sp + p.lx * 1.5; b.vz = Math.cos(a) * sp + p.lz * 1.5; b.vh = this.rand() < 0.4 ? 1.6 : 0; b.spin = 0; b.top = 0;
+        // (before the tackler's own small goal the loose ball breaks away from it, not into it)
+        if (this.P.post < 1.5 && p.x * this.dir(p.team) + this.P.hx < 6) b.vx = this.dir(p.team) * Math.abs(b.vx) + this.dir(p.team) * 1.5;
         this.last = p.id; this.lastTeam = p.team; this.owner = -1; this.pass = null; this.loose = this.t + 0.5;
         p.touchAt = o.touchAt = this.t; p.rest = o.rest = this.t + 0.22;
         this.fall(o, 0.16, false); p.st = ST.stun; p.t = 0; p.d = 0.2;
@@ -740,8 +749,10 @@ export class CampEngine {
     if (slide) { b.vx = p.lx * 9.5 + (this.rand() - 0.5) * 2; b.vz = p.lz * 9.5 + (this.rand() - 0.5) * 2; b.vh = 1.2; }
     else {
       // poked toward where the tackler is going, on his side of the man
-      const d = this.dir(p.team), kx = p.lx * 0.7 + d * 0.3, kz = p.lz * 0.7, n = hyp(kx, kz) || 1;
-      b.vx = (kx / n) * 4.6; b.vz = (kz / n) * 4.6; b.vh = 0;
+      // (before his own small goal — no keeper behind him — it is cleared: upfield and wide of the posts, harder)
+      const d = this.dir(p.team), home = this.P.post < 1.5 && (p.x * d + this.P.hx) < 6, up = home ? 0.75 : 0.3;
+      const kx = p.lx * (1 - up) + d * up, kz = p.lz * (1 - up) + (home ? (b.z >= 0 ? 0.35 : -0.35) : 0), n = hyp(kx, kz) || 1, sp = home ? 7 : 4.6;
+      b.vx = (kx / n) * sp; b.vz = (kz / n) * sp; b.vh = 0;
     }
     this.stats.tacklesWon++;
     if (mine && o && hyp(o.x - b.x, o.z - b.z) < 2) { this.fall(o, slide ? 0.7 : 0.34, slide && hyp(o.x - cx, o.z - cz) < 0.8); o.rest = this.t + 0.5; }

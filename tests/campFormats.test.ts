@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CampMatch } from '../src/multiplayer/campMatch';
-import { FORMATS, FORMATIONS, PITCHES } from '../src/multiplayer/campFormats';
+import { smallGoal, FORMATS, FORMATIONS, PITCHES } from '../src/multiplayer/campFormats';
 import { newBall, stepBall } from '../src/game/footballSim';
 
 describe('Football 2.0: four formats on one engine', () => {
@@ -17,7 +17,8 @@ describe('Football 2.0: four formats on one engine', () => {
     for (const id of ['petit3', 'petit5', 'grand7', 'grand11'] as const) {
       const F = FORMATS[id], m = new CampMatch([{ sid: 1, team: 0 }], { format: id, seed: 4 }), e = m.sim;
       expect(e.P).toEqual(F.pitch); expect(e.perSide).toBe(F.perSide); expect(e.offsides).toBe(F.offside);
-      expect(e.players.length).toBe(2 * F.perSide + 2);
+      expect(e.players.length).toBe(2 * F.perSide + (F.keepers ? 2 : 0));           // (Petit Camp's small goals have no keeper)
+      expect(e.players.some(p => p.keeper)).toBe(F.keepers);
       if (F.formations.length) expect(e.formations[0]).toBe(F.formations[0]);
       const s = m.snapshot();
       for (const p of s.players) { const t = m.cast.find(c => c.sid === p.sid)!.team, d = t === 0 ? 1 : -1; if (p.sid !== e.taker) expect(p.x * d).toBeLessThanOrEqual(0.01); expect(Math.abs(p.z)).toBeLessThan(F.pitch.hz); }
@@ -49,5 +50,28 @@ describe('Football 2.0: four formats on one engine', () => {
       expect(s.shots, id).toBeGreaterThan(0);
       expect(s.offsides, id).toBeLessThan(4);
     }
+  });
+  it('Petit Camp: small goals (1.8 × 0.9 m), nobody in goal, a pitch sized to the players; Grand Camp keeps its goals and keepers', () => {
+    for (const id of ['petit3', 'petit5'] as const) {
+      const P = FORMATS[id].pitch;
+      expect(smallGoal(P)).toBe(true); expect(2 * P.post).toBeCloseTo(1.8); expect(P.bar).toBeCloseTo(0.9); expect(FORMATS[id].keepers).toBe(false);
+      const perPlayer = (4 * P.hx * P.hz) / (2 * FORMATS[id].perSide);
+      expect(perPlayer).toBeGreaterThan(55); expect(perPlayer).toBeLessThan(90);
+    }
+    expect(FORMATS.petit3.pitch.hx).toBeLessThan(FORMATS.petit5.pitch.hx);
+    for (const id of ['grand7', 'grand11'] as const) { expect(smallGoal(FORMATS[id].pitch)).toBe(false); expect(FORMATS[id].keepers).toBe(true); }
+    expect(FORMATS.grand11.pitch.post).toBeCloseTo(3.66); expect(FORMATS.grand11.pitch.bar).toBeCloseTo(2.44);
+  });
+  it('Petit Camp is played and scored in with the AI alone: goals go in under the small bar, shots are not all goals', () => {
+    let goals = 0, shots = 0;
+    for (const seed of [3, 7, 11]) {
+      const m = new CampMatch([], { format: 'petit5', seed, level: 1 }), e = m.sim;
+      for (let i = 0; i < 60 * 240 * 2 && e.phase !== 'over'; i++) {
+        m.step();
+        if (e.ball.net) { expect(e.ball.h).toBeLessThan(e.P.bar); expect(Math.abs(e.ball.z)).toBeLessThan(e.P.post); }
+      }
+      goals += e.score[0] + e.score[1]; shots += e.stats.shots;
+    }
+    expect(goals).toBeGreaterThan(2); expect(shots).toBeGreaterThan(goals);
   });
 });

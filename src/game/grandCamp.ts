@@ -30,6 +30,8 @@ import { CampFx } from './campFx';
 import { CampCommentary } from './campVoices';
 import { CampCrowd } from './campCrowd';
 import { STADIUMS, buildStadium, type Stadium } from './campStadium';
+import { buildStreetPitch, type StreetPitch } from './campStreet';
+import { PITCH_STYLES } from '../world/pitches';
 import { CampPause } from './campPause';
 import { camRig, loadCam, stickYaw, type CampExperience, type CamPrefs, type CamRig } from './campCamera';
 import { ARCH_TEXT, ARCHETYPES, type Archetype } from './campArchetypes';
@@ -82,6 +84,7 @@ const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 type PadKey = 'x' | 'sq' | 'ci' | 'tr' | 'sprint' | 'skill' | 'switch';
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
 export const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
+const CAMP_ONLY: boolean = (() => { try { return import.meta.env?.VITE_CAMP_STANDALONE === '1'; } catch { return false; } })();
 interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L' }
 const CONTACT = new Map(CLIPS.map(c => [c.name, c.contact ?? 0.4])), CLIP_DUR = new Map(CLIPS.map(c => [c.name, c.dur]));
 const hash01 = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
@@ -237,13 +240,24 @@ class GrandCamp implements GameModule {
       this.buildVenue(ctx, format);
       this.pitch = { x: STADIUM.x, z: STADIUM.z };
       ctx.player.place(STADIUM.x - 4, STADIUM.z + F.pitch.ez + 2, Math.PI);
-    } else this.backHome();
+    } else { this.backHome(); this.showStreet(ctx, format); }
+  }
+  /** Petit Camp's small pitch and goals over the district's ground (src/game/campStreet.ts), built once per format and district. */
+  private street: StreetPitch | null = null; private streetFor = '';
+  private showStreet(ctx: GameCtx, format: CampFormat | null) {
+    if (!ctx.scene || typeof document === 'undefined') return;                     // (no picture: the checks)
+    const nets = ctx.scene.getObjectByName('football_nets');
+    if (!format || !this.cityPitch || !this.hub) { if (this.street) this.street.group.visible = false; if (nets) nets.visible = true; return; }
+    const key = `${format}:${this.hub}`;
+    if (!this.street || this.streetFor !== key) { this.street?.dispose(); this.street = buildStreetPitch(FORMATS[format].pitch, this.cityPitch.x, this.cityPitch.z, PITCH_GRASS + 0.012, PITCH_STYLES[this.hub], ctx.quality()); this.streetFor = key; ctx.extra.add(this.street.group); }
+    this.street.group.visible = true; if (nets) nets.visible = false;
   }
   /** The district's stadium for a Grand Camp format (built once per format and district, shown). */
   private buildVenue(ctx: GameCtx, format: CampFormat) {
     const key = `${format}:${this.hub}`, F = FORMATS[format];
     if (!this.stadium || this.stadiumFor !== key) { this.stadium?.dispose(); this.stadium = buildStadium(F.pitch, STADIUM.x, STADIUM.z, ctx.quality(), STADIUMS[this.hub ?? 'pikine']); this.stadiumFor = key; ctx.extra.add(this.stadium.group); }
     this.stadium.group.visible = true;
+    this.showStreet(ctx, null);
   }
   /** The start screen's ground for a format: Grand Camp's stadium of the district (built, shown), else the district's pitch; its centre and size. */
   titleVenue(format: CampFormat): { x: number; z: number; hx: number; hz: number; stadium: boolean } | null {
@@ -251,7 +265,8 @@ class GrandCamp implements GameModule {
     if (!ctx || !this.cityPitch) return null;
     if (F.experience === 'grand') { this.buildVenue(ctx, format); return { x: STADIUM.x, z: STADIUM.z, hx: F.pitch.hx, hz: F.pitch.hz, stadium: true }; }
     if (this.stadium) this.stadium.group.visible = false;
-    return { x: this.cityPitch.x, z: this.cityPitch.z, hx: PITCH.hx, hz: PITCH.hz, stadium: false };
+    this.showStreet(ctx, format);
+    return { x: this.cityPitch.x, z: this.cityPitch.z, hx: F.pitch.hx, hz: F.pitch.hz, stadium: false };
   }
   /** The name of the ground a format is played on here. */
   venueName(format: CampFormat): string { return FORMATS[format].experience === 'grand' ? STADIUMS[this.hub ?? 'pikine'].name : `Terrain de ${placeName(this.hub)}`; }
@@ -553,7 +568,7 @@ class GrandCamp implements GameModule {
     this.glide.tx = NaN; this.glide.sid = -1; this.letGo(); this.act = null; this.cam.ok = false; this.lastTeam = -1;
     this.team = mine?.team ?? null;
     // an online Grand Camp match: to the stadium (a solo one is already there: startSolo)
-    if (feed.kind === 'online') { const f = campSession.client?.state.format; if (isCampFormat(f) && FORMATS[f].experience === 'grand') this.venue(ctx, f); }
+    if (feed.kind === 'online') { const f = campSession.client?.state.format; if (isCampFormat(f)) this.venue(ctx, f); }
     if (this.demo) { if (this.hub) this.sound.ambience(this.hub); return; }
     document.body.classList.add('camp-play');
     if (this.hub) { this.sound.surface(this.hub === 'mermoz' ? 'turf' : this.hub === 'plateau' ? 'concrete' : 'sand'); this.sound.ambience(this.hub); }
@@ -566,7 +581,7 @@ class GrandCamp implements GameModule {
   }
   private stop(ctx: GameCtx) {
     document.body.classList.remove('camp-play');
-    if (!this.local) this.backHome();
+    if (!this.local) { this.backHome(); if (!CAMP_ONLY) this.showStreet(ctx, null); }   // (the city gets its big pitch back; the football game keeps the small one)
     this.sound.ambience(null);
     this.letGo(); this.act = null; this.cam.ok = false;
     this.hideMarks();
@@ -829,7 +844,7 @@ class GrandCamp implements GameModule {
   }
   /** A ball in the net: the mesh round it is pushed out and swings back (a few vertices of the nets' one mesh). */
   private netHit(v: CampView) {
-    if (this.stadium?.group.visible) return;                                       // (the stadium's nets stand still)
+    if (this.stadium?.group.visible || this.street?.group.visible) return;         // (the stadium's nets and the small goals' stand still)
     const pt = this.pitch!;
     if (!this.net) {
       const mesh = this.ctx.scene.getObjectByName('football_nets') as THREE.Mesh | undefined;

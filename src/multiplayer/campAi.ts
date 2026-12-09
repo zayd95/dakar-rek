@@ -154,6 +154,9 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
     // our ball: a loose pass of ours is met by its receiver; the others find space
     return support(e, p);
   }
+  // a small goal has no keeper: when the ball is theirs (or nobody's) on our side, the man nearest our goal stands in its mouth — on the line
+  // from the ball to the goal, a couple of steps out, feet ready (he blocks with his body; nobody may use hands)
+  if (team !== p.team && e.P.post < 1.5 && guard(e, p, r)) return;
   if (team === null) {
     // nobody's: the soonest goes, the next covers, the rest keep the shape
     if (rank === 0) { meet(e, p, T1); go(p, T1.x, T1.z, 1, 0.1); return; }
@@ -173,8 +176,10 @@ function outfield(e: CampEngine, p: EPlayer, r: TeamRead) {
     return mark(e, p, r, q);
   }
   if (!o) { const s = shape(e, p, false, T2); go(p, s.x, s.z, 0.8, 0.8); return; }
-  if (rank === 0) return press(e, p, o);
-  if (rank === 1) return cover(e, p, o);
+  // (Petit Camp: when the nearest to the ball is the goal's guard — he holds his ground — the next one presses)
+  const shift = e.P.post < 1.5 && guardOf(e, r, p.team) === r.order[0] ? 1 : 0;
+  if (rank === shift) return press(e, p, o);
+  if (rank === shift + 1) return cover(e, p, o);
   mark(e, p, r, o);
 }
 
@@ -214,6 +219,43 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
     const beaten = (o.x - p.x) * -e.dir(p.team) > 0.8 && hyp(o.vx, o.vz) > 5 && lv > 0;
     e.ask(p.id, beaten && e.rand() < 0.3 ? 'shot' : 'skill', 0.5);
   }
+}
+
+/** Who guards a small goal now: the AI player of the side nearest it (whoever he is — the nearest to the ball too, when the ball has come to him). */
+function guardOf(e: CampEngine, r: TeamRead, team: 0 | 1): EPlayer | null {
+  const g = -e.dir(team) * e.P.hx; let last: EPlayer | null = null, ld = Infinity;
+  for (const q of r.order) { if (q.human) continue; const dd = hyp(g - q.x, q.z); if (dd < ld) { ld = dd; last = q; } }
+  return last;
+}
+/** The one of a side who stays back in Petit Camp: its AI player of the deepest place in the shape (a person is never held back). */
+function lastMan(e: CampEngine, team: 0 | 1): EPlayer | null {
+  let best: EPlayer | null = null, bx = Infinity; const f = e.shapes[team];
+  for (const q of e.players) { if (q.team !== team || q.human || q.keeper) continue; const x = f[clamp(q.slot, 0, f.length - 1)][0] + q.id * 1e-4; if (x < bx) { bx = x; best = q; } }
+  return best;
+}
+/** Petit Camp's last man (no keeper): the one of ours nearest our goal — never the presser — on the ball's line to the goal. True when `p` is him. */
+function guard(e: CampEngine, p: EPlayer, r: TeamRead): boolean {
+  const b = e.ball, d = e.dir(p.team), g = -d * e.P.hx, dist = hyp(g - b.x, b.z);
+  if (dist > e.P.hx * 1.25 || p.human) return false;                       // (the ball far up the pitch: everyone plays)
+  if (guardOf(e, r, p.team) !== p) return false;
+  // nearer his line as the ball comes nearer; never inside the goal, a step off the line
+  const out = clamp(dist * 0.34, 2.4, 4.2), n = dist || 1;                  // (off his line: a ball won there does not roll into his own goal)
+  const x = g + ((b.x - g) / n) * out, z = clamp((b.z / n) * out, -e.P.post - 0.4, e.P.post + 0.4);
+  const o0 = e.get(e.owner);
+  // a ball loose within a few steps of him is his to take (then played out like any ball of ours)
+  if (!o0 && !e.pass && hyp(b.x - p.x, b.z - p.z) < 3.5 && b.h < 0.8) { meet(e, p, T1); go(p, T1.x, T1.z, 1, 0.1); return true; }
+  go(p, clamp(x * d, -e.P.hx + 0.5, 0) * d, z, hyp(x - p.x, z - p.z) > 2.5 ? 1 : 0.8, 0.15);
+  face(p, b.x, b.z);
+  // the ball within reach, loose or at a foot right in front of him: he goes for it
+  const o = e.get(e.owner);
+  // the last man does not let a runner walk it in: the ball within his reach, his foot goes in (surer the better the level); a ball loose in front
+  // of him is cleared the same way
+  const a = p.ai, bd = hyp(b.x - p.x, b.z - p.z);
+  if (a.think <= 0 && p.st === ST.free && p.fooled <= e.t && bd < 1.9 && b.h < 0.6 && o && o.team !== p.team) {   // (only a ball at an opponent's foot: asked on a loose one it would be a move of his own — a drag-back into his own goal)
+    a.think = [0.3, 0.24, 0.16][e.levelFor(p.team)] + e.rand() * 0.08;
+    if (e.rand() < [0.6, 0.8, 0.95][e.levelFor(p.team)] * (0.7 + 0.5 * p.at.def)) e.ask(p.id, 'skill', 0.5);
+  }
+  return true;
 }
 
 /** The second defender: behind the presser on the line to goal, a step toward the most dangerous pass. */
@@ -282,6 +324,12 @@ function onside(e: CampEngine, p: EPlayer, x: number): number {
 /** Off the ball, our ball: the best of a few spots round the place in the shape — open, a clear line from the ball, not on a teammate's toes. */
 function support(e: CampEngine, p: EPlayer) {
   const a = p.ai, b = e.ball, d = e.dir(p.team);
+  // Petit Camp (no keeper): one stays back while his side attacks — the last man, behind the ball in the middle, so a ball lost does not leave
+  // the small goal open to the first runner. He still shows for a pass back.
+  if (e.P.post < 1.5 && lastMan(e, p.team) === p) {
+    const x = clamp(b.x * d - 0.55 * e.P.hx, -e.P.hx + 3.2, -1.5) * d, z = clamp(b.z * 0.3, -2.5, 2.5);
+    go(p, x, z, 0.85, 0.6); face(p, b.x, b.z); return;
+  }
   // the overlap (a big pitch): the wide man of the back line goes round the outside of the teammate on the ball on his flank, into the space ahead
   if (e.P.hx > 25) {
     const f = e.shapes[p.team], s0 = f[clamp(p.slot, 0, f.length - 1)], o = e.get(e.owner);
@@ -422,11 +470,11 @@ function onBall(e: CampEngine, p: EPlayer) {
   // (the lesser opponents come closer before they shoot, and take fewer of their chances)
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
-  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
-  if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
+  const range = (mateHuman && e.P.post >= 1.5 ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
+  if (((dist < range && ang > (e.P.post < 1.5 ? 0.16 : 0.3)) || (dist < 8.5 && ang > (e.P.post < 1.5 ? 0.12 : 0.17))) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
-    const tz = side * (1.8 + 0.85 * e.rand());
+    const tz = e.P.post < 1.5 ? side * e.P.post * (0.15 + 0.5 * e.rand()) : side * (1.8 + 0.85 * e.rand());   // (a small goal: inside its posts)
     // blocked by a body right in front: not this time
     let blocked = false;
     const sx = gx - b.x, sz = tz - b.z, sn = hyp(sx, sz) || 1;

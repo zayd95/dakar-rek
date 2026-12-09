@@ -20,7 +20,7 @@ import { isOpId, isTag, type Tag } from '../online/protocol';
  *   and is refused), sizes; the server adds the rates (CAMP_RATE).
  */
 export const CAMP_FEATURE = 'camp';
-export const CAMP_VERSION = 6;
+export const CAMP_VERSION = 7;
 /** The kinds of footballer (src/multiplayer/campEngine.ts ARCHETYPES). */
 const ARCHS: readonly string[] = ['winger', 'playmaker', 'defender', 'striker', 'allrounder'];
 /** Largest frame either side sends (a lobby of 14 with long names is the largest). */

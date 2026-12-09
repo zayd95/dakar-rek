@@ -30,7 +30,9 @@ export interface CampMatchOptions { seed?: number; seconds?: number; goals?: num
   format?: CampFormat;
   /** Each side's shape (a name from FORMATIONS; one for both, or [ours, theirs]); a Grand Camp format's first when unset. */
   formation?: string | readonly [string, string];
-  offside?: boolean }
+  offside?: boolean;
+  /** A keeper in each goal (the format's say when unset; true without a format). */
+  keepers?: boolean }
 export interface CampGoal { sid: number; team: 0 | 1; clock: number; own: boolean }
 /** The AI's pitch numbers: outfield from CAMP_AI_SID, the two keepers CAMP_KEEPER_SID + team. */
 export const CAMP_AI_SID = 100, CAMP_KEEPER_SID = 200;
@@ -77,7 +79,9 @@ export class CampMatch {
       // people forward (the last places of the shape), the AI behind them
       const people = seats.filter(s => s.team === t).sort((a, b) => a.sid - b.sid).slice(0, this.perSide);
       // the AI of a side with people in it plays at the middle level; a side of its own, at the match's
-      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * 0.96, skill = mates ? 0.78 : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
+      const mates = people.length > 0, lv = o.level ?? 1, pace = BODY.run * 0.96, noKeeper = !(o.keepers ?? F?.keepers ?? true);
+      // (Petit Camp, no keepers: a person's teammates play at the match's level too, a touch above the other side — else they win it alone)
+      const skill = mates ? (noKeeper ? [0.32, 0.42, 0.56][lv] : 0.78) : noKeeper ? [0.34, 0.48, 0.64][lv] : [0.26, 0.36, 0.52][lv];   // (the level is the AI's head — its reading, its timing — never its legs)
       // the places: a person who chose a kind of footballer takes the place of that kind (or, if the side has none, the most forward free one,
       // playing it his way); the others take the most forward free places (in their order); the AI the rest — each side keeps one of every kind it has
       const L = e.lineups[t].filter((r): r is Archetype => r !== 'keeper'), taken: (Archetype | null)[] = L.map(() => null), place = new Map<number, number>();
@@ -96,6 +100,7 @@ export class CampMatch {
         this.seats.set(s.sid, { sid: s.sid, team: t, on: true, gone: false, seq: 0, body: s.sid, at: -9, tried: [] });
         this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false, role });
       });
+      if (!(o.keepers ?? F?.keepers ?? true)) continue;
       e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.18, 0.42][lv] });
       this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true, role: 'keeper' });
     }
