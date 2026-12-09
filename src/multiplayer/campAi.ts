@@ -81,15 +81,31 @@ const face = (p: EPlayer, x: number, z: number) => { if (hyp(p.mx, p.mz) < 0.15)
 /** A player's place in the team's shape, moved with the ball: up with our ball, back and narrower with theirs. */
 function shape(e: CampEngine, p: EPlayer, ours: boolean | null, out: { x: number; z: number }) {
   const d = e.dir(p.team), b = e.ball, f = e.shapes[p.team], s = f[clamp(p.slot, 0, f.length - 1)];
-  const bx = b.x * d, kx = e.P.hx / 20;
+  const bx = b.x * d, kx = Math.sqrt(e.P.hx / 20);
   // (the block moves with the ball and keeps its distances: up with our ball, back and narrower with theirs — in metres of this pitch)
   let x = s[0] + 0.5 * bx + (ours === true ? 3.5 : ours === false ? -3 : 0) * kx;
   // (in possession the wide men give the width — on a big pitch right out to the touchline; without it the block narrows)
   const wide = Math.abs(s[1]) > 0.45 * e.P.hz && e.P.hx > 25;
   let z = s[1] * (ours === false ? 0.72 : wide && ours ? 1.3 : 1.05) + 0.28 * b.z;
+  // the back line (a big pitch): its men level with one another without the ball — one line that steps up and drops together
+  if (ours !== true && e.P.hx > 25) {
+    const back = backLine(f, e.P.hx);
+    if (back.has(clamp(p.slot, 0, f.length - 1))) {
+      let m = 0; for (const i of back) m += f[i][0];
+      // (compact: never more than ~22 m behind the ball on the full pitch, 15 m at 7 a side — the gap behind it is the keeper's)
+      x = Math.max(m / back.size + 0.5 * bx + (ours === false ? -3 : 0) * kx, bx - 9 * kx * kx * 0.6 - 6);
+    }
+  }
   x = clamp(x, -e.P.hx + 3, e.P.hx - 2.5); z = clamp(z, -e.P.hz + 1.5, e.P.hz - 1.5);
   out.x = x * d; out.z = z;
   return out;
+}
+/** The places of the back line in a shape: those within a few metres of the deepest. */
+const backLines = new WeakMap<object, Set<number>>();
+function backLine(f: readonly (readonly [number, number])[], hx: number): Set<number> {
+  let s = backLines.get(f);
+  if (!s) { const deep = Math.min(...f.map(q => q[0])); s = new Set(f.map((q, i) => (q[0] < deep + 0.12 * hx ? i : -1)).filter(i => i >= 0)); backLines.set(f, s); }
+  return s;
 }
 
 // ------------------------------------------------------------------ outfield
@@ -227,8 +243,16 @@ function mark(e: CampEngine, p: EPlayer, r: TeamRead, o: EPlayer | null) {
     }
     r.marks.set(-1, p);
   }
-  const s = shape(e, p, false, T2), m = r.marks.get(p.id);
+  const s = shape(e, p, false, T2);
+  let m = r.marks.get(p.id);
+  // (a big pitch: zones — a man who has left my zone is the next zone's; I hold my place in the block)
+  if (m && e.P.hx > 25 && hyp(m.x - s.x, m.z - s.z) > 9 + 0.12 * e.P.hx) m = undefined;
   if (!m) { go(p, s.x, s.z, 0.85, 0.7); face(p, b.x, b.z); return; }
+  // the back line marks from the line: its depth is the line's (the offside line held together), it slides across toward its man
+  if (e.P.hx > 25 && backLine(e.shapes[p.team], e.P.hx).has(clamp(p.slot, 0, e.shapes[p.team].length - 1))) {
+    const lx = s.x;                                                              // (a run in behind is offside, or the line drops as one with the ball)
+    go(p, lx, m.z * 0.55 + s.z * 0.45, 0.95, 0.5); face(p, b.x, b.z); return;
+  }
   const n = hyp(g - m.x, m.z) || 1, bn = hyp(b.x - m.x, b.z - m.z) || 1;
   const sh = [0, 0.25, 0.5][e.levelFor(p.team) === 1 && e.players.some(q => q.team === p.team && q.human) ? 1 : e.level];
   const gs = [3.4, 2.9, 2.3][e.levelFor(p.team) === 1 && e.players.some(q => q.team === p.team && q.human) ? 1 : e.level];   // goal-side, off him: he can take a pass, not turn into us freely
@@ -258,6 +282,15 @@ function onside(e: CampEngine, p: EPlayer, x: number): number {
 /** Off the ball, our ball: the best of a few spots round the place in the shape — open, a clear line from the ball, not on a teammate's toes. */
 function support(e: CampEngine, p: EPlayer) {
   const a = p.ai, b = e.ball, d = e.dir(p.team);
+  // the overlap (a big pitch): the wide man of the back line goes round the outside of the teammate on the ball on his flank, into the space ahead
+  if (e.P.hx > 25) {
+    const f = e.shapes[p.team], s0 = f[clamp(p.slot, 0, f.length - 1)], o = e.get(e.owner);
+    if (o && o !== p && o.team === p.team && backLine(f, e.P.hx).has(p.slot) && Math.abs(s0[1]) > 0.5 * e.P.hz && Math.sign(o.z) === Math.sign(s0[1]) && Math.abs(o.z) > 0.35 * e.P.hz && o.x * d > -0.2 * e.P.hx) {
+      const tx = clamp(o.x + d * 9, -e.P.hx + 3, e.P.hx - 4), tz = Math.sign(s0[1]) * (e.P.hz - 2.5);
+      a.sx = onside(e, p, tx); a.sz = tz; p.call = e.t + 0.3; e.stats.overlaps += (hyp(p.x - o.x, p.z - o.z) < 6 && (p.x - o.x) * d > 0 ? 1 / 60 : 0);
+      go(p, a.sx, a.sz, 1, 0.5); return;
+    }
+  }
   a.spot -= 1 / 60;
   if (a.spot <= 0) {
     a.spot = 0.55 + e.rand() * 0.5;
@@ -283,6 +316,16 @@ function support(e: CampEngine, p: EPlayer) {
       const dist = D < 4 ? -3 : D > 16 * k ? -(D - 16 * k) * 0.25 : 0;
       const sc = open * 0.55 + lane * 0.7 - crowd * 0.55 + dist + (x - b.x) * d * (top ? 0.12 : 0.05) - (Math.abs(ox) + Math.abs(oz)) * 0.04 - (near < 99 && D > 22 ? 1 : 0);
       if (sc > best) { best = sc; a.sx = x; a.sz = z; }
+    }
+  }
+  // the run in behind (a big pitch): a front man, onside now, goes beyond the line when a teammate has the ball and time to play it
+  if (e.P.hx > 25 && (p.role === 'striker' || p.role === 'winger') && e.offsides) {
+    const o = e.get(e.owner), line = e.offsideLine(p.team);
+    if (o && o.team === p.team && o !== p && p.x * d < line - 0.3 && o.x * d > -0.35 * e.P.hx && line - o.x * d > 8) {
+      let time = 9; for (const q of e.players) if (q.team !== p.team && !q.keeper) time = Math.min(time, hyp(q.x - o.x, q.z - o.z));
+      if (time > 3.5 && ((e.t * 0.7 + p.id * 0.37) % 4) < 1.6) {
+        go(p, (line + 9) * d, clamp(p.z * 0.8, -e.P.hz + 3, e.P.hz - 3), 1, 0.4); p.call = e.t + 0.25; a.run = e.t + 0.4; return;
+      }
     }
   }
   // level with the last defender at most: a forward run waits on the line (the ball played, he goes)
@@ -379,7 +422,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   // (the lesser opponents come closer before they shoot, and take fewer of their chances)
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
-  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);
+  const range = (mateHuman ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
   if (((dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
@@ -390,6 +433,18 @@ function onBall(e: CampEngine, p: EPlayer) {
     for (const o of e.players) if (o.team !== p.team && !o.keeper) { const t = ((o.x - b.x) * sx + (o.z - b.z) * sz) / sn; if (t > 0.3 && t < 2.6 && Math.abs((o.x - b.x) * sz - (o.z - b.z) * sx) / sn < 0.5) blocked = true; }
     if (blocked && dist < 9 && e.rand() < 0.3) blocked = false;                      // (close in, now and then struck anyway: a block is a fair outcome)
     if (!blocked) { p.aim = Math.atan2(sx, sz); p.mx = Math.sin(p.aim) * 0.6; p.mz = Math.cos(p.aim) * 0.6; e.ask(p.id, 'shot', clamp(0.42 + dist / 34 + e.rand() * 0.15, 0.4, 0.92)); return; }
+  }
+  // a big pitch: a runner in behind (a striker or a winger going through the line, onside as the ball is played) gets the ball into his run
+  if (e.P.hx > 25 && press > 3.2 && e.canKick(p) && e.rand() < 0.3) {
+    const line = e.offsideLine(p.team);
+    for (const q of e.players) {
+      if (q.team !== p.team || q === p || !(q.ai.run > e.t) || q.x * d > line + 0.2 || q.vx * d < 3) continue;
+      const tx = q.x + d * 7, tz = q.z + q.vz * 0.6; let free = true;
+      for (const o of e.players) if (o.team !== p.team && !o.keeper && hyp(o.x - tx, o.z - tz) < 4) free = false;
+      if (!free || hyp(tx - b.x, tz - b.z) > 38 || (gx - tx) * d < 9) continue;                    // (not into the keeper's arms)
+      p.aim = Math.atan2(tx - b.x, tz - b.z); p.mx = Math.sin(p.aim) * 0.4; p.mz = Math.cos(p.aim) * 0.4;
+      e.ask(p.id, 'through', 0.55, q.id); return;
+    }
   }
   const pass = bestPass(e, p);
   const drib = dribble(e, p);

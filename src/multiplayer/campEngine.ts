@@ -138,7 +138,7 @@ export interface EPlayer {
   /** Seconds on the ball in a row; touches made (every other running touch is a longer one). */
   held: number; tc: number;
   /** The AI's own memory (src/multiplayer/campAi.ts). */
-  ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number };
+  ai: { think: number; tx: number; tz: number; spot: number; sx: number; sz: number; react: number; plan: number; pd: number; run: number };
 }
 export interface ESpec { id: number; team: 0 | 1; keeper?: boolean; human?: boolean; slot: number; pace?: number; skill?: number; at?: Attr; role?: Role }
 export interface EOptions { seed?: number; seconds?: number; goals?: number; kick?: 0 | 1; perSide?: number; level?: 0 | 1 | 2; surface?: Surface; offside?: boolean;
@@ -189,7 +189,7 @@ export class CampEngine {
   kickTeam: 0 | 1 = 0; taker = -1; spotX = 0; spotZ = 0; spotKind: 'centre' | 'kick-in' | 'corner' | 'goal-kick' | 'free-kick' = 'centre';
   /** The goals so far (the scorer's id, −1 an own goal with nobody to name). */
   readonly goalLog: { who: number; team: 0 | 1; clock: number; own: boolean }[] = [];
-  readonly stats = { touches: 0, passes: 0, completed: 0, shots: 0, saves: 0, tackles: 0, tacklesWon: 0, slides: 0, skills: 0, blocks: 0, steals: 0, kickoffs: 0, restarts: 0, whiffs: 0, offsides: 0 };
+  readonly stats = { touches: 0, passes: 0, completed: 0, shots: 0, saves: 0, tackles: 0, tacklesWon: 0, slides: 0, skills: 0, blocks: 0, steals: 0, kickoffs: 0, restarts: 0, whiffs: 0, offsides: 0, overlaps: 0 };
   /** The ball's path ahead (PATH_N samples PATH_DT apart: x, z, h), recomputed every tick: the AI and the keepers read it. */
   readonly path = new Float64Array(PATH_N * 3);
   readonly rand: () => number;
@@ -218,6 +218,7 @@ export class CampEngine {
   thrower = -1;
   /** A restart's taker on his way to the ball (he runs to it, nobody is put there), and where he will stand and face. */
   fetch = false; fetchX = 0; fetchZ = 0; fetchF = 0;
+  private under = 0;
   private queued: { id: number; k: EAction; power: number; until: number } | null = null;
 
   /** The pitch played on; the side's places (team frame, metres, back to front) and the kind of footballer each wants. */
@@ -252,7 +253,7 @@ export class CampEngine {
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, held: 0, tc: 0,
-      ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0 },
+      ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0, run: 0 },
     };
     p.aim = p.f;
     this.players.push(p); this.byId.set(p.id, p);
@@ -810,6 +811,13 @@ export class CampEngine {
     }
     if (this.phase === 'play' || this.setPiece()) this.control();
     this.ownership(dt);
+    // a still ball under a body (stood on: the foot plays in front of him, it cannot reach it) rolls out to his foot after a moment
+    if (this.phase === 'play' && this.owner < 0 && !held && b.h < 0.2 && hyp(b.vx, b.vz) < 0.3) {
+      let q: EPlayer | null = null, qd = 0.42;
+      for (const p of this.players) { const d = hyp(p.x - b.x, p.z - b.z); if (d < qd && p.st === ST.free) { qd = d; q = p; } }
+      this.under = q ? this.under + dt : 0;
+      if (q && this.under > 0.5) { b.x = q.x + Math.sin(q.f) * (FOOT.fwd + 0.12); b.z = q.z + Math.cos(q.f) * (FOOT.fwd + 0.12); this.under = 0; }
+    } else this.under = 0;
     this.rules(dt);
   }
 
