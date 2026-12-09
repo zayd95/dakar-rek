@@ -925,14 +925,16 @@ class GrandCamp implements GameModule {
     ring.visible = true; mark.visible = true;
     ring.position.set(pt.x + this.glide.x, PITCH_GRASS + 0.02, pt.z + this.glide.z);
     const charge = this.hold >= 0 ? clamp(this.hold / SHOT_FULL, 0, 1) : 0;
-    ring.scale.setScalar(1 + charge * 0.55);
+    // (Petit Camp: a smaller ring — the court is small and the bodies close together)
+    const rs = this.dims().street ? 0.7 : 1;
+    ring.scale.setScalar(rs * (1 + charge * 0.55));
     (ring.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : PAD_BLUE);
     // the notch turns with my body's real facing (eased, never a snap), and grows and colours with the ring
     const tip = this.dirTip;
     if (tip) {
       const f = v.me.f, jump = !tip.visible;
       this.tipYaw = jump ? f : this.tipYaw + wrapA(f - this.tipYaw) * Math.min(1, dt * 16);
-      tip.visible = true; tip.position.copy(ring.position); tip.position.y += 0.002; tip.rotation.set(0, this.tipYaw, 0); tip.scale.setScalar(1 + charge * 0.55);
+      tip.visible = true; tip.position.copy(ring.position); tip.position.y += 0.002; tip.rotation.set(0, this.tipYaw, 0); tip.scale.setScalar(rs * (1 + charge * 0.55));
       (tip.material as THREE.MeshBasicMaterial).color.setHex(charge > 0 ? 0xf2c12e : PAD_BLUE);
     }
     mark.position.set(pt.x + this.glide.x, PITCH_FEET + 2.3 + Math.sin(performance.now() / 260) * 0.06, pt.z + this.glide.z);
@@ -953,7 +955,7 @@ class GrandCamp implements GameModule {
     const useful = !!to && (P.guide || set) && (set || this.clock - this.guideAt < 1.1 || this.stickMag > 0.15 || this.passHold >= 0);
     this.guideA += ((useful ? 1 : 0) - this.guideA) * Math.min(1, dt * (useful ? 14 : 4));
     tg.visible = !!to && (P.guide || set) && this.guideA > 0.02;
-    if (to) { tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z); tg.scale.setScalar(set ? 1.25 + 0.12 * Math.sin(this.clock * 5) : 1); (tg.material as THREE.MeshBasicMaterial).opacity = (set ? 0.8 : 0.6) * this.guideA; }
+    if (to) { tg.position.set(pt.x + to.x, PITCH_GRASS + 0.02, pt.z + to.z); tg.scale.setScalar(rs * (set ? 1.25 + 0.12 * Math.sin(this.clock * 5) : 1)); (tg.material as THREE.MeshBasicMaterial).opacity = (set ? 0.8 : 0.6) * this.guideA; }
     this.drawArc(v, set ? to : null, dt);
     if (line && arrow) {
       line.visible = arrow.visible = !!to && P.guide && !set && this.guideA > 0.02;
