@@ -259,7 +259,7 @@ class CampTitle implements GameModule {
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
           ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
-          ${grand ? '' : step('rules', 'Règles', `${P.keepers ? 'Gardiens' : 'Sans gardien'} · ${P.walls ? 'rebonds' : 'lignes'}`, P.keepers ? 'Buts 3 × 2 m' : 'Petits buts')}
+          ${grand ? '' : step('rules', 'Terrain fermé', P.walls ? 'Rebonds' : 'Lignes', P.walls ? 'Le ballon revient' : 'Touches et corners')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
           ${step('cam', 'Caméra', CAM_LABEL[cam.preset])}
           <button type="button" class="ct-step ct-row-btn" data-act="player"><span class="ct-step-l">Joueur</span><span class="ct-step-v"><b>${esc(A.name)}</b><small>${esc(best2(archAttr(P.arch)))}</small></span><span class="ct-chev">›</span></button>
@@ -354,7 +354,7 @@ class CampTitle implements GameModule {
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
       case 'mode': grandCamp.setSoloPrefs({ mode: cyc(['first5', 'timed', 'practice'] as const, P.mode) }); break;
-      case 'rules': { const i = ((P.keepers ? 2 : 0) + (P.walls ? 0 : 1) + d + 4) % 4; grandCamp.setSoloPrefs({ keepers: i >= 2, walls: i % 2 === 0 }); this.refilm(); break; }
+      case 'rules': grandCamp.setSoloPrefs({ walls: !P.walls }); this.refilm(); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, P.level + d)) as 0 | 1 | 2 }); break;
       case 'guide': grandCamp.setSoloPrefs({ guide: v === '1' }); break;
       case 'assist': grandCamp.setSoloPrefs({ assist: Math.max(0, Math.min(2, +v)) as 0 | 1 | 2 }); break;
