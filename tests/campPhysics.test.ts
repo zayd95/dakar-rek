@@ -66,7 +66,7 @@ describe('Grand Camp: the players — attributes and weight', () => {
     for (let i = 0; i < 90; i++) { e.input(1, 1, 0, 1); e.step(); }
     expect(p.vx).toBeGreaterThan(6.5);
     let t = 0; while (p.vx > 0 && t < 2) { e.input(1, -1, 0, 1); e.step(); t += 1 / 60; }
-    expect(t).toBeGreaterThan(0.15); expect(t).toBeLessThan(0.6);              // braked, not reversed in a frame (and not sluggish)
+    expect(t).toBeGreaterThan(0.1); expect(t).toBeLessThan(0.5);              // braked, not reversed in a frame (and not sluggish)
     const s = scene([A({ at: NEUTRAL }), D({ x: 15, z: 14 })]), q = s.get(1)!;
     for (let i = 0; i < 12; i++) { s.input(1, 0, 1); s.step(); }
     expect(Math.abs(q.f)).toBeLessThan(0.2);                                     // facing +z within a fifth of a second
@@ -81,7 +81,7 @@ describe('Grand Camp: the players — attributes and weight', () => {
       return { carry: p.x - x0, mine: e.owner === 1 };
     };
     const jog = turn(0), sprint = turn(1);
-    expect(sprint.carry).toBeGreaterThan(jog.carry + 0.3); expect(jog.mine).toBe(true); expect(sprint.mine).toBe(true);
+    expect(sprint.carry).toBeGreaterThan(jog.carry + 0.2); expect(jog.mine).toBe(true); expect(sprint.mine).toBe(true);
   });
 });
 

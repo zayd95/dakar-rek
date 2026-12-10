@@ -78,7 +78,7 @@ export const CAMP_RETURN_MS = 60_000;
  */
 export const CAMP_MATCH = { goals: 5, seconds: 240, goalPause: 4, halfPause: 5, endPause: 2.6, takerWait: 6 } as const;
 /** A body on the pitch: the run of the city (src/game/stride.ts GAIT.run, kept in step by a test) for everyone alike, its acceleration and braking (m/s²), its turn rate (rad/s). */
-export const CAMP_BODY = { run: 7, acc: 30, dec: 40, turn: 15, radius: 0.34 } as const;
+export const CAMP_BODY = { run: 7, acc: 40, dec: 52, turn: 21, radius: 0.34 } as const;
 /** How far inside the curb round the grass a body may go (m): the pitch's own limit (src/game/footballSim.ts PITCH.ex/ez). */
 export const CAMP_CURB = { x: PITCH.ex - 0.3, z: PITCH.ez - 0.3 } as const;
 

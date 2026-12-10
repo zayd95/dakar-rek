@@ -16,7 +16,7 @@ import { PITCH_ID } from '../online/meetups';
 import type { CampClient, CampView, CampViewPlayer } from '../online/campClient';
 import { LocalCamp, campAiPlayer, type CampFeed, type FeedPlayer } from '../online/campLocal';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
-import { KICK_KINDS, MANUAL, POWER_SHOT, SKILL_KINDS, ST, STYLE, passPick, setPick } from '../multiplayer/campEngine';
+import { KICK_KINDS, MANUAL, PASS_CONE, POWER_SHOT, SKILL_KINDS, ST, STYLE, passPick, setPick } from '../multiplayer/campEngine';
 import type { CampAction, CampEvent, CampLobbyView } from '../multiplayer/campProtocol';
 import { TOUCH_SKILL, touchSkill } from '../multiplayer/campTouch';
 import { TEAM_COLORS, clockText, momentOf, resultView, scoreText } from '../ui/phone/apps/campText';
@@ -957,7 +957,7 @@ class GrandCamp implements GameModule {
     const set = (v.phase === 'restart' || v.phase === 'kickoff') && me !== null && v.taker === me;
     const bodies = () => v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID }));
     if (set && P.assist < 2) this.passTo = setPick(bodies(), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.3, this.dirOf(team));
-    else this.passTo = has && P.assist < 2 ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15, P.assist === 0) : -1;
+    else this.passTo = has && P.assist < 2 ? passPick(v.players.map(q => ({ id: q.sid, team: q.team ?? this.cast.get(q.sid)?.team ?? null, x: q.x, z: q.z, keeper: q.sid >= CAMP_KEEPER_SID })), me ?? -1, team, v.ball.x, v.ball.z, this.face, this.stickMag < 0.15, P.assist === 0 && (!!this.dims().street || this.stickMag < 0.3), this.dims().street ? undefined : PASS_CONE) : -1;
     if (this.passTo !== prev) this.guideAt = this.clock;
     const to = this.passTo >= 0 ? v.players.find(q => q.sid === this.passTo) ?? null : null, line = this.line, arrow = this.arrow;
     // the guide only when it helps: a moment when the man it shows changes, while the stick is being steered, while a pass is being weighed —

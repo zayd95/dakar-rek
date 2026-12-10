@@ -431,15 +431,30 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
     expect(m.bodyOf(1)).toBe(a);
     sound(m);
   });
-  it('a person’s pass always finds someone: nobody where the stick points, it goes to the best placed teammate anywhere (the AI’s own pass that way is for nobody)', () => {
-    for (const human of [true, false]) {
-      const e = scene([A({ human }), A({ id: 2, slot: 1, x: -12, z: 3 }), D({ x: 14, z: -8 })], { seed: 1 });
-      giveBall(e, 1); e.input(1, 1, 0);                                                 // the stick up the pitch, the only teammate behind
+  it('a person’s pass goes where the stick points: nobody that way, it is played into the space there — never to a teammate behind him he did not mean; the stick at rest, it finds the best placed teammate', () => {
+    for (const stick of [true, false]) {
+      const e = scene([A(), A({ id: 2, slot: 1, x: -12, z: 3 }), D({ x: 14, z: -8 })], { seed: 1 });
+      giveBall(e, 1); e.input(1, stick ? 1 : 0, 0);                                     // the stick up the pitch (or at rest), the only teammate behind
       e.ask(1, 'pass');
-      const p = of(run(e, 1), 'pass');
-      expect(p.length, `human ${human}`).toBe(1);
-      if (human) expect(p[0]).toMatchObject({ who: 1, to: 2 }); else expect(p[0].to).toBeUndefined();
+      const p = of(run(e, 0.3), 'pass');
+      expect(p.length, `stick ${stick}`).toBe(1);
+      if (stick) { expect(p[0].to).toBeUndefined(); expect(e.ball.vx).toBeGreaterThan(8); expect(Math.abs(e.ball.vz)).toBeLessThan(2); }
+      else expect(p[0]).toMatchObject({ who: 1, to: 2 });
     }
+  });
+  it('the pass is still helped: a teammate up to about 60° off the stick gets it; a shot aimed wide goes wide; the stick bends a shot after it is struck', () => {
+    const HX = 20;                                                                      // (the scene's pitch: footballSim PITCH)
+    const e = scene([A(), A({ id: 2, slot: 1, x: 4, z: 8 }), D({ x: 16, z: -12 })], { seed: 1 });
+    giveBall(e, 1); e.input(1, 1, 0); e.ask(1, 'pass');
+    expect(of(run(e, 0.3), 'pass')[0]).toMatchObject({ who: 1, to: 2 });
+    // a shot from 14 m aimed 6 m wide of the centre: it stays wide (posts at ±3)
+    const s = scene([A({ x: HX - 14 }), D({ x: -10, z: 10 })], { seed: 2 }), a = s.get(1)!;
+    a.f = Math.atan2(14, 6); a.aim = a.f; giveBall(s, 1); s.input(1, Math.sin(a.f), Math.cos(a.f)); s.ask(1, 'shot', 0.6); run(s, 0.25);
+    const T = (HX - s.ball.x) / s.ball.vx; expect(s.ball.z + s.ball.vz * T).toBeGreaterThan(4.5);
+    // aftertouch: the same straight shot, the stick pushed across after the strike — it ends well to that side
+    const cross = (sz: number) => { const x = scene([A({ x: HX - 19 }), D({ x: -10, z: 10 })], { seed: 3 }); giveBall(x, 1); x.input(1, 1, 0); x.ask(1, 'shot', 0.6); let z = NaN; run(x, 2, y => { if (y.events.some(v => v.k === 'shot') || y.last === 1 && y.owner < 0) y.input(1, 0, sz); if (isNaN(z) && y.ball.x > HX - 0.5) z = y.ball.z; return !isNaN(z); }); return z; };
+    const none = cross(0), right = cross(1), left = cross(-1);
+    expect(right).toBeGreaterThan(none + 0.8); expect(left).toBeLessThan(none - 0.8);
   });
 });
 
