@@ -28,7 +28,7 @@ function move(e: CampEngine, ang: number, hold = 0.25, chain = false): string | 
   const a = e.get(1)!, d = e.get(11)!;
   d.ai.think = 9;                                                                         // (the defender stands: the move is what is tested)
   for (let i = 0; i < Math.round(hold * 60); i++) { e.input(1, Math.sin(ang), Math.cos(ang), 0); a.aim = ang; e.step(); }
-  if (chain) a.skillAt = e.t - 1;
+  if (chain) e.doff[0].until = e.t + 5;
   const n = e.events.length;
   e.input(1, Math.sin(ang), Math.cos(ang), 0); e.ask(1, 'skill', 0.6);
   return e.events.slice(n).find((x: EEvent) => x.k === 'skill')?.d;
@@ -36,10 +36,11 @@ function move(e: CampEngine, ang: number, hold = 0.25, chain = false): string | 
 
 describe('Petit Camp moves: the stick held, then GESTE', () => {
   const up = Math.PI / 2;                                                                // team 0 attacks +x
-  it('diagonal: the stepover (chained: the elastico)', () => {
+  it('diagonal: the stepover (under DOFF: the elastico) — and the same again a second later, never a different move', () => {
+    { const e = duel(4); expect(move(e, up + 0.75)).toBe('stepover'); for (let i = 0; i < 40; i++) e.step(); const a = e.get(1)!; Object.assign(e.ball, { x: a.x + Math.sin(a.f) * 0.45, z: a.z + Math.cos(a.f) * 0.45, vx: 0, vz: 0 }); e.owner = 1; e.last = 1; e.lastTeam = 0; expect(move(e, up + 0.75)).toBe('stepover'); }
     for (const s of [1, 2, 3]) { expect(move(duel(s), up + 0.75 * (s % 2 ? 1 : -1))).toBe('stepover'); expect(move(duel(s), up + 0.75, 0.25, true)).toBe('elastico'); }
   });
-  it('to the side: the sole roll (chained: the roulette)', () => {
+  it('to the side: the sole roll (under DOFF: the roulette)', () => {
     for (const s of [1, 2, 3]) { expect(move(duel(s), up + 1.5 * (s % 2 ? 1 : -1))).toBe('soleroll'); expect(move(duel(s), up - 1.5, 0.25, true)).toBe('roulette'); }
   });
   it('held back with the man close: the drag-back, squared up to him', () => {
@@ -55,7 +56,7 @@ describe('Petit Camp moves: the stick held, then GESTE', () => {
     for (const s of [1, 2, 3]) expect(move(duel(s), up, 0.1)).toBe('nutmeg');
   });
   it('they pay against the AI: the nutmeg and the sombrero get past the man more often than not, the ball kept', () => {
-    for (const [ang, chain, kind] of [[up, false, 'nutmeg'], [up, true, 'sombrero']] as const) {
+    for (const [ang, chain, kind] of [[up, false, 'nutmeg'], [up, false, 'sombrero']] as const) {
       let past = 0, kept = 0, n = 0;
       for (let s = 1; s <= 30; s++) {
         const e = duel(s), a = e.get(1)!, d = e.get(11)!;
@@ -64,7 +65,7 @@ describe('Petit Camp moves: the stick held, then GESTE', () => {
         for (let i = 0; i < 240 && !did; i++) {
           e.input(1, 1, 0, 0); e.step();
           const dist = Math.hypot(d.x - a.x, d.z - a.z);
-          if (e.owner === 1 && dist < (kind === 'sombrero' ? 1.6 : 2.3) && dist > (kind === 'sombrero' ? 0 : 0.95)) { if (chain) a.skillAt = e.t - 1; e.input(1, Math.sin(ang), Math.cos(ang), 0); a.aim = ang; const k = e.events.length; e.ask(1, 'skill', 0.6); did = e.events.slice(k).find(x => x.k === 'skill')?.d; }
+          if (e.owner === 1 && dist < (kind === 'sombrero' ? 1.5 : 2.3) && dist > (kind === 'sombrero' ? 0 : 1.55)) { if (chain) e.doff[0].until = e.t + 5; e.input(1, Math.sin(ang), Math.cos(ang), 0); a.aim = ang; const k = e.events.length; e.ask(1, 'skill', 0.6); did = e.events.slice(k).find(x => x.k === 'skill')?.d; }
         }
         if (did !== kind) continue;
         n++;

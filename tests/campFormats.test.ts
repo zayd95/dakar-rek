@@ -80,17 +80,18 @@ describe('Petit Camp: the street game — chained moves, Style, DOFF, cages', ()
   const street = (o: Record<string, unknown> = {}) => new CampMatch([{ sid: 1, team: 0 }], { seed: 5, format: 'petit3', ...o });
   const give = (m: CampMatch, id: number) => { const e = m.sim as unknown as { ball: { x: number; z: number; vx: number; vz: number; h: number; vh: number }; owner: number; last: number; lastTeam: number; phase: string }, p = m.sim.get(id)!; e.phase = 'play'; e.ball.x = p.x + Math.sin(p.f) * 0.4; e.ball.z = p.z + Math.cos(p.f) * 0.4; e.ball.vx = e.ball.vz = e.ball.vh = 0; e.ball.h = 0; e.owner = id; e.last = id; e.lastTeam = p.team; };
   const body = (m: CampMatch) => m.sim.players.find(p => p.human)!;
-  it('the stick picks the move, and a move chained on another is its bigger sister', () => {
+  it('the stick picks the move, the same input always the same move — its bigger sister only while DOFF burns', () => {
     const m = street(), e = m.sim, p = body(m);
     for (const q of e.players) if (q !== p) { q.x = -10; q.z = (q.id % 5) - 6; }
     p.x = 0; p.z = 0; p.f = Math.PI / 2; p.vx = 4; give(m, p.id);
     const kinds = () => m.events.filter(v => v.k === 'skill').map(v => v.d);
     const go = (a: number, wait: number) => { p.st = 0; p.f = Math.PI / 2; give(m, p.id); e.input(p.id, Math.sin(Math.PI / 2 + a), Math.cos(Math.PI / 2 + a)); e.ask(p.id, 'skill'); for (let i = 0; i < wait * 60; i++) m.stepOnce(); };
-    go(0.8, 0.5); go(0.8, 0.5);                       // a diagonal, twice inside the chain's window
-    go(1.6, 3);                                       // (the chain let go)
-    go(1.6, 0.5); go(1.6, 0.5);
-    expect(kinds().slice(0, 2)).toEqual(['stepover', 'elastico']);
-    expect(kinds().slice(2, 5)).toEqual(['roulette', 'soleroll', 'roulette']);   // (still chained; then let go; then chained again)
+    go(0.8, 0.5); go(0.8, 0.5);                       // a diagonal, twice in quick succession: the same move both times
+    go(1.6, 0.5); go(1.6, 0.5);                       // to the side, twice: the same
+    expect(kinds().slice(0, 4)).toEqual(['stepover', 'stepover', 'soleroll', 'soleroll']);
+    e.doff[p.team].until = e.t + 6;                   // DOFF lit (everyone sees it burn): the bigger sisters
+    go(0.8, 0.5); go(1.6, 0.5);
+    expect(kinds().slice(4, 6)).toEqual(['elastico', 'roulette']);
   });
   it('Style is counted apart from goals, a repeat is worth less, and it fills the DOFF meter — Grand Camp has none of it', () => {
     const m = street(), e = m.sim, p = body(m);

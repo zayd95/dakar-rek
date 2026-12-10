@@ -229,7 +229,9 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
   const f = e.foot(o, T1), off = hyp(b.x - f.x, b.z - f.z);
   const exposed = off > 0.8 || o.st === ST.windup || o.st === ST.stun;
   const toGoal = hyp(o.x - g, o.z), urgent = toGoal < 7 ? 6 : toGoal < 13 ? 3.4 : 1;
-  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (0.55 + 0.75 * p.at.def) * (off > KEEP ? 3 : 1);
+  // (Petit Camp against a person's dribble: the man in front steps in more readily — a person on the ball is not left to run the court)
+  const vsPerson = e.street && o.human ? [1.3, 2.2, 2.5][lv] : 1;
+  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (0.55 + 0.75 * p.at.def) * (off > KEEP ? 3 : 1) * vsPerson;
   if (e.rand() < odds) {
     // a slide only as a last resort: beaten, the man going away toward goal
     const beaten = (o.x - p.x) * -e.dir(p.team) > 0.8 && hyp(o.vx, o.vz) > 5 && lv > 0;
@@ -514,6 +516,8 @@ function onBall(e: CampEngine, p: EPlayer) {
     const dd = hyp(o.x - b.x, o.z - b.z);
     if (dd < press) { press = dd; front = o; }
   }
+  // (Petit Camp, a person closing on him: he decides quicker — the ball is moved on before the tackle comes)
+  if (e.street && front?.human && press < 3) a.think = Math.min(a.think, 0.16 + e.rand() * 0.06);
   const dist = hyp(gx - b.x, b.z);
   const ang = Math.abs(Math.atan2(e.P.post - b.z, Math.abs(gx - b.x)) - Math.atan2(-e.P.post - b.z, Math.abs(gx - b.x)));
   const mateHuman = e.players.some(q => q.team === p.team && q.human);
@@ -523,7 +527,10 @@ function onBall(e: CampEngine, p: EPlayer) {
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
   const range = (mateHuman && e.P.post >= 1.5 ? 15 : [10.5, 12.5, 13][lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
   // (a small goal from range is a wasted ball: the street's players work it closer — inside seven or eight metres — and only now and then try their luck)
-  if ((e.P.post < 1.5 ? dist < (small ? 7.6 : 9.6) || (dist < 11 && e.rand() < 0.08) : (dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : [0.4, 0.6, 0.66][lv] * (small ? 0.7 : 1))) {
+  // (Petit Camp: the street's players have a go — from inside ten metres more often than not, now and then from further)
+  // (against a person's side the chances are fewer: they are taken from a little further out)
+  const vsPerson = e.players.some(q => q.team !== p.team && q.human);
+  if ((e.P.post < 1.5 ? dist < (small ? 8.2 : 10.2) + (vsPerson ? 1.3 : 0) || (dist < 12.5 && e.rand() < (vsPerson ? 0.3 : 0.12)) : (dist < range && ang > 0.3) || (dist < 8.5 && ang > 0.17)) && e.canKick(p, true) && e.rand() < eager * (mateHuman ? 0.55 + 0.2 * p.skill : (e.P.post < 1.5 ? [0.55, 0.75, 0.85] : [0.4, 0.6, 0.66])[lv] * (small ? 0.7 : 1))) {
     const k = e.players.find(q => q.team !== p.team && q.keeper);
     const side = k ? (k.z > b.z * 0.15 ? -1 : 1) : e.rand() < 0.5 ? 1 : -1;
     const tz = e.P.post < 1.5 ? side * e.P.post * (0.15 + 0.5 * e.rand()) : side * (1.8 + 0.85 * e.rand());   // (a small goal: inside its posts)

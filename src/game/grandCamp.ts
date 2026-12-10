@@ -204,6 +204,8 @@ class GrandCamp implements GameModule {
   /** How many moves I have made on this device (GESTE is taught until a few have been made), and the controller's / keyboard's word said once. */
   private gestes = (() => { try { return Number(localStorage.getItem('dakarrek.camp.gestes') ?? '0') || 0; } catch { return 9; } })();
   private gesteSaid = false; private gesteKey = '';
+  /** When the ball was last at my feet (the match's clock, s): a button pressed a beat after is still an attacking one. */
+  private myBallAt = -9;
   private aim: THREE.Mesh | null = null; private aimA = 0;
   private pitchT: Target | null = null;
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
@@ -515,6 +517,7 @@ class GrandCamp implements GameModule {
     if (this.hold >= 0) { this.hold += dt; if (this.hold >= SHOT_FULL) this.fireShot(); }               // (held to the full: struck at once, no wait for the release)
     if (this.passHold >= 0) this.passHold += dt;
     if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
+    if (v.own >= 0 && v.own === this.feed.me()) this.myBallAt = this.clock;
     this.drawBodies(v, dt);
     this.drawBall(v, dt);
     if (this.demo) { for (const m of [this.halo, this.ring, this.dirTip, this.mark, this.target, this.line, this.arrow, this.arc]) if (m) m.visible = false; this.passTo = -1; if (v.me) { this.glide.x = v.me.x; this.glide.z = v.me.z; } } else this.drawMarks(v, dt);
@@ -1113,7 +1116,8 @@ class GrandCamp implements GameModule {
       this.sty.style[T] = +total || 0; this.sty.meter[T] = (+m || 0) / 100;
       const L = STYLE_TEXT[what], myMove = e.who === me && (SKILL_KINDS as readonly string[]).includes(what);
       if (myMove && this.skPend?.d === what) this.skPend = null;                     // (my move: its name with its points, whatever they are)
-      if (L && !this.demo && (myMove || (ours ? P >= 60 || M >= 2 && what !== 'passe' : P >= 300))) {
+      // (a pass is counted on the Style bar, not shouted: the screen is kept for the moves and the goals)
+      if (L && !this.demo && what !== 'passe' && (myMove || (ours ? P >= 60 || M >= 2 : P >= 300))) {
         hud?.pop({ text: L, pts: P, mult: M, mine: ours, big: P >= 400, ...(ours && M >= 2 ? { cheer: CHEERS[Math.min(M, 5) - 2] } : {}) });
         if (ours) { S.react(P >= 300 ? 'nutmeg' : 'dribble'); S.combo(M); }
       }
@@ -1130,12 +1134,13 @@ class GrandCamp implements GameModule {
     switch (e.k) {
       case 'kickoff': hud?.endGoal(); this.goalCam = null; return;
       case 'shot': if (v && pt) fx?.impact(pt.x + v.ball.x, PITCH_GRASS + Math.max(0.2, v.ball.h), pt.z + v.ball.z, e.d === 'power' ? 2.2 : 1); if (e.d === 'power') { this.cam.shake = 0.45; this.frappeAt = performance.now(); S.kick(1); hud?.pop({ text: 'Frappe', pts: 0, mult: 1, mine: ours, big: true }); } return;
-      case 'tackle': dust(e.who, 0.6); if (e.d === 'won') hud?.banner(e.who === me ? 'Tacle propre !' : `${short(e.who)} récupère !`, ours ? 'good' : 'bad'); return;
+      // (Petit Camp: only the tackles that are mine, or that take the ball from me — the small court has one every few seconds)
+      case 'tackle': dust(e.who, 0.6); if (e.d === 'won' && (!this.dims().street || e.who === me || e.to === me)) hud?.banner(e.who === me ? 'Tacle propre !' : `${short(e.who)} récupère !`, ours ? 'good' : 'bad'); return;
       case 'slide': dust(e.who, 1); if (e.d === 'won') hud?.banner('Tacle glissé !', ours ? 'good' : 'bad'); return;
       // (a shot blocked is a moment; a pass that comes off a body is only a sound — it happens all the time)
       case 'block': dust(e.who, 0.35); if (performance.now() - this.shotAt < 1500) hud?.banner(`${short(e.who)} contre !`, ours ? 'good' : 'bad'); return;
       case 'offside': hud?.banner(`Hors-jeu${e.who !== undefined ? ` · ${short(e.who)}` : ''}`, 'neutral'); return;
-      case 'steal': hud?.banner(e.who === me ? 'Interception !' : `${short(e.who)} intercepte !`, ours ? 'good' : 'bad'); return;
+      case 'steal': if (!this.dims().street || e.who === me) hud?.banner(e.who === me ? 'Interception !' : `${short(e.who)} intercepte !`, ours ? 'good' : 'bad'); return;
       case 'save': hud?.banner('Quel arrêt !', ours ? 'good' : 'bad'); return;
       case 'post': hud?.banner('Poteau !', 'neutral'); return;
       case 'skill':
@@ -1226,6 +1231,8 @@ class GrandCamp implements GameModule {
     if (!v || team === null) return 'att';
     // penalties: our kick, or our keeper's
     if (v.phase === 'shootout') return this.pen && this.pen.team !== team ? 'def' : 'att';
+    // the ball was at my feet a beat ago (possession flickering as a man closes): □ is still the shot, ✕ the pass — never a tackle by surprise
+    if (v.phase === 'play' && this.clock - this.myBallAt < 0.35) return 'att';
     // a set piece: the side taking it attacks (its taker's side), whoever touched it last
     if ((v.phase === 'restart' || v.phase === 'kickoff') && v.taker >= 0) { const tt = v.players.find(q => q.sid === v.taker)?.team ?? this.cast.get(v.taker)?.team; if (tt === 0 || tt === 1) return tt === team ? 'att' : 'def'; }
     const t = v.ownTeam !== -1 ? v.ownTeam : this.lastTeam;

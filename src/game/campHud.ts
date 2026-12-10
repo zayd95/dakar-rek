@@ -298,7 +298,7 @@ export class CampHud {
   /** A Style moment: the move's name, its points and the chain. */
   pop(v: StylePop) {
     const box = this.popEl; if (!box) return;
-    while (box.children.length >= 3) box.removeChild(box.firstChild!);
+    while (box.children.length >= 2) box.removeChild(box.firstChild!);                // (two at most: the court stays readable)
     const row = document.createElement('div');
     row.className = `chud-pp${v.mine ? '' : ' theirs'}${v.big ? ' big' : ''}${v.mult >= 3 ? ' hot' : ''}`;
     const t = document.createElement('b'); t.textContent = v.text.toUpperCase();

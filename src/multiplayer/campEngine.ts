@@ -113,7 +113,7 @@ export interface ThroughPlan { x: number; z: number; speed: number; lofted: bool
 const TP: ThroughPlan = { x: 0, z: 0, speed: 0, lofted: false, chip: false, D: 0, score: 0, race: 0 }, TS: ThroughPlan = { ...TP };
 /** Petit Camp: □ held to here or beyond is the power shot. */
 export const POWER_SHOT = 0.9;
-const STREET_LEGS = [0.46, 0.37, 0.28] as const;
+const STREET_LEGS = [0.56, 0.47, 0.38] as const;
 export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock', 'soleroll', 'elastico', 'roulette', 'rainbow', 'sombrero', 'juggle'];
 /**
  * Petit Camp's Style (the street's other score, never the match's): what a move is worth when it only shows (`show`) and when it beats a man
@@ -372,7 +372,9 @@ export class CampEngine {
     if (can) return this.windup(p, k, power);
     if (!fresh) return;
     // my own ball, a touch ahead of the foot (a dribble, a sprint): the kick waits for it — struck the moment it is in reach, never lost
-    if (this.owner === p.id) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.5 }; return; }
+    // (and the ball I touched last, loose a step from me with nobody on it: still my kick, never a tackle by surprise)
+    const mineLoose = this.owner < 0 && this.last === p.id && this.t - p.touchAt < 0.8 && hyp(this.ball.x - p.x, this.ball.z - p.z) < 2.4 && this.ball.h < 1;
+    if (this.owner === p.id || mineLoose) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.5 }; return; }
     const theirs = this.ownerTeam() === ((1 - p.team) as 0 | 1) && this.owner >= 0;
     if (!theirs && this.incoming(p)) { p.ask = { k, p: power, aim: p.aim, until: this.t + 0.8 }; return; }
     if (k === 'pass' || k === 'through' || k === 'lob') { p.call = this.t + 1.6; return; }
@@ -666,7 +668,8 @@ export class CampEngine {
       }
       dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));
       // (a small goal from range is a hard target for anyone — a person too: the further out and the faster he runs, the wider it may go)
-      if (this.street && this.P.post < 1.5) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 4) * 0.09, 0, 0.45) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
+      // (from 7–9 m a set, cleanly struck shot is on: a goal from range is a real chance — still hard on the run, and from further out)
+      if (this.street && this.P.post < 1.5) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 5) * 0.065, 0, 0.34) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
       // the strike: placed and low with a soft touch, driven with a full one (the better finisher strikes it cleaner, harder)
       // (Petit Camp's shots are struck harder: a placed one still has pace, a full one is a rocket; Grand Camp's keepers keep the shots they know)
       speed = this.street ? (14.5 + 15.5 * pow + 4.5 * (at.fin - 0.6)) * 1.12 : 13 + 13.5 * pow + 4 * (at.fin - 0.6); lift = Math.max(0, 0.5 + 4.4 * pow * pow + err(0.7) - (air ? 0.4 : 0));
@@ -762,7 +765,9 @@ export class CampEngine {
   private skill(p: EPlayer, power = 0.6) {
     const street = this.street, hot = street && this.doffOn(p.team);
     if (this.t - p.skillAt < (hot ? 0.3 : street ? 0.4 : 0.55)) return;
-    const stick = hyp(p.mx, p.mz) > 0.3, chain = street && (hot || this.t - p.skillAt < 1.8);
+    // (the same input is always the same move — the bigger ones come only while DOFF burns, which everyone can see; chaining moves still
+    // multiplies their Style, it never changes which move comes out)
+    const stick = hyp(p.mx, p.mz) > 0.3, chain = hot;
     const gesture = street && p.human ? decodeTouchSkill(power) : null;
     // (a swipe to the side is the screen's side, as the court is filmed — down its length toward the goal attacked: right is +z for the side going +x)
     const swipe = gesture === 'left' || gesture === 'right' ? ((gesture === 'right' ? 1 : -1) * this.dir(p.team) > 0 ? 0 : Math.PI) : null;
@@ -797,12 +802,13 @@ export class CampEngine {
     else if (gesture === 'up') kind = man ? 'sombrero' : 'rainbow';
     else if (gesture === 'down') kind = 'dragback';
     else if (gesture === 'left' || gesture === 'right') kind = chain ? 'roulette' : 'soleroll';
-    else if (gesture === 'tap') kind = man && od > 0.9 ? 'nutmeg' : chain ? 'elastico' : 'stepover';
+    // (straight at a man: close in — over his head; a step or two off — through his legs)
+    else if (gesture === 'tap') kind = man && od > 1.5 ? 'nutmeg' : chain ? 'elastico' : 'stepover';
     else if (!stick && hyp(p.vx, p.vz) < 2.6) kind = 'juggle';
     else if (ar >= 2.2) kind = 'dragback';
     else if (ar >= 1.2) kind = chain ? 'roulette' : 'soleroll';
     else if (ar >= 0.45) kind = chain ? 'elastico' : 'stepover';
-    else kind = man ? (chain || od <= 0.9 ? 'sombrero' : 'nutmeg') : chain ? 'rainbow' : 'knock';
+    else kind = man ? (od <= 1.5 ? 'sombrero' : 'nutmeg') : chain ? 'rainbow' : 'knock';
     p.skillAt = this.t; p.k = SKILL_KINDS.indexOf(kind); p.hit = false; p.ask = null;
     const exit = kind === 'nutmeg' || kind === 'knock' || kind === 'sombrero' || kind === 'rainbow' || kind === 'juggle' ? p.f : swipe !== null ? swipe : gesture ? p.f + rel : p.aim;
     p.lx = Math.sin(exit); p.lz = Math.cos(exit); p.side = rel >= 0 ? 1 : -1;
@@ -990,8 +996,11 @@ export class CampEngine {
       // pace or a pass, not a sprint)
       const ov = hyp(o.vx, o.vz), headOn = ov > 1 ? ((p.x - o.x) * o.vx + (p.z - o.z) * o.vz) / ((hyp(p.x - o.x, p.z - o.z) || 1) * ov) : 0;
       const street = this.P.post < 1.5 ? 0.02 + (ov > 5.2 && headOn > 0.6 && this.t - o.skillAt > 0.6 ? 0.3 : 0) : 0;
-      const roll = this.rand(), win = 0.42 + 0.2 * (p.skill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str)) + street;
-      if (tight && roll > win + 0.3) {
+      // (Petit Camp: a person's tackle is a good player's, not a perfect one's — and a ball a touch off the foot can still be dragged away from
+      // the lunge: the dribbler keeps it often enough that the other side gets to attack too)
+      const mini = this.P.post < 1.5, tSkill = mini ? Math.min(p.skill, 0.72) : p.skill;
+      const roll = this.rand(), win = 0.42 + 0.2 * (tSkill - o.skill) + 0.45 * (p.at.def - 0.5 * (o.at.bal + o.at.str)) + street;
+      if ((tight && roll > win + 0.3) || (mini && !tight && roll > win + 0.42)) {
         // he rides it: the ball stays his, the tackler goes past
         this.fall(p, 0.4, false);
         this.emit('tackle', { who: p.id, team: p.team, to: o.id, d: 'ridden' });
@@ -1507,7 +1516,8 @@ export class CampEngine {
       if (fast && this.t - this.shotAt < 1.2 && this.last === this.shotBy) {
         const sh = this.byId.get(this.shotBy);
         if (sh && p.team === sh.team) continue;
-        if (sh && p.team !== sh.team) { const fc = this.foot(p, V2); if (hyp(b.x - fc.x, b.z - fc.z) > 0.42) continue; }
+        // (Petit Camp: a hard drive is stopped only by a foot right on it — the faster it comes, the narrower that is)
+        if (sh && p.team !== sh.team) { const fc = this.foot(p, V2), sp = hyp(b.vx, b.vz), w = this.street && sp > 16 ? clamp(0.42 - (sp - 16) * 0.02, 0.24, 0.42) : 0.42; if (hyp(b.x - fc.x, b.z - fc.z) > w) continue; }
       }
       // a pass is its man's: a teammate it runs past lets it go to him (an opponent may still cut it out)
       if (pass && p.team === pass.team && p.id !== pass.to && p.id !== pass.from && this.t - pass.t < 2.5 && hyp(b.vx, b.vz) > 1.5) continue;
