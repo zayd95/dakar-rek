@@ -95,7 +95,7 @@ const CAM_SIDE: Partial<Record<HubId, 1 | -1>> = {};
 type PadKey = 'x' | 'sq' | 'ci' | 'tr' | 'sprint' | 'skill' | 'switch' | 'doff';
 const SKILL_CLIP: Record<string, string> = { stepover: 'Stepover', dragback: 'Dragback', knock: 'Knock', nutmeg: 'Knock', soleroll: 'SoleRoll', elastico: 'Elastico', roulette: 'Roulette', rainbow: 'Rainbow', sombrero: 'Sombrero', juggle: 'Juggle' };
 /** The Style line's words (src/multiplayer/campEngine.ts award). */
-const STYLE_TEXT: Record<string, string> = { stepover: 'Faux-Lion', nutmeg: 'Petit pont', dragback: 'Reflux', soleroll: 'La Vague', elastico: 'Sabar', roulette: 'Mbalax', rainbow: 'Gorée', sombrero: 'Baobab', juggle: 'Jongle',
+const STYLE_TEXT: Record<string, string> = { stepover: 'Faux-Lion', nutmeg: 'Petit pont', dragback: 'Reflux', soleroll: 'La Vague', elastico: 'Sabar', roulette: 'Mbalax', rainbow: 'Gorée', sombrero: 'Baobab', juggle: 'Jongle', knock: 'Coup de rein',
   passe: 'Passe', mur: 'Une-deux sur le mur', talonnade: 'Talonnade', interception: 'Interception', tacle: 'Tacle', contre: 'Contre', esquive: 'Esquive', but: 'But', volee: 'Volée', frappe: 'Frappe', 'but-mur': 'But sur le mur', 'but-pont': 'Entre les jambes',
   'geste-but': 'Geste et but', 'but-doff': 'But DOFF', 'casse-doff': 'Doff cassé' };
 /** The street's word for a chain (×2 … ×5), in Wolof: lovely, yes yes, a wonder, he is mad. */
@@ -199,6 +199,8 @@ class GrandCamp implements GameModule {
   private pen: { kicks: [boolean[], boolean[]]; team: 0 | 1; who: number; shot: boolean; res: string | null } | null = null;
   /** The stick on the ground (world x, z; length ≤ 1): it aims a penalty. */
   private stickW = { x: 0, z: 0 };
+  /** My move just made, waiting to be named on screen (its Style, if any, names it). */
+  private skPend: { d: string } | null = null;
   private aim: THREE.Mesh | null = null; private aimA = 0;
   private pitchT: Target | null = null;
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
@@ -1080,6 +1082,12 @@ class GrandCamp implements GameModule {
     // the people: a teammate shouting for it, the crowd reacting to what it saw
     if (e.k === 'pass' && ours && e.to !== undefined && e.to !== me && Math.random() < 0.35) S.call('here');
     if (e.k === 'pass' && e.d === 'through' && e.at && ours && !this.demo) { this.thruAt = { x: e.at[0], z: e.at[1], t: this.clock }; S.kick(0.55); }
+    // my own move in Petit Camp: always said on screen (and felt, where the phone can buzz) — a move worth no Style is still named
+    if (e.k === 'skill' && e.who === me && e.d && !this.demo && !!this.dims().street) {
+      const what = e.d; this.skPend = { d: what };
+      try { (navigator as Navigator & { vibrate?: (ms: number) => boolean }).vibrate?.(18); } catch { /* not here */ }
+      queueMicrotask(() => { if (this.skPend?.d === what) { this.skPend = null; const L = STYLE_TEXT[what]; if (L) hud?.pop({ text: L, pts: 0, mult: 1, mine: true }); } });
+    }
     if (e.k === 'shot') { this.shotAt = performance.now(); if (e.d === 'pen' && this.pen) this.pen.shot = true; }
     if (e.k === 'out' && e.d === 'goal-kick' && performance.now() - this.shotAt < 2500) S.react('miss');
     if (e.k === 'skill' && e.who === me) this.mySkillAt = performance.now();
@@ -1099,8 +1107,9 @@ class GrandCamp implements GameModule {
     if (e.k === 'style' && e.team !== undefined && e.d) {
       const [what, pts, mult, total, m] = e.d.split(':'), T = e.team, P = +pts || 0, M = +mult || 1;
       this.sty.style[T] = +total || 0; this.sty.meter[T] = (+m || 0) / 100;
-      const L = STYLE_TEXT[what];
-      if (L && !this.demo && (ours ? P >= 60 || M >= 2 && what !== 'passe' : P >= 300)) {
+      const L = STYLE_TEXT[what], myMove = e.who === me && (SKILL_KINDS as readonly string[]).includes(what);
+      if (myMove && this.skPend?.d === what) this.skPend = null;                     // (my move: its name with its points, whatever they are)
+      if (L && !this.demo && (myMove || (ours ? P >= 60 || M >= 2 && what !== 'passe' : P >= 300))) {
         hud?.pop({ text: L, pts: P, mult: M, mine: ours, big: P >= 400, ...(ours && M >= 2 ? { cheer: CHEERS[Math.min(M, 5) - 2] } : {}) });
         if (ours) { S.react(P >= 300 ? 'nutmeg' : 'dribble'); S.combo(M); }
       }
