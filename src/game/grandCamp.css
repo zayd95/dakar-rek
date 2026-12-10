@@ -48,3 +48,14 @@ body.touch .cp.touch-freestyle .cp-doff.burn .cp-doff-m { background:conic-gradi
 
 /* played with a controller: the on-screen buttons step aside */
 body.camp-ctl #campPad { display: none !important; }
+
+/* Petit Camp: GESTE wakes in the controller's blue with the ball at my feet, and beats when a man comes at me; a word over it until a few moves are made */
+.cp .cp-skill.live { --c:#78bdf2; background:rgba(120,189,242,.2); color:#eaf6ff; }
+.cp .cp-skill.now { --c:#9fd2f7; background:rgba(120,189,242,.36); animation:cpGeste .55s ease-in-out infinite alternate; }
+@keyframes cpGeste { from { box-shadow:0 0 0 0 rgba(120,189,242,.55); transform:scale(1); } to { box-shadow:0 0 0 9px rgba(120,189,242,0); transform:scale(1.07); } }
+.cp .cp-tip { position:absolute; left:268px; top:122px; transform:translateX(-100%); display:none; padding:5px 10px; border-radius:2px; background:rgba(21,18,14,.86); color:#f2ece1; font-size:11px; font-weight:700; letter-spacing:.3px; white-space:nowrap; pointer-events:none; }
+.cp .cp-tip b { color:#78bdf2; margin-right:4px; letter-spacing:.8px; }
+.cp .cp-tip::after { content:''; position:absolute; right:28px; bottom:-6px; border:6px solid transparent; border-bottom:0; border-top-color:rgba(21,18,14,.86); }
+.cp .cp-tip.on { display:block; animation:cpTip .25s ease-out; }
+@keyframes cpTip { from { opacity:0; transform:translate(-100%, 4px); } to { opacity:1; transform:translateX(-100%); } }
+@media (prefers-reduced-motion:reduce) { .cp .cp-skill.now, .cp .cp-tip.on { animation:none; } }

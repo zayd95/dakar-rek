@@ -201,6 +201,9 @@ class GrandCamp implements GameModule {
   private stickW = { x: 0, z: 0 };
   /** My move just made, waiting to be named on screen (its Style, if any, names it). */
   private skPend: { d: string } | null = null;
+  /** How many moves I have made on this device (GESTE is taught until a few have been made), and the controller's / keyboard's word said once. */
+  private gestes = (() => { try { return Number(localStorage.getItem('dakarrek.camp.gestes') ?? '0') || 0; } catch { return 9; } })();
+  private gesteSaid = false; private gesteKey = '';
   private aim: THREE.Mesh | null = null; private aimA = 0;
   private pitchT: Target | null = null;
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
@@ -1085,6 +1088,7 @@ class GrandCamp implements GameModule {
     // my own move in Petit Camp: always said on screen (and felt, where the phone can buzz) — a move worth no Style is still named
     if (e.k === 'skill' && e.who === me && e.d && !this.demo && !!this.dims().street) {
       const what = e.d; this.skPend = { d: what };
+      if (this.gestes < 9) { this.gestes++; try { localStorage.setItem('dakarrek.camp.gestes', String(this.gestes)); } catch { /* not kept */ } }
       try { (navigator as Navigator & { vibrate?: (ms: number) => boolean }).vibrate?.(18); } catch { /* not here */ }
       queueMicrotask(() => { if (this.skPend?.d === what) { this.skPend = null; const L = STYLE_TEXT[what]; if (L) hud?.pop({ text: L, pts: 0, mult: 1, mine: true }); } });
     }
@@ -1390,6 +1394,30 @@ class GrandCamp implements GameModule {
     const sq = pad.querySelector<HTMLElement>('.cp-sq');
     if (sq) { const pct = this.hold >= 0 ? Math.round(clamp(this.hold / SHOT_FULL, 0, 1) * 20) * 5 : 0; sq.style.setProperty('--p', `${pct}%`); sq.classList.toggle('charge', this.hold >= 0); sq.classList.toggle('frappe', st && this.hold >= 0 && SHOT_TAP + (1 - SHOT_TAP) * clamp(this.hold / SHOT_FULL, 0, 1) >= POWER_SHOT); }
     pad.querySelector('.cp-sprint')?.classList.toggle('held', this.sprintBy.size > 0 || this.autoSpr);
+    // Petit Camp: GESTE wakes with the ball at my feet, and beats when a man comes at me — the moment for a move; until a few moves have been
+    // made, a word says how (on the button with a finger; with a controller or keys, said once: the on-screen pad is not there to point at)
+    {
+      const v = this.view, me = this.feed?.me() ?? null, sk = pad.querySelector<HTMLElement>('.cp-skill');
+      let live = false, now = false;
+      if (st && !this.demo && v && v.me && me !== null && v.phase === 'play' && v.own === me) {
+        live = true;
+        const fx = Math.sin(v.me.f), fz = Math.cos(v.me.f);
+        for (const q of v.players) {
+          if ((q.team ?? this.cast.get(q.sid)?.team) === tm) continue;
+          const dx = q.x - v.me.x, dz = q.z - v.me.z, dd = Math.hypot(dx, dz);
+          if (dd < 3.4 && (dx * fx + dz * fz) / (dd || 1) > 0.2) { now = true; break; }
+        }
+      }
+      const teach = now && this.gestes < 3, ctl = typeof document !== 'undefined' && document.body.classList.contains('camp-ctl'), touch = typeof document !== 'undefined' && document.body.classList.contains('touch');
+      const key = `${live}|${now}|${teach && !ctl && touch}`;
+      if (sk && key !== this.gesteKey) {
+        this.gesteKey = key; sk.classList.toggle('live', live); sk.classList.toggle('now', now);
+        let tip = pad.querySelector<HTMLElement>('.cp-tip');
+        if (!tip) { tip = document.createElement('div'); tip.className = 'cp-tip'; tip.setAttribute('aria-hidden', 'true'); tip.innerHTML = '<b>GESTE</b> tape ou glisse ↑ ← → ↓'; pad.appendChild(tip); }
+        tip.classList.toggle('on', teach && !ctl && touch);
+      }
+      if (teach && (ctl || !touch) && !this.gesteSaid) { this.gesteSaid = true; this.ctx?.toast(ctl ? '🎮 R1 = GESTE : un geste quand un défenseur arrive (le stick choisit lequel)' : '⌨️ C = GESTE : un geste quand un défenseur arrive (la direction choisit lequel)'); }
+    }
     const mode = this.mode();
     if (mode === this.padKey) return;
     // the ball changed hands: what was held for the other side lets go (a shot being dosed, contain, the keeper)
