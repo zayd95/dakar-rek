@@ -1,5 +1,6 @@
 import type { CampEvent } from '../multiplayer/campProtocol';
 import type { SayOptions } from '../audio/voiceBank';
+import { goalStory } from './campStory';
 
 /**
  * What the people of a Grand Camp match say about it: the neighbourhood's commentator (reporter), the teammates (capitaine, grand) and the
@@ -47,7 +48,10 @@ export class CampCommentary {
         const n = e.who === undefined ? 0 : (this.goals.get(e.who) ?? 0) + 1;
         if (e.who !== undefined) this.goals.set(e.who, n);
         const t = e.team ?? 0;
+        const gs = goalStory(e.d), down = before[t] - before[1 - t];
         if (n === 3) r('hat_trick', P.big);
+        else if (gs.cue && (gs.big || Math.random() < 0.7)) r(gs.cue, P.big);
+        else if (down <= -2 && sc[t] - sc[1 - t] >= -1) r('comeback', P.big);
         else if (sc[0] === sc[1]) r('equaliser', P.big);
         else if (before[0] === before[1] && (before[0] > 0 || sc[t] > 1)) r('take_lead', P.big);
         else if (theirs) out.push({ cue: 'goal_against', priority: P.big, roles: REPORTER });

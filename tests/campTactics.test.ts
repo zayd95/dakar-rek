@@ -8,11 +8,11 @@ import { CAM_PRESETS, camRig, camDefaults, stickYaw } from '../src/game/campCame
 function play(a: Tactic | null, b: Tactic | null, seed: number, secs = 150) {
   const m = new CampMatch([], { seed, format: 'grand7', level: 2, hz: 60, seconds: secs, tactic: [a, b] }), e = m.sim;
   e.adaptive = false; e.setTactic(0, a); e.setTactic(1, b);
-  const st = [0, 1].map(() => ({ pass: 0, len: 0, line: 0, n: 0, top: 0 }));
+  const st = [0, 1].map(() => ({ pass: 0, len: 0, line: 0, n: 0, top: 0, sp: [] as number[] }));
   let last: unknown = null;
   for (let i = 0; i < 60 * (secs + 40) && e.phase !== 'over' && e.phase !== 'shootout'; i++) {
     m.step();
-    for (const p of e.players) if (!p.keeper && p.st === ST.free && e.phase === 'play') st[p.team].top = Math.max(st[p.team].top, Math.hypot(p.vx, p.vz) / p.pace);
+    for (const p of e.players) if (!p.keeper && p.st === ST.free && e.phase === 'play') st[p.team].sp.push(Math.hypot(p.vx, p.vz) / p.pace);
     if (e.phase !== 'play') continue;
     if (e.pass && e.pass !== last) { last = e.pass; const f = e.get(e.pass.from), q = e.get(e.pass.to); if (f && q && !f.keeper) { st[f.team].pass++; st[f.team].len += Math.hypot(q.x - f.x, q.z - f.z); } }
     const o = e.get(e.owner);
@@ -22,7 +22,7 @@ function play(a: Tactic | null, b: Tactic | null, seed: number, secs = 150) {
       st[t].line += deep + e.P.hx; st[t].n++;
     }
   }
-  return { e, st: st.map(s => ({ passes: s.pass, len: s.len / Math.max(1, s.pass), line: s.line / Math.max(1, s.n), top: s.top })) };
+  return { e, st: st.map(s => ({ passes: s.pass, len: s.len / Math.max(1, s.pass), line: s.line / Math.max(1, s.n), top: s.sp.sort((x, y) => x - y)[Math.floor(s.sp.length * 0.995)] ?? 0 })) };
 }
 
 describe('Grand Camp: a side\'s way of playing', () => {
@@ -69,7 +69,7 @@ describe('Grand Camp: a side\'s way of playing', () => {
   it('no way of playing gives a body more than its own pace', () => {
     // (the street's own football on the same pitch is the measure: a body's top speed is its kind's, whatever its side plays)
     const base = play(null, null, 7, 60).st, top = Math.max(base[0].top, base[1].top);
-    for (const t of TACTICS) { const r = play(t, 'press', 7, 60).st; expect(r[0].top).toBeLessThan(top * 1.05); expect(r[1].top).toBeLessThan(top * 1.05); }
+    for (const t of TACTICS) { const r = play(t, 'press', 7, 60).st; expect(r[0].top).toBeLessThan(top * 1.03); expect(r[1].top).toBeLessThan(top * 1.03); }
     for (const t of TACTICS) expect(TAC[t].on).toBe(true);
   }, 120000);
   it('the same seed plays the same match; another seed, another match', () => {

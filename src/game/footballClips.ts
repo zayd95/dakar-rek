@@ -268,6 +268,40 @@ export const CLIPS: ClipDef[] = [
     [0.6, pose([0, -8, 0], leg('L', 14, 26, -10, 8), leg('R', 14, 26, -10, 8), arm('L', 20, 40, 10), arm('R', 70, 140, 10), trunk(10, -8, 0, 4))],
     [1.0, pose([0, -8, 0], leg('L', 14, 26, -10, 8), leg('R', 14, 26, -10, 8), arm('L', 20, 40, 10), arm('R', 60, 140, 10), trunk(14, -10, 0, 10))],
   ] },
+  // the volley: side-on to the ball, the striking leg cocked high behind and out, the chest leaning away from it, swung through level with the hip
+  { name: 'Volley', dur: 0.8, contact: 0.42, keys: [
+    [0, READY(2)],
+    [0.2, pose([0, -6, -2], leg('L', 18, 30, -12, 6, 4), leg('R', -30, 92, 30, 30, 10), arm('L', 40, 30, 82), arm('R', -12, 40, 50), trunk(4, -22, 14, 10))],
+    [0.42, pose([0, 2, 6], leg('L', 10, 20, 20, 4, 2), leg('R', 72, 18, 34, 38, -10), arm('L', 30, 30, 92), arm('R', 10, 36, 62), trunk(-6, 18, 22, 6))],
+    [0.6, pose([0, -4, 10], leg('L', 4, 36, 20, 2, 2), leg('R', 40, 40, 10, 14, 0), arm('L', 20, 30, 50), arm('R', 14, 32, 30), trunk(8, 10, 8, 6))],
+    [0.8, READY()],
+  ] },
+  // arms thrown wide to the stands, the chest out, a little bounce
+  { name: 'CheerArms', dur: 1.2, loop: true, keys: [
+    [0, pose([0, -6, 0], leg('L', 10, 18, -8, 8, 8), leg('R', 10, 18, -8, 8, 8), arm('L', 30, 14, 118), arm('R', 30, 14, 118), trunk(-10, 0, 0, -14))],
+    [0.6, pose([0, -11, 0], leg('L', 16, 30, -10, 8, 8), leg('R', 16, 30, -10, 8, 8), arm('L', 44, 20, 132), arm('R', 44, 20, 132), trunk(-16, 0, 0, -20))],
+    [1.2, pose([0, -6, 0], leg('L', 10, 18, -8, 8, 8), leg('R', 10, 18, -8, 8, 8), arm('L', 30, 14, 118), arm('R', 30, 14, 118), trunk(-10, 0, 0, -14))],
+  ] },
+  // the sabar's steps: a knee thrown high and out, then the other, the arms beating time low — the drums are for him
+  { name: 'CheerSabar', dur: 0.9, loop: true, keys: [
+    [0, pose([0, -10, 0], leg('L', 62, 92, -10, 22, 12), leg('R', 6, 22, -6, 6, 6), arm('L', 44, 92, 40), arm('R', -12, 62, 30), trunk(10, 10, -6, 6))],
+    [0.22, pose([0, -5, 0], leg('L', 14, 24, -8, 8, 8), leg('R', 10, 22, -8, 6, 6), arm('L', 10, 70, 34), arm('R', 10, 70, 34), trunk(6, 0, 0, 4))],
+    [0.45, pose([0, -10, 0], leg('L', 6, 22, -6, 6, 6), leg('R', 62, 92, -10, 22, 12), arm('L', -12, 62, 30), arm('R', 44, 92, 40), trunk(10, -10, 6, 6))],
+    [0.67, pose([0, -5, 0], leg('L', 10, 22, -8, 6, 6), leg('R', 14, 24, -8, 8, 8), arm('L', 10, 70, 34), arm('R', 10, 70, 34), trunk(6, 0, 0, 4))],
+    [0.9, pose([0, -10, 0], leg('L', 62, 92, -10, 22, 12), leg('R', 6, 22, -6, 6, 6), arm('L', 44, 92, 40), arm('R', -12, 62, 30), trunk(10, 10, -6, 6))],
+  ] },
+  // a goal against: hands to the head, a look at the grass, a look at the sky
+  { name: 'Dejected', dur: 2.6, loop: true, keys: [
+    [0, pose([0, -5, 0], leg('L', 8, 14, -6, 6, 8), leg('R', 8, 14, -6, 6, 8), arm('L', 150, 128, 34), arm('R', 150, 128, 34), trunk(16, 0, 0, 26))],
+    [1.3, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 156, 124, 40), arm('R', 156, 124, 40), trunk(2, 0, 0, -14))],
+    [2.6, pose([0, -5, 0], leg('L', 8, 14, -6, 6, 8), leg('R', 8, 14, -6, 6, 8), arm('L', 150, 128, 34), arm('R', 150, 128, 34), trunk(16, 0, 0, 26))],
+  ] },
+  // … or hands on the hips, the head down, a slow shake of it
+  { name: 'DejectedHips', dur: 2.2, loop: true, keys: [
+    [0, pose([0, -4, 0], leg('L', 6, 10, -6, 8, 10), leg('R', 6, 10, -6, 8, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(12, 6, 0, 28))],
+    [1.1, pose([0, -4, 0], leg('L', 6, 10, -6, 8, 10), leg('R', 6, 10, -6, 8, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(14, -6, 0, 30))],
+    [2.2, pose([0, -4, 0], leg('L', 6, 10, -6, 8, 10), leg('R', 6, 10, -6, 8, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(12, 6, 0, 28))],
+  ] },
   { name: 'CheerKnees', dur: 1.6, keys: [
     [0, READY()],
     [0.4, pose([0, -58, -10], leg('L', -20, 120, 30, 10), leg('R', -20, 120, 30, 10), arm('L', 120, 20, 70), arm('R', 120, 20, 70), trunk(-20, 0, 0, -26))],
@@ -362,7 +396,7 @@ export function buildClip(c: ClipDef, b: BindData): THREE.AnimationClip {
   return new THREE.AnimationClip(c.name, c.dur, tracks);
 }
 /** Every clip of the library (and the left-footed mirrors of the one-footed moves) for one body. */
-export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'PowerShot', 'Tackle', 'Slide', 'Trap', 'TrapOutside', 'TrapSole', 'TrapThigh', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
+export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'PowerShot', 'Tackle', 'Slide', 'Volley', 'Trap', 'TrapOutside', 'TrapSole', 'TrapThigh', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
 export function buildLibrary(b: BindData): Map<string, { clip: THREE.AnimationClip; def: ClipDef }> {
   const m = new Map<string, { clip: THREE.AnimationClip; def: ClipDef }>();
   for (const c of CLIPS) { m.set(c.name, { clip: buildClip(c, b), def: c }); if (ONE_FOOTED.has(c.name)) { const mc = mirror(c); m.set(mc.name, { clip: buildClip(mc, b), def: mc }); } }

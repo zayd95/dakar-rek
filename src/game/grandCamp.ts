@@ -1,3 +1,5 @@
+import { Captions, type CaptionVars } from './campCaptions';
+import { MatchStory, TRAIT_LABEL, goalStory, penStakes } from './campStory';
 import { TACTICS, TACTIC_LABEL, TACTIC_LINE, isTactic, type Tactic } from '../multiplayer/campTactics';
 import * as THREE from 'three';
 import { readPad } from '../core/gamepad';
@@ -103,7 +105,7 @@ const STYLE_TEXT: Record<string, string> = { stepover: 'Faux-Lion', nutmeg: 'Pet
 const CHEERS = ['Rafet na !', 'Waaw waaw !', 'Kéémaan !', 'Dafa doff !'] as const;
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
 export const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
-interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L'; trapClip: string; trapLen: number; power: boolean }
+interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L'; trapClip: string; trapLen: number; power: boolean; volley: boolean }
 const CONTACT = new Map(CLIPS.map(c => [c.name, c.contact ?? 0.4])), CLIP_DUR = new Map(CLIPS.map(c => [c.name, c.dur]));
 const hash01 = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 /** A pitch number's body: the three footballers spread over the squad (a keeper more often the big one). */
@@ -167,6 +169,16 @@ class GrandCamp implements GameModule {
   private near0 = -1;
   /** What the commentator, the teammates and the touchline say (cues for the voice bank). */
   private talk = new CampCommentary();
+  /** Grand Camp: the commentator's words shown (src/game/campCaptions.ts), the match's film (src/game/campStory.ts), a goal's held breath. */
+  private caps = new Captions(); private capAt = -99; private capPrio = 0; private story = new MatchStory(); private slowT = 0;
+  /** A line of the commentator's on the screen — one at a time: a new one waits its turn unless it matters more than the one being read. */
+  private say(cue: string, vars: CaptionVars = {}, prio = 1): boolean {
+    if (!this.live || this.demo || !this.hud || this.dims().street) return false;
+    if (this.clock - this.capAt < 5 && prio <= this.capPrio) return false;
+    const t = this.caps.pick(cue, vars); if (!t) return false;
+    this.hud.caption(t); this.capAt = this.clock; this.capPrio = prio;
+    return true;
+  }
   /** The people round the pitch (src/game/campCrowd.ts): made the first time a match or the start screen needs them on this pitch. */
   private crowd: CampCrowd | null = null; private crowdAt = ''; private titleOn = false;
   /** Grand Camp's stadium (built for the format played, outside the city: STADIUM) and the district's own pitch, to come back to. */
@@ -441,7 +453,7 @@ class GrandCamp implements GameModule {
       // Petit Camp: « Premier à 5 » (the street's way: no clock to speak of) or a timed match
       ...(o.seconds !== undefined ? { seconds: o.seconds } : F.experience === 'petit' ? { seconds: this.prefs.mode === 'timed' ? 240 : 900 } : {}),
       ...(o.goals !== undefined ? { goals: o.goals } : F.experience === 'petit' ? { goals: this.prefs.mode === 'first5' ? 5 : 99 } : {}) });
-    this.localOverT = 0; this.log.solo++;
+    this.localOverT = 0; this.log.solo++; this.story.reset(); this.headline = ''; this.capAt = -99; this.slowT = 0;
     if (ctx.player.seated()) ctx.player.standUp(true);
     return true;
   }
@@ -507,7 +519,7 @@ class GrandCamp implements GameModule {
       if (!this.demo && this.local.match.sim.street && this.prefs.mode === 'practice' && !this.local.match.sim.doffOn(0)) {
         this.local.match.sim.doff[0].m = 1; this.sty.meter[0] = 1;
       }
-      if (ctx.mode() === 'play' || this.local.over || this.demo) this.local.step(dt * this.slowK);          // (a menu, the phone: the solo match waits)
+      if (ctx.mode() === 'play' || this.local.over || this.demo) { this.slowT = Math.max(0, this.slowT - dt); this.local.step(dt * this.slowK * (this.slowT > 0 ? 0.4 : 1)); }          // (a menu, the phone: the solo match waits)
       if (this.demo && this.local.over) { const f = this.demoFmt; this.stopDemo(); if (f) this.startDemo(f); return; }
       if (this.local.over) { this.localOverT += dt; if (this.localOverT > 3.2 && ctx.mode() === 'play') this.soloResult(); }
     }
@@ -744,8 +756,8 @@ class GrandCamp implements GameModule {
     const sc = L.match.score, won = L.match.winner === 0, draw = L.match.winner === null;
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
     this.localOverT = -1e9; this.log.results++;
-    ctx.menu(draw ? 'Match nul' : won ? 'Victoire !' : 'Défaite', `${scoreText(L.teams(), sc)} · niveau ${LEVELS[L.level]}`, [
-      { icon: '🔁', label: 'Rejouer', detail: 'Même terrain, mêmes règles', onPick: () => { done(); this.endSolo(); this.stop(ctx); this.live = false; this.startSolo(); } },
+    ctx.menu(draw ? 'Match nul' : won ? 'Victoire !' : 'Défaite', `${scoreText(L.teams(), sc)} · niveau ${LEVELS[L.level]}${this.headline ? ` — ${this.headline}` : ''}`, [
+      { icon: '🔁', label: won ? 'Rejouer' : 'Revanche', detail: won ? 'Même terrain, un autre adversaire' : 'Même terrain, mêmes règles — un autre match', onPick: () => { done(); this.endSolo(); this.stop(ctx); this.live = false; this.startSolo(); } },
       ...(won && L.level < 2 ? [{ icon: '🔥', label: `Rejouer en ${LEVELS[L.level + 1]}`, onPick: () => { done(); this.prefs.level = (L.level + 1) as 1 | 2; this.endSolo(); this.stop(ctx); this.live = false; this.startSolo(); } }] : []),
       this.home ? { icon: '🏠', label: 'Menu principal', detail: 'Changer de terrain, de format, de niveau', onPick: () => { done(); this.endSolo(); this.home?.(); } }
         : { icon: '🚪', label: 'Quitter le terrain', onPick: () => { done(); this.endSolo(); } },
@@ -763,13 +775,19 @@ class GrandCamp implements GameModule {
       if (this.live && this.feed?.kind === 'local' && !this.demo && ctx.mode() === 'play') { ctx.setMode('busy'); this.rotHeld = true; }
     } else if (this.rotHeld) { this.rotHeld = false; if (ctx.mode() === 'busy' && !this.pauseUi.open) ctx.setMode('play'); }
   }
-  private oppTac: Tactic | undefined = undefined;
+  private oppTac: Tactic | undefined = undefined; private headline = '';
   /** Grand Camp solo: the other side's way of playing, told when it is first seen and when it changes (an AI side reads the score and the clock). */
   private readOpp(ctx: GameCtx) {
     const L = this.local; if (!L || this.demo || this.dims().street || !this.live) return;
     const t = L.match.sim.tacticOf((1 - L.o.team) as 0 | 1); if (!t || t === this.oppTac) return;
     const first = this.oppTac === undefined; this.oppTac = t;
     ctx.toast(`${first ? '📋' : '🔁'} ${L.teams()[1 - L.o.team]} ${first ? 'joue' : 'passe en'} : ${TACTIC_LABEL[t]}`);
+    if (!first) this.say(`tactic_${t}`, { equipe: L.teams()[1 - L.o.team] }, 2);
+    else {
+      // (the man to watch on the other side: its best player this match, and what he is)
+      const star = L.match.sim.players.find(p => p.team !== L.o.team && p.star), nm = star ? (this.cast.get(star.id)?.name ?? '').split(' ')[0] : '';
+      if (star?.trait && nm) setTimeout(() => { if (this.live && this.local === L) this.say('star_intro', { nom: nm, equipe: L.teams()[1 - L.o.team], trait: TRAIT_LABEL[star.trait!] }, 2); }, 6000);
+    }
   }
   pause() {
     const ctx = this.ctx, feed = this.feed; if (!this.live || !feed || this.demo || this.pauseUi.open) return;
@@ -831,7 +849,7 @@ class GrandCamp implements GameModule {
       if (!b) {
         const id = bodyFor(p.sid, keeper), fb = new Footballer(id, kitFor(p.sid, team, keeper, grand), 0.95 + 0.1 * hash01(p.sid, 41), this.ctx.quality() === 'high');
         fb.group.userData.campSid = p.sid; this.group!.add(fb.group);
-        this.fbs.set(p.sid, b = { fb, key, seen: frame, st: -1, foot: '', lastOwn: -1, trapT: 9, trapFoot: '', trapClip: 'Trap', trapLen: 0.42, power: false });
+        this.fbs.set(p.sid, b = { fb, key, seen: frame, st: -1, foot: '', lastOwn: -1, trapT: 9, trapFoot: '', trapClip: 'Trap', trapLen: 0.42, power: false, volley: false });
       }
       b.seen = frame;
       const mine = p.sid === mySid && v.me && this.glide.sid === p.sid;
@@ -851,6 +869,8 @@ class GrandCamp implements GameModule {
     // a new state: which foot (the side the ball is on, the engine's own for a kick)
     if (p.st !== b.st) {
       if (p.st === ST.windup) b.power = !!this.dims().street && KICK_KINDS[p.k] === 'shot' && p.d >= 0.29; else if (p.st !== ST.follow) b.power = false;
+      // (a ball struck out of the air: the volley's own swing)
+      if (p.st === ST.windup) b.volley = KICK_KINDS[p.k] === 'shot' && v.ball.h > 0.45 && Math.hypot(v.ball.x - p.x, v.ball.z - p.z) < 2.2; else if (p.st !== ST.follow) b.volley = false;
       if (!(b.st === ST.windup && p.st === ST.follow)) b.foot = (p.st === ST.windup ? p.side > 0 : ballLeft()) ? '_L' : '';
       b.st = p.st;
     }
@@ -872,7 +892,7 @@ class GrandCamp implements GameModule {
     switch (p.st) {
       case ST.windup: case ST.follow: {
         // (a keeper's ball from his hands: rolled out, thrown overarm, kicked out of them)
-        const kind = KICK_KINDS[p.k], clip = kind === 'roll' ? 'GkRoll' : kind === 'punt' ? 'GkPunt' : kind === 'throw' && keeper ? 'GkThrow' : kind === 'shot' ? (b.power ? 'PowerShot' : 'Shot') : kind === 'lob' || kind === 'clear' ? 'Long' : kind === 'throw' ? 'ThrowIn' : 'Pass';
+        const kind = KICK_KINDS[p.k], clip = kind === 'roll' ? 'GkRoll' : kind === 'punt' ? 'GkPunt' : kind === 'throw' && keeper ? 'GkThrow' : kind === 'shot' ? (b.volley ? 'Volley' : b.power ? 'PowerShot' : 'Shot') : kind === 'lob' || kind === 'clear' ? 'Long' : kind === 'throw' ? 'ThrowIn' : 'Pass';
         const name = clip === 'ThrowIn' || clip.startsWith('Gk') ? clip : clip + b.foot, c = cont(clip);
         return { ...base, move: name, u: p.st === ST.windup ? u * c : c + u * (1 - c) };
       }
@@ -886,9 +906,14 @@ class GrandCamp implements GameModule {
       case ST.cheer: {
         const c = cheerKind(p.sid), sp = Math.hypot(p.vx, p.vz);
         if (sp > 1.4 || c === 'plane') return { ...base, layer: 'CheerPlane' };
-        const n = c === 'knees' ? 'CheerKnees' : c === 'jump' ? 'CheerLeap' : 'CheerFist', dur = CLIP_DUR.get(n) ?? 1;
+        const n = c === 'knees' ? 'CheerKnees' : c === 'jump' ? 'CheerLeap' : c === 'sabar' ? 'CheerSabar' : c === 'sky' ? 'CheerArms' : 'CheerFist', dur = CLIP_DUR.get(n) ?? 1;
         return { ...base, move: n, u: n === 'CheerKnees' ? Math.min(1, p.t / dur) : (p.t % dur) / dur };
       }
+    }
+    // a goal against (or a shootout lost kick by kick): the beaten side's men stop where they are — hands to the head, or on the hips
+    if (v.phase === 'goal' && p.st === ST.free && !keeper && this.goalCam && this.goalCam.team !== p.team && Math.hypot(p.vx, p.vz) < 1.6 && this.clock < this.goalCam.until) {
+      const n = p.sid % 3 === 0 ? 'DejectedHips' : p.sid % 3 === 1 ? 'Dejected' : null, dur = n ? CLIP_DUR.get(n) ?? 2 : 1;
+      if (n) return { ...base, move: n, u: ((this.clock + p.sid * 0.37) % dur) / dur };
     }
     if (b.trapT < b.trapLen - 0.02) return { ...base, move: b.trapClip === 'TrapChest' ? b.trapClip : b.trapClip + b.trapFoot, u: b.trapT / b.trapLen };
     // a keeper's hands ready when the ball comes at his goal
@@ -1096,7 +1121,12 @@ class GrandCamp implements GameModule {
     this.crowd?.event(e);
     if (this.live && !this.demo) {
       if (e.k === 'kickoff') S.warmVoices();
-      for (const c of this.talk.hear(e, this.myTeam(), this.clock)) S.voice(c.cue, c);
+      const T = this.feed?.teams() ?? ['', ''], who = e.who !== undefined ? (this.cast.get(e.who)?.name ?? '').split(' ')[0] : '', gs = e.k === 'goal' ? goalStory(e.d) : null;
+      for (const c of this.talk.hear(e, this.myTeam(), this.clock)) {
+        S.voice(c.cue, c);
+        // (the commentator's own lines are read on the screen; the touchline's and the teammates' are sounds)
+        if (c.roles?.[0] === 'reporter' && (c.chance === undefined || Math.random() < c.chance)) this.say(c.cue, { ...(who ? { nom: who } : {}), ...(e.team !== undefined ? { equipe: T[e.team] } : {}), ...(gs?.m ? { m: gs.m } : {}) }, c.priority ?? 1);
+      }
     }
   }
   /** The match's moments on screen: a banner, the goal card, the result; dust where bodies meet, a flash where a shot is struck. */
@@ -1164,7 +1194,12 @@ class GrandCamp implements GameModule {
       case 'block': dust(e.who, 0.35); if (performance.now() - this.shotAt < 1500) hud?.banner(`${short(e.who)} contre !`, ours ? 'good' : 'bad'); return;
       case 'offside': hud?.banner(`Hors-jeu${e.who !== undefined ? ` · ${short(e.who)}` : ''}`, 'neutral'); return;
       case 'steal': if (!this.dims().street || e.who === me) hud?.banner(e.who === me ? 'Interception !' : `${short(e.who)} intercepte !`, ours ? 'good' : 'bad'); return;
-      case 'save': hud?.banner('Quel arrêt !', ours ? 'good' : 'bad'); return;
+      case 'save': {
+        // (a ball taken out of the top of the goal is not any save)
+        const high = (this.view?.ball.h ?? 0) > 1.25;
+        if (high) this.say('save_big', {}, 2);
+        hud?.banner(high ? 'Parade !' : 'Quel arrêt !', ours ? 'good' : 'bad'); return;
+      }
       case 'post': hud?.banner('Poteau !', 'neutral'); return;
       case 'skill':
         if (!!this.dims().street) return;                                       // (Petit Camp: the Style line says it)
@@ -1174,18 +1209,25 @@ class GrandCamp implements GameModule {
       case 'half': hud?.banner('Mi-temps', 'neutral'); return;
       case 'shootout': {
         this.pen = { kicks: [[], []], team: e.team ?? 0, who: -1, shot: false, res: null };
-        hud?.banner('Tirs au but !', 'neutral'); S.whistle(2); S.crowd('goal');
+        hud?.banner('Tirs au but !', 'neutral'); S.whistle(2); S.crowd('goal'); this.say('pen_start', {}, 3);
         let n = 0; try { n = Number(localStorage.getItem('dakarrek.camp.pentips') ?? '0') || 0; if (n < 2) localStorage.setItem('dakarrek.camp.pentips', String(n + 1)); } catch { n = 2; }
         if (n < 2) { ctx.toast('🎯 Ton tir : vise avec le stick (côté et hauteur) · □ maintenu = puissance'); setTimeout(() => { if (this.live) ctx.toast('🧤 Leur tir : stick du côté choisi + un bouton pour plonger'); }, 4200); }
         return;
       }
       case 'pen': {
         const P = this.pen ??= { kicks: [[], []], team: e.team ?? 0, who: -1, shot: false, res: null }, T = e.team ?? 0;
-        if (e.d === 'set') { P.team = T; P.who = e.who ?? -1; P.shot = false; P.res = null; S.whistle(1); return; }
+        if (e.d === 'set') {
+          P.team = T; P.who = e.who ?? -1; P.shot = false; P.res = null; S.whistle(1);
+          // (the kick that ends it, the kick that must go in: the ground goes quiet, the commentator says what rides on it)
+          const stake = penStakes(P.kicks as [boolean[], boolean[]], T);
+          if (stake) { S.duck(3.2); hud?.banner(stake === 'win' ? (ours ? 'Balle de match !' : `Balle de match · ${teams[T]}`) : (ours ? 'Tu dois marquer' : `${teams[T]} doit marquer`), stake === 'win' ? (ours ? 'good' : 'bad') : (ours ? 'bad' : 'good')); this.say(stake === 'win' ? 'pen_decisive' : 'pen_must', {}, 3); }
+          return;
+        }
         P.kicks[T].push(e.d === 'goal'); P.res = e.d ?? 'miss';
         if (e.d === 'goal') { hud?.banner(ours ? 'But !' : `But · ${teams[T]}`, ours ? 'good' : 'bad'); S.net(); S.crowd('goal'); this.cam.shake = 0.3; if (this.view && this.live) this.netHit(this.view); if (pt && ours) fx?.confetti(pt.x + this.dims().hx, pt.z); }
         else hud?.banner(e.d === 'save' ? (ours ? 'Arrêté…' : 'Quel arrêt !') : e.d === 'post' ? 'Poteau !' : (ours ? 'À côté…' : 'À côté !'), ours ? 'bad' : 'good');
         if (e.d !== 'goal') S.react(e.d === 'save' ? 'save' : e.d === 'post' ? 'post' : 'miss');
+        S.duck(0); if (Math.random() < 0.7) this.say(e.d === 'goal' ? 'pen_goal' : e.d === 'save' ? 'pen_save' : 'pen_miss', {}, 2);
         return;
       }
       case 'goal': {
@@ -1193,7 +1235,13 @@ class GrandCamp implements GameModule {
         this.log.moments.push(`goal:${m?.title ?? ''}`); if (this.log.moments.length > 60) this.log.moments.shift();
         this.log.lastGoal = m?.line ?? null; football.cheer();
         const t = e.team ?? 0, sc = e.sc ?? v?.score ?? [0, 0];
-        hud?.goal({ team: teams[t], color: TEAM_COLORS[t], scorer: e.own ? null : name(e.who ?? -1), line: scoreText(teams, sc as [number, number]), own: !!e.own, mine: !e.own && e.who === me }, () => { this.goalCam = null; hud?.endGoal(); });
+        const gs = goalStory(e.d);
+        this.story.goal({ team: t, who: e.who !== undefined ? short(e.who) || null : null, clock: e.c / 10, own: !!e.own, tag: gs.tag, sc: [sc[0], sc[1]] });
+        // (a goal worth a second look — a volley, a strike from range, a man on his own: the match holds its breath for a moment; solo only)
+        if (gs.big && this.local && !this.demo) this.slowT = 0.9;
+        // (and the ground answers it twice: the roar, then the hands)
+        if (gs.big && !this.demo) setTimeout(() => { if (this.live) this.sound.crowd('clap'); }, 1900);
+        hud?.goal({ team: teams[t], color: TEAM_COLORS[t], scorer: e.own ? null : name(e.who ?? -1), line: scoreText(teams, sc as [number, number]), own: !!e.own, mine: !e.own && e.who === me, ...(gs.tag ? { how: gs.tag } : {}) }, () => { this.goalCam = null; hud?.endGoal(); });
         if (pt) fx?.confetti(pt.x + (t === 0 ? 1 : -1) * this.dims().hx, pt.z);
         return;
       }
@@ -1203,7 +1251,9 @@ class GrandCamp implements GameModule {
         const win = team === null ? null : tab && e.team !== undefined ? e.team === team : sc[0] === sc[1] ? null : sc[team] > sc[1 - team];
         this.log.moments.push('full');
         if (tab && e.team !== undefined) hud?.banner(`${teams[e.team]} gagne aux tirs au but !`, win ? 'good' : 'bad');
-        hud?.result({ title: tab ? (win ? 'Victoire aux tirs au but' : 'Défaite aux tirs au but') : win === null ? 'Match nul' : win ? 'Victoire !' : 'Défaite', line: scoreText(teams, sc) + (tab ? ` · t.a.b. ${tab}` : ''), win });
+        const secs = this.local?.match.seconds ?? FORMATS[this.local?.o.format ?? 'grand7'].seconds, grand = !this.dims().street;
+        this.headline = grand && team !== null ? this.story.headline(team, sc, secs, tab ? win === true : null) : '';
+        hud?.result({ title: tab ? (win ? 'Victoire aux tirs au but' : 'Défaite aux tirs au but') : win === null ? 'Match nul' : win ? 'Victoire !' : 'Défaite', line: scoreText(teams, sc) + (tab ? ` · t.a.b. ${tab}` : ''), win, ...(grand ? { headline: this.headline, story: this.story.lines(secs, teams) } : {}) });
         return;
       }
     }
@@ -1235,9 +1285,12 @@ class GrandCamp implements GameModule {
     // the sound of the play: feet near the camera's point, the crowd rising as the ball nears a goal
     let near = 0; for (const q of v.players) if (Math.hypot(q.x - this.cam.x, q.z - this.cam.z) < 6) near++;
     this.sound.steps(v.me ? Math.hypot(v.me.vx, v.me.vz) : 0, near);
-    this.sound.excitement(v.phase === 'play' ? clamp((Math.abs(v.ball.x) - 9) / 9, 0, 1) : 0);
+    // (a stadium's pitch: the ground rises as the ball comes into the last third — and stays on edge through the last minutes of a close match)
+    { const D = this.dims(), big = !D.street && D.hx > 25, deep = big ? clamp((Math.abs(v.ball.x) - 0.5 * D.hx) / (0.3 * D.hx), 0, 1) : clamp((Math.abs(v.ball.x) - 9) / 9, 0, 1);
+      const secs = this.local?.match.seconds ?? 0, tense = big && secs > 0 && v.clock > 0.8 * secs && Math.abs(v.score[0] - v.score[1]) <= 1 ? 0.45 : 0;
+      this.sound.excitement(v.phase === 'play' ? Math.max(deep, tense) : v.phase === 'shootout' ? 0.3 : 0); }
     if (v.phase === 'play' && v.ownTeam !== -1 && this.myTeam() !== null) {
-      const ours = v.ownTeam === this.myTeam(), near = clamp((v.ball.x * this.dirOf(v.ownTeam) - 9) / 9, 0, 1);
+      const ours = v.ownTeam === this.myTeam(), hxN = this.dims().street ? 9 : 0.55 * this.dims().hx, near = clamp((v.ball.x * this.dirOf(v.ownTeam) - hxN) / 9, 0, 1);
       const c = this.talk.danger(near, ours); if (c) this.sound.voice(c.cue, c);
     }
     if (v.phase === 'play' && v.ownTeam !== -1 && v.ownTeam !== this.myTeam() && v.ball.x * this.dirOf(v.ownTeam) > 4 && Math.random() < dt * 0.12) this.sound.call('mark');

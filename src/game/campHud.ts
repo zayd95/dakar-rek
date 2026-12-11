@@ -17,8 +17,12 @@ import { EMBLEM } from './campBrand';
 
 export type Tone = 'good' | 'bad' | 'neutral';
 export interface ScoreView { teams: [string, string]; colors: [number, number]; score: [number, number]; clock: string; period: string; solo: boolean; net?: string }
-export interface GoalView { team: string; color: number; scorer: string | null; line: string; own?: boolean; mine?: boolean }
-export interface ResultView { title: string; line: string; win: boolean | null }
+export interface GoalView { team: string; color: number; scorer: string | null; line: string; own?: boolean; mine?: boolean;
+  /** How it was scored (« Reprise de volée », « Frappe de 27 m »…): said with the scorer. */
+  how?: string }
+export interface ResultView { title: string; line: string; win: boolean | null;
+  /** The match in a word, and its film (the goals, at most a handful shown). */
+  headline?: string; story?: readonly string[] }
 export interface MiniPlayer { x: number; z: number; team: 0 | 1; me: boolean; keeper: boolean }
 export interface MiniView { players: readonly MiniPlayer[]; ball: { x: number; z: number }; hx: number; hz: number; flip: boolean }
 /** Petit Camp's Style: each side's points, its DOFF meter (0…1), the share of its DOFF still burning (0: none), which side is mine. */
@@ -183,9 +187,10 @@ export class CampHud {
       '<button type="button" class="chud-doff" aria-label="DOFF"><b>DOFF</b><small>prêt</small></button>' +
       '<div class="chud-burn" aria-hidden="true"></div>' +
       '<div class="chud-bn" aria-live="polite"></div>' +
+      '<div class="chud-cap" aria-live="off"><i aria-hidden="true"></i><span></span></div>' +
       '<div class="chud-mini"><canvas width="132" height="92" aria-hidden="true"></canvas></div>';
     this.sb = el.querySelector('.chud-sb');
-    this.bannerEl = el.querySelector('.chud-bn');
+    this.bannerEl = el.querySelector('.chud-bn'); this.capEl = el.querySelector('.chud-cap');
     this.miniWrap = el.querySelector('.chud-mini');
     this.mini = el.querySelector('canvas');
     this.pk = el.querySelector('.chud-pk');
@@ -310,6 +315,15 @@ export class CampHud {
     this.after(() => row.remove(), 1700);
   }
 
+  // ------------------------------------------------------------ the commentator's line
+  private capEl: HTMLElement | null = null; private capTimer: number | null = null;
+  /** The commentator's words, a radio's ticker in the corner: one line at a time, read and gone (longer lines stay longer). */
+  caption(text: string) {
+    const c = this.capEl; if (!c) return;
+    c.querySelector('span')!.textContent = text; c.classList.add('on');
+    if (this.capTimer) this.cancel(this.capTimer);
+    this.capTimer = this.after(() => { this.capTimer = null; c.classList.remove('on'); }, Math.min(7000, 2600 + text.length * 48));
+  }
   // ------------------------------------------------------------ the banner
   banner(text: string, tone: Tone = 'neutral') {
     if (this.bq.push({ text, tone }, this.now())) this.drawBanner();
@@ -357,7 +371,7 @@ export class CampHud {
     g.querySelector('.chud-gteam')!.textContent = v.team;
     const tag = g.querySelector<HTMLElement>('.chud-tag')!;
     const who = v.scorer ?? '';
-    tag.textContent = v.own ? (who ? `${who} · contre son camp` : 'Contre son camp') : v.mine ? (who ? `${who} · c’est toi` : 'C’est toi') : who;
+    tag.textContent = (v.own ? (who ? `${who} · contre son camp` : 'Contre son camp') : v.mine ? (who ? `${who} · c’est toi` : 'C’est toi') : who) + (v.how && !v.own ? ` · ${v.how}` : '');
     if (!tag.textContent) tag.remove();
     g.querySelector('.chud-line')!.textContent = v.line;
     g.setAttribute('aria-label', `But ! ${v.team}${v.scorer ? `, ${v.scorer}` : ''}. ${v.line}`);
@@ -396,6 +410,8 @@ export class CampHud {
     r.innerHTML = '<div class="chud-rin"><span class="chud-hz" aria-hidden="true"><i></i></span><span class="chud-rsub">Fin du match</span><b class="chud-but"></b><span class="chud-line"></span></div>';
     r.querySelector('.chud-but')!.textContent = v.title.replace(/\s*!$/, '');
     r.querySelector('.chud-line')!.textContent = v.line;
+    if (v.headline) { const h = document.createElement('span'); h.className = 'chud-head'; h.textContent = v.headline; r.querySelector('.chud-rin')!.appendChild(h); }
+    if (v.story?.length) { const f = document.createElement('span'); f.className = 'chud-film'; for (const l of v.story.slice(-5)) { const s = document.createElement('span'); s.textContent = l; f.appendChild(s); } r.querySelector('.chud-rin')!.appendChild(f); }
     this.el.appendChild(r);
     this.resultEl = r;
     this.resultTimer = this.after(() => {

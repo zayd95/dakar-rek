@@ -46,6 +46,18 @@ export const TACKLE_SET = 0.12;
  */
 export interface Attr { spd: number; acc: number; agi: number; str: number; bal: number; ctl: number; pas: number; fin: number; def: number }
 export type Role = 'defender' | 'winger' | 'playmaker' | 'striker' | 'allrounder' | 'keeper';
+/**
+ * Grand Camp — a footballer's own way (an AI body's; drawn from the match's seed, so a side is not the same side twice): what he is best at, a
+ * little paid for elsewhere, and what he tends to do with the ball (src/multiplayer/campAi.ts) — the finisher has a go, the poacher lives on
+ * their last line, the dribbler takes his man on, the rocket runs in behind, the playmaker looks for the pass that opens them, the rock wins his
+ * duels, the engine is everywhere. Never his legs' top speed against a person: the same bodies, different heads and feet.
+ */
+export type Trait = 'buteur' | 'renard' | 'dribbleur' | 'fusee' | 'meneur' | 'roc' | 'moteur';
+export const TRAITS: readonly Trait[] = ['buteur', 'renard', 'dribbleur', 'fusee', 'meneur', 'roc', 'moteur'];
+const TRAIT_BY_ROLE: Record<Exclude<Role, 'keeper'>, readonly Trait[]> = { striker: ['buteur', 'renard', 'buteur', 'fusee'], winger: ['dribbleur', 'fusee', 'dribbleur', 'renard'], playmaker: ['meneur', 'meneur', 'dribbleur', 'moteur'], defender: ['roc', 'roc', 'moteur', 'meneur'], allrounder: ['moteur', 'meneur', 'roc', 'buteur'] };
+const TRAIT_AT: Record<Trait, Partial<Attr>> = { buteur: { fin: 0.14, pas: -0.06 }, renard: { fin: 0.08, acc: 0.08, str: -0.06 }, dribbleur: { agi: 0.12, ctl: 0.12, pas: -0.08, def: -0.06 }, fusee: { acc: 0.1, agi: 0.06, str: -0.08 }, meneur: { pas: 0.16, ctl: 0.06, str: -0.08 }, roc: { def: 0.12, str: 0.12, agi: -0.1 }, moteur: { bal: 0.1, def: 0.06, pas: 0.04, fin: -0.08 } };
+const mix = (a: number, b: number) => { let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x7f4a7c15, 0x85ebca6b)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12; return (h >>> 0) / 4294967296; };
+export function traitFor(role: Role, id: number, seed: number): Trait | null { if (role === 'keeper') return null; const L = TRAIT_BY_ROLE[role]; return L[Math.floor(mix(seed, id * 31 + 7) * L.length)]; }
 export const PROFILES: Record<Role, Attr> = {
   // (the sums are equal: 5.6 each — strengths paid for by weaknesses, no footballer better than the others)
   defender: { spd: 0.54, acc: 0.54, agi: 0.42, str: 0.88, bal: 0.82, ctl: 0.54, pas: 0.64, fin: 0.34, def: 0.88 },
@@ -144,6 +156,8 @@ export interface EPlayer {
   id: number; team: 0 | 1; keeper: boolean; human: boolean; slot: number;
   /** Top speed (m/s) and skill (0–1: the AI's accuracy, a keeper's saves). */
   pace: number; skill: number;
+  /** Grand Camp: an AI body's own way (null: a person's, a keeper's, the street's), and his side's best player. */
+  trait: Trait | null; star: boolean;
   /** The kind of footballer (`LINEUP`, or the one a person chose) and the attributes (`attrFor`). */
   role: Role; at: Attr;
   x: number; z: number; vx: number; vz: number; f: number;
@@ -225,6 +239,19 @@ export class CampEngine {
   poss: 0 | 1 | null = null; possAt = -99;
   /** An AI side fits its way of playing to the score and the clock (off: it keeps its own all match). */
   adaptive = true;
+  readonly seed: number = 1;
+  /** Grand Camp: each side's best player this match (one of its AI bodies, by the seed): a little more of everything his kind is good at. */
+  crown() {
+    if (this.street) return;
+    for (const t of [0, 1] as const) {
+      const L = this.players.filter(p => p.team === t && !p.keeper && !p.human && p.trait && p.role !== 'defender'); if (!L.length || L.some(p => p.star)) continue;
+      const p = L[Math.floor(mix(this.seed, 9001 + t) * L.length)], at = { ...p.at }, T = TRAIT_AT[p.trait!];
+      for (const k in T) if (T[k as keyof Attr]! > 0) at[k as keyof Attr] = clamp(at[k as keyof Attr] + 0.07, 0.2, 1);
+      p.at = at; p.star = true;
+    }
+  }
+  /** The passes in a row of the side that has the ball; where it won it (its frame, m). */
+  readonly chain: [number, number] = [0, 0]; possX = 0;
   /** A side's own leaning in this match (from its seed): the flank it likes, how early its line steps. */
   readonly trait: [{ flank: number; nerve: number }, { flank: number; nerve: number }] = [{ flank: 0, nerve: 0 }, { flank: 0, nerve: 0 }];
   setTactic(team: 0 | 1, t: Tactic | null) { this.tactics[team] = this.street ? null : t; this.tacNow[team] = this.tactics[team]; }
@@ -298,7 +325,7 @@ export class CampEngine {
   readonly lineups: readonly [readonly Role[], readonly Role[]];
   readonly formations: readonly [string | null, string | null];
   constructor(o: EOptions = {}) {
-    this.rand = rng(o.seed ?? 1);
+    this.rand = rng(o.seed ?? 1); this.seed = (o.seed ?? 1) | 0;
     this.P = o.pitch ?? PITCH;
     const n = o.perSide ?? 5, names = typeof o.formation === 'string' || !o.formation ? [o.formation, o.formation] : o.formation;
     const side = (name: string | undefined) => {
@@ -322,13 +349,17 @@ export class CampEngine {
     const r = this.rand, d = s.team === 0 ? 1 : -1;
     const p: EPlayer = {
       id: s.id, team: s.team, keeper: !!s.keeper, human: !!s.human, slot: s.slot, role: s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]),
-      pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]), s.id),
+      trait: null, star: false, pace: s.pace ?? (s.keeper ? BODY.keeper : BODY.run), skill: s.skill ?? (s.human ? 1 : 0.55 + r() * 0.35), at: s.at ?? attrFor(s.role ?? (s.keeper ? 'keeper' : this.lineups[s.team][clamp(s.slot, 0, this.lineups[s.team].length - 1)]), s.id),
       x: -d * 6, z: 0, vx: 0, vz: 0, f: d > 0 ? Math.PI / 2 : -Math.PI / 2, mx: 0, mz: 0, aim: 0, ix: 0, iz: 0, sprint: false, contain: false, want: -1, tkl: 0, tklSlide: false, giveGo: 0, man: false,
       st: ST.free, t: 0, d: 0, k: 0, side: 1, hit: false, kPow: 0, kDir: 0, kTo: -1, lx: 0, lz: 0, dz: 0, dh: 0, ask: null,
       touchAt: -9, touchF: 0, rest: 0, boost: 0, fooled: 0, fooledDir: 0, call: 0, ghost: 0, skillAt: -9, shield: 0, held: 0, tc: 0,
       ai: { think: r() * 0.3, tx: 0, tz: 0, spot: 0, sx: 0, sz: 0, react: 0, plan: 0, pd: 0, run: 0 },
     };
     p.aim = p.f;
+    if (!this.street && !p.human && !p.keeper && !s.at) {
+      p.trait = traitFor(p.role, p.id, this.seed);
+      if (p.trait) { const at = { ...p.at }, T = TRAIT_AT[p.trait]; for (const k in T) at[k as keyof Attr] = clamp(at[k as keyof Attr] + T[k as keyof Attr]!, 0.2, 1); p.at = at; }
+    }
     this.players.push(p); this.byId.set(p.id, p);
     return p;
   }
@@ -797,7 +828,7 @@ export class CampEngine {
     // an opponent's touch, or an onside teammate's, ends the offside phase
     if (this.off && (p.team !== this.off.team || !this.off.ids.includes(p.id))) this.off = null;
     if (prev && p.id !== prev.from) {
-      if (p.team === prev.team) { this.stats.completed++; if (prev.wall) this.award(p.team, prev.from, 'mur', STYLE.wallPass); else if (prev.heel) this.award(p.team, prev.from, 'talonnade', STYLE.heel); else if (this.combo[p.team].n > 0 && this.t < this.combo[p.team].until) this.award(p.team, prev.from, 'passe', STYLE.pass); }
+      if (p.team === prev.team) { this.stats.completed++; this.chain[p.team]++; if (prev.wall) this.award(p.team, prev.from, 'mur', STYLE.wallPass); else if (prev.heel) this.award(p.team, prev.from, 'talonnade', STYLE.heel); else if (this.combo[p.team].n > 0 && this.t < this.combo[p.team].until) this.award(p.team, prev.from, 'passe', STYLE.pass); }
       else { this.stats.steals++; this.emit('steal', { who: p.id, team: p.team }); this.award(p.team, p.id, 'interception', STYLE.steal); }
       this.pass = null;
     }
@@ -1097,7 +1128,7 @@ export class CampEngine {
     if (this.phase === 'shootout') { this.shootout(dt); return; }
     if (this.phase === 'play' || this.phase === 'restart') this.clock += dt;
     ballPath(b, PATH_N, PATH_DT, this.path, this.tmp);
-    { const ot = this.ownerTeam(); if (ot !== null && ot !== this.poss) { this.poss = ot; this.possAt = this.t; } }
+    { const ot = this.ownerTeam(); if (ot !== null && ot !== this.poss) { this.poss = ot; this.possAt = this.t; this.chain[0] = this.chain[1] = 0; this.possX = b.x * this.dir(ot); } }
     // (an AI side from the normal level up reads the match: once a second, the way it plays is fitted to the score and the clock)
     if (this.tick % 60 === 0 && !this.street) for (const t of [0, 1] as const) {
       const base = this.tactics[t];
@@ -1668,7 +1699,21 @@ export class CampEngine {
     this.goalLog.push({ who: real ? who : this.last, team, clock: Math.round(this.clock * 10) / 10, own: !real });
     this.pass = null; this.owner = -1;
     for (const p of this.players) { p.ask = null; if (p.st === ST.windup) this.release(p); if (p.team === team && !p.keeper && p.st === ST.free) { p.st = ST.cheer; p.t = 0; p.d = 9; } }
-    this.emit('goal', { team, ...(real ? { who } : {}), ...(real ? {} : { own: true }), sc: [this.score[0], this.score[1]] });
+    // how it was scored (Grand Camp: what the screen and the commentator tell — src/game/campStory.ts): struck on the volley, from range, at the
+    // end of a passing move, on the break, by a man on his own; late on, to level, to go in front
+    let how = '';
+    if (real && !this.street) {
+      const sc = this.byId.get(who)!, struck = this.shotBy === who && this.t - this.shotAt < 4, D = struck ? hyp(this.dir(team) * this.P.hx - this.shotX, this.shotZ) : 0, tags: string[] = [];
+      if (struck && this.shotAir) tags.push('volley');
+      if (struck && D > 0.36 * this.P.hx + 5) tags.push(`long:${Math.round(D)}`);
+      if (struck && D < 6.5 && !this.shotAir) tags.push('tap');
+      if (this.poss === team && this.chain[team] >= 5) tags.push(`team:${this.chain[team]}`);
+      else if (this.poss === team && this.t - this.possAt < 11 && this.possX < 0) tags.push('counter');
+      if (this.t - sc.skillAt < 3.5) tags.push('solo');
+      if (this.clock > this.seconds * 0.85) tags.push('late');
+      how = tags.join(',');
+    }
+    this.emit('goal', { team, ...(real ? { who } : {}), ...(real ? {} : { own: true }), ...(how ? { d: how } : {}), sc: [this.score[0], this.score[1]] });
     if (real && this.street) {
       // the goal's Style: the strike itself, how it was struck (a volley, off the wall), what came just before (a move), a DOFF goal
       const sc = this.byId.get(who)!, hot = this.doffOn(team), struck = this.shotBy === who && this.t - this.shotAt < 4;

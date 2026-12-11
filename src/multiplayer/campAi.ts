@@ -269,7 +269,7 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
   const toGoal = hyp(o.x - g, o.z), urgent = toGoal < 7 ? 6 : toGoal < 13 ? 3.4 : 1;
   // (Petit Camp against a person's dribble: the man in front steps in more readily — a person on the ball is not left to run the court)
   const vsPerson = e.street && o.human ? [1.3, 2.2, 2.5][lv] : 1;
-  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (0.55 + 0.75 * p.at.def) * (off > KEEP ? 3 : 1) * vsPerson;
+  const odds = [0.03, 0.034, 0.065][lv] * urgent * (exposed ? 2.6 : 1) * (coming ? 1.8 : 1) * (0.7 + 0.6 * p.skill) * (0.55 + 0.75 * p.at.def) * (off > KEEP ? 3 : 1) * vsPerson * (p.trait === 'roc' ? 1.25 : 1);
   if (e.rand() < odds) {
     // a slide only as a last resort: beaten, the man going away toward goal
     const beaten = (o.x - p.x) * -e.dir(p.team) > 0.8 && hyp(o.vx, o.vz) > 5 && lv > 0;
@@ -380,6 +380,17 @@ function receive(e: CampEngine, p: EPlayer, r: TeamRead) {
   meet(e, p, T1);
   go(p, T1.x, T1.z, 1, 0.12);
   void r;
+  // (Grand Camp) a ball coming to him in front of their goal: now and then he hits it first time — on the volley when it comes through the
+  // air. Made up his mind once for this ball (a finisher more often than not); struck only when it is there to be struck.
+  const a = p.ai, ps = e.pass;
+  if (!ps || !e.tac(p.team).on || p.keeper) return;
+  const d = e.dir(p.team), gx = d * e.P.hx, dist = hyp(gx - p.x, p.z);
+  if (dist > 0.3 * e.P.hx + 3 || (gx - p.x) * d < 2.5) return;
+  if (a.plan !== ps.t) { a.plan = ps.t; a.tz = e.rand() < clamp(0.18 + 0.9 * (p.at.fin - 0.5) + (p.trait === 'buteur' || p.trait === 'renard' ? 0.2 : 0), 0.1, 0.8) ? 1 : 0; }
+  if (a.tz !== 1 || p.st !== ST.free || !e.canKick(p, true)) return;
+  const k = e.players.find(q => q.team !== p.team && q.keeper), tz = (k && k.z > 0 ? -1 : 1) * (e.P.post - 0.7 - e.rand() * 0.8);
+  p.aim = Math.atan2(gx - e.ball.x, tz - e.ball.z); a.tz = 0;
+  e.ask(p.id, 'shot', clamp(0.5 + dist / 40 + e.rand() * 0.15, 0.45, 0.9));
 }
 
 /** `x` held back to the offside line (a step short of it) for an attacker off the ball. */
@@ -475,7 +486,7 @@ function support(e: CampEngine, p: EPlayer) {
     const o = T.on ? h : e.get(e.owner), line = e.offsideLine(p.team);
     if (o && o.team === p.team && o !== p && p.x * d < line - 0.3 && (brk || o.x * d > -0.35 * e.P.hx) && line - o.x * d > (brk ? 4 : 8)) {
       let time = 9; for (const q of e.players) if (q.team !== p.team && !q.keeper) time = Math.min(time, hyp(q.x - o.x, q.z - o.z));
-      if (time > (brk ? 2 : 3.5) && (brk || ((e.t * 0.7 + p.id * 0.37) % 4) < 4 * (T.runs + (T.on && o.human ? 0.2 : 0)))) {
+      if (time > (brk ? 2 : 3.5) && (brk || ((e.t * 0.7 + p.id * 0.37) % 4) < 4 * (T.runs + (T.on && o.human ? 0.2 : 0) + (p.trait === 'renard' || p.trait === 'fusee' ? 0.25 : 0)))) {
         go(p, (line + 9) * d, T.on ? gapZ(e, p, line) : clamp(p.z * 0.8, -e.P.hz + 3, e.P.hz - 3), 1, 0.4); p.call = e.t + 0.25; a.run = e.t + 0.4; return;
       }
     }
@@ -609,7 +620,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   const small = e.players.length <= 8;                                  // 3 against 3: fewer legs between the ball and the goal
   // (his kind: a finisher shoots from further and more readily, a defender hardly ever)
   // (a style on: a side that reads the game has a go when the goal is open — from the edge of the box at the better levels)
-  const range = (mateHuman && e.P.post >= 1.5 ? 15 : (T0.on ? [12, 15.5, 18] : [10.5, 12.5, 13])[lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2);   // (a bigger goal is gone for from further)
+  const range = (mateHuman && e.P.post >= 1.5 ? 15 : (T0.on ? [12, 15.5, 18] : [10.5, 12.5, 13])[lv] * (small ? 0.82 : 1)) * (1 + 0.4 * (p.at.fin - 0.6)) * clamp(e.P.post / 3, 0.85, 1.25), eager = clamp(0.62 + 0.62 * p.at.fin, 0.8, 1.2) * (p.trait === 'buteur' ? 1.25 : 1);   // (his own way: the finisher has a go)   // (a bigger goal is gone for from further)
   // (a small goal from range is a wasted ball: the street's players work it closer — inside seven or eight metres — and only now and then try their luck)
   // (Petit Camp: the street's players have a go — from inside ten metres more often than not, now and then from further)
   // (against a person's side the chances are fewer: they are taken from a little further out)
@@ -627,7 +638,7 @@ function onBall(e: CampEngine, p: EPlayer) {
   }
   // a big pitch: a runner in behind (a striker or a winger going through the line, onside as the ball is played) gets the ball into his run
   const T = e.tac(p.team), brk = T.on && e.poss === p.team && e.t - e.possAt < T.breakT;
-  if (e.P.hx > 25 && press > (brk ? 2.2 : 3.2) && e.canKick(p) && e.rand() < T.through) {
+  if (e.P.hx > 25 && press > (brk ? 2.2 : 3.2) && e.canKick(p) && e.rand() < T.through * (p.trait === 'meneur' ? 1.7 : 1)) {
     const line = e.offsideLine(p.team);
     for (const q of e.players) {
       if (q.team !== p.team || q === p || !(q.ai.run > e.t) || q.x * d > line + 0.2 || q.vx * d < 3) continue;
@@ -662,12 +673,12 @@ function onBall(e: CampEngine, p: EPlayer) {
   const style = 2.2 * (p.at.agi - 0.6) - 2.4 * (p.at.pas - 0.6);
   // (on a big pitch, space ahead is to be run into: a free man carries it up instead of passing it square)
   const carry = drib.score > 4 ? Math.min(2.4, (e.P.hx / 20 - 1) * 1.6) : 0;
-  const want = press < 2.4 || corner ? (T.on ? -1.8 - 0.6 * T.pass : -0.4 + 0.5 * style) : T.on && press < 3.6 ? 0.4 + 0.5 * style - T.pass : p.held > T.hold + carry ? 0.6 : drib.score * 0.55 + 2.4 + style + carry - T.pass + (T.on && b.x * d > 0.35 * e.P.hx ? 1.2 : 0) + (brk && drib.score > 4 ? 1.5 : 0);   // (in their third he takes his man on)
+  const want = press < 2.4 || corner ? (T.on ? -1.8 - 0.6 * T.pass : -0.4 + 0.5 * style) : T.on && press < 3.6 ? 0.4 + 0.5 * style - T.pass : p.held > T.hold + carry ? 0.6 : drib.score * 0.55 + 2.4 + style + carry - T.pass + (T.on && b.x * d > 0.35 * e.P.hx ? 1.2 : 0) + (brk && drib.score > 4 ? 1.5 : 0) + (p.trait === 'dribbleur' ? 1.5 : p.trait === 'meneur' ? -0.7 : 0);   // (his own way: the dribbler keeps it, the playmaker moves it)   // (in their third he takes his man on)
   if (pass && e.canKick(p) && (pass.score > want || (pass.p.human && pass.p.call > e.t && pass.score > -1.5))) { if (passBest(e, p, false, pass)) return; }
   // Petit Camp: the meter full, the ball his past halfway — DOFF
   if (e.street && e.doff[p.team].m >= 1 && p.x * d > -2) e.ask(p.id, 'doff');
   // a defender closing in front: a skill move, now and then (the street's players more often, and chained)
-  if (front && press < 3.4 && press > 1.1 && e.t - p.skillAt > (e.street ? 0.5 : 1.4) && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * (e.street ? (e.doffOn(p.team) ? 3 : 1.7) : 1) * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8)) {
+  if (front && press < 3.4 && press > 1.1 && e.t - p.skillAt > (e.street ? 0.5 : 1.4) && e.rand() < (0.1 + 0.3 * p.skill) * [0.5, 0.8, 1][lv] * (e.street ? (e.doffOn(p.team) ? 3 : 1.7) : 1) * clamp(0.3 + 1.4 * (p.at.agi + p.at.ctl - 0.9), 0.4, 1.8) * (p.trait === 'dribbleur' ? 1.5 : 1)) {
     const fx = Math.sin(p.f), fz = Math.cos(p.f), lat = (front.x - p.x) * fz - (front.z - p.z) * fx;
     const ahead = ((front.x - p.x) * fx + (front.z - p.z) * fz) / (press || 1);
     if (ahead > 0.6) {

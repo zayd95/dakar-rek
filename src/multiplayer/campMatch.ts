@@ -118,6 +118,7 @@ export class CampMatch {
     attachAi(e);
     e.start();
     this.pump();
+    e.crown();
   }
 
   // ------------------------------------------------------------------ the players' side

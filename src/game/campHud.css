@@ -196,3 +196,17 @@
 .chud-pm > i.no { border-color: rgba(242, 236, 225, .55); background: linear-gradient(45deg, transparent 43%, rgba(242, 236, 225, .8) 43% 57%, transparent 57%); }
 .chud-pm > i.nx { border-color: var(--ch-sand); animation: chFull .7s ease-in-out infinite alternate; }
 @media (max-height: 480px) { .chud-pk { top: calc(40px + var(--sa-t, 0px)); padding: 4px 8px; } .chud.pens .chud-bn { top: calc(88px + var(--sa-t, 0px)); } }
+
+/* ------------------------------------------------------------------ the commentator's line (a radio's ticker, top left) */
+.chud-cap { position: absolute; left: calc(12px + var(--sa-l, 0px)); top: calc(12px + var(--sa-t, 0px)); max-width: min(30vw, 300px); display: flex; gap: 7px; align-items: flex-start;
+  padding: 6px 10px 7px 8px; border-radius: 2px; background: var(--ch-glass); box-shadow: inset 2px 0 0 var(--ch-sand); opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .25s; pointer-events: none; }
+.chud-cap.on { opacity: .96; transform: none; }
+.chud-cap > i { flex: none; width: 6px; height: 6px; margin-top: 5px; border-radius: 50%; background: var(--ch-r); animation: chCapOn 1.2s ease-in-out infinite; }
+.chud-cap > span { font-size: 11.5px; line-height: 1.32; font-style: italic; letter-spacing: .01em; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes chCapOn { 50% { opacity: .35; } }
+.chud.goal .chud-cap { opacity: 0; }
+@media (max-height: 480px) { .chud-cap { max-width: min(27vw, 250px); padding: 5px 8px 6px 7px; } .chud-cap > span { font-size: 10.5px; } }
+@media (orientation: portrait) and (max-width: 600px) { .chud-cap { top: calc(62px + var(--sa-t, 0px)); max-width: 56vw; } }
+.chud-head { margin-top: 8px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .9; text-align: center; }
+.chud-film { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; align-items: center; font-size: 11.5px; opacity: .72; font-variant-numeric: tabular-nums; }
+@media (max-height: 480px) { .chud-head { margin-top: 5px; font-size: 11px; } .chud-film { margin-top: 4px; font-size: 10px; gap: 1px; } }

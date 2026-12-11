@@ -78,7 +78,8 @@ describe('Grand Camp: the penalty shootout', () => {
   });
   it('a person dives for their keeper: the right side read saves far more than the wrong one', () => {
     const saves = { right: 0, wrong: 0 }, kicks = { right: 0, wrong: 0 };
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    // (a wide sample: each side's takers are not the same men from one seed to the next)
+    for (let seed = 1; seed <= 30; seed++) {
       const { m, ev } = level('grand7', seed, [{ sid: 1, team: 0 }]);
       let seq = 0, guess = 0, kind: 'right' | 'wrong' | null = null;
       finish(m, ev, x => {
