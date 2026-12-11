@@ -406,6 +406,18 @@ export class CampSound {
     }
     if (!played) this.synthCrowd(legacy ?? (kind === 'goal' || kind === 'win' ? 'goal' : kind === 'save' || kind === 'dribble' || kind === 'tackle' ? 'clap' : 'ooh'));
   }
+  /**
+   * The teams come out (src/game/campEntrance.ts): `warm` — the drums' file is decoded while they wait inside; `out` — the sabar strikes up and
+   * the ground rises to them.
+   */
+  entrance(stage: 'warm' | 'out') {
+    this.count(`entrance:${stage}`);
+    const c = this.ac(); if (!c) return;
+    if (stage === 'warm') { this.bank.clip(c, 'sabar-groove'); return; }
+    if (!this.clip(c, 'sabar-groove', this.sfx, 0.55)) this.synthSabar(0.5);
+    this.clip(c, 'sabar-flourish', this.sfx, 0.4, { at: 0.25 });
+    this.crowd('goal');
+  }
   /** How dangerous the moment is, 0..1 (the ball near a goal): the murmur swells with it. Call it as often as wanted. */
   excitement(x: number) { this.excite = Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)); this.tick(); }
   /** The murmur of the people round the pitch while a match is played. */

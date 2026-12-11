@@ -119,7 +119,23 @@ export interface Stadium {
   /** The nets' mesh (pushed out by a goal: src/game/grandCamp.ts netHit) and where the terraces' steps are (for the people on them). */
   nets: THREE.Mesh;
   terraces: { z: number; side: 1 | -1; y: number }[];
+  /** Where the teams come out (src/game/campEntrance.ts). */
+  entrance: StadiumEntrance;
   dispose(): void;
+}
+
+/**
+ * Where the teams come onto the pitch (the group's frame: x along the pitch, z across; `side`: which touchline). A full ground has a passage
+ * through its stand at the halfway line — the changing rooms' corridor behind it; a 7-a-side ground of the neighbourhood has no such thing:
+ * the players come in from the street through the ground's gate, in the corner. `z`: the wall's line (the mouth); `depth`: how far the covered
+ * corridor (or the path outside the gate) runs back from it; `half`: half its width.
+ */
+export interface StadiumEntrance { kind: 'tunnel' | 'gate'; x: number; side: 1 | -1; z: number; half: number; depth: number }
+export function entranceFor(P: PitchDims, st: StadiumStyle): StadiumEntrance {
+  const wallX = P.ex + 3, wallZ = P.ez + TERRACE.from - 1.2;
+  if (P.hx >= 45) return { kind: 'tunnel', x: 0, side: st.sides[0] ? -1 : 1, z: wallZ, half: 2.1, depth: TERRACE.from - 1.2 + TERRACE.steps * TERRACE.tread + 8.4 };
+  const end = P.hx * 0.86;
+  return { kind: 'gate', x: -(end + (wallX - end) / 2), side: -1, z: wallZ, half: 1.7, depth: 15 };
 }
 
 /** Builds the ground for a pitch, centred on (cx, cz). */
@@ -138,22 +154,54 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   const L: Parameters<typeof boxes>[0] = [];
   const wallX = P.ex + 3, wallZ = P.ez + TERRACE.from - 1.2, len = 2 * P.hx * 0.86;
   const terraces: Stadium['terraces'] = [];
+  const E = entranceFor(P, st);
+  // (a run of wall or step along x, left open where the teams come through)
+  const run = (side: number, o: { y: number; z: number; w: number; h: number; d: number; c: number }) => {
+    if (side !== E.side) { L.push({ x: 0, ...o }); return; }
+    const a = -o.w / 2, b = o.w / 2, g0 = E.x - E.half, g1 = E.x + E.half;
+    if (g0 > a) L.push({ x: (a + g0) / 2, ...o, w: g0 - a });
+    if (g1 < b) L.push({ x: (g1 + b) / 2, ...o, w: b - g1 });
+  };
   for (const side of [-1, 1] as const) {
     if (!st.sides[side < 0 ? 0 : 1]) continue;
+    const cut = E.kind === 'tunnel' ? side : 0;
     for (let i = 0; i < TERRACE.steps; i++) {
       const z = side * (P.ez + TERRACE.from + i * TERRACE.tread + TERRACE.tread / 2), y = (i + 1) * TERRACE.rise;
-      L.push({ x: 0, y: y / 2 + 0.1, z, w: len, h: y, d: TERRACE.tread, c: i % 2 ? st.steps[0] : st.steps[1] });
+      run(cut, { y: y / 2 + 0.1, z, w: len, h: y, d: TERRACE.tread, c: i % 2 ? st.steps[0] : st.steps[1] });
       terraces.push({ z, side, y: y + 0.1 });
     }
     // the back wall of the terrace, painted in the colours of the flag in long bands
-    L.push({ x: 0, y: (TERRACE.steps * TERRACE.rise + 1.6) / 2 + 0.1, z: side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.2), w: len, h: TERRACE.steps * TERRACE.rise + 1.6, d: 0.3, c: side > 0 ? st.band[0] : st.band[1] });
-    // the dugouts, at the halfway line
+    run(cut, { y: (TERRACE.steps * TERRACE.rise + 1.6) / 2 + 0.1, z: side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.2), w: len, h: TERRACE.steps * TERRACE.rise + 1.6, d: 0.3, c: side > 0 ? st.band[0] : st.band[1] });
+  }
+  // where the teams come out
+  { const s = E.side, dark = 0x5b5650;
+    if (E.kind === 'tunnel') {
+      // the passage through the stand and the corridor behind it: two walls, a roof, the far end closed; a painted fascia over its mouth
+      const zc = s * (E.z + E.depth / 2);
+      for (const k of [-1, 1]) L.push({ x: E.x + k * (E.half + 0.12), y: 1.45, z: zc, w: 0.25, h: 2.7, d: E.depth, c: dark });
+      L.push({ x: E.x, y: 2.9, z: zc, w: 2 * E.half + 0.5, h: 0.22, d: E.depth, c: st.band[0] });
+      L.push({ x: E.x, y: 1.45, z: s * (E.z + E.depth), w: 2 * E.half + 0.5, h: 2.7, d: 0.25, c: dark });
+      L.push({ x: E.x, y: 3.3, z: s * (E.z - 0.1), w: 2 * E.half + 1.3, h: 0.8, d: 0.4, c: st.band[0] });
+      L.push({ x: E.x, y: 3.02, z: s * (E.z - 0.32), w: 2 * E.half + 1.3, h: 0.14, d: 0.06, c: st.band[1] });
+    } else {
+      // the ground's gate: two painted pillars and a beam over them, its two leaves swung open outward, the beaten path to the street beyond
+      for (const k of [-1, 1]) {
+        L.push({ x: E.x + k * (E.half + 0.25), y: 1.7, z: s * E.z, w: 0.5, h: 3.2, d: 0.5, c: st.band[0] });
+        L.push({ x: E.x + k * E.half, y: 1.2, z: s * (E.z + 0.95), w: 0.08, h: 2.1, d: 1.7, c: 0x3b4a5a });
+      }
+      L.push({ x: E.x, y: 3.5, z: s * E.z, w: 2 * E.half + 1.5, h: 0.5, d: 0.42, c: st.band[1] });
+      L.push({ x: E.x, y: 3.95, z: s * E.z, w: 1.7, h: 0.45, d: 0.3, c: st.band[0] });
+      const g = st.ground, path = ((((g >> 16) & 255) * 0.86) << 16) | ((((g >> 8) & 255) * 0.86) << 8) | ((g & 255) * 0.86);
+      L.push({ x: E.x, y: 0.112, z: s * (E.z + E.depth / 2 + 0.5), w: 2 * E.half + 0.4, h: 0.03, d: E.depth + 1, c: path });
+    }
+    // the sabar's drums, set down by the way in (the drummers are with the people there: src/game/campCrowd.ts)
+    for (let i = 0; i < 3; i++) { const x = E.x + E.half + 1.2 + i * 0.62, z = s * (E.z - 0.75 - (i % 2) * 0.3), h = 0.55 + (i % 2) * 0.14; L.push({ x, y: 0.1 + h / 2, z, w: 0.4, h, d: 0.4, c: 0x7a4a2a }); L.push({ x, y: 0.1 + h + 0.02, z, w: 0.44, h: 0.04, d: 0.44, c: 0xe6d6b8 }); }
   }
   // the dugouts, at the halfway line on the north side
   for (const s of [-1, 1]) L.push({ x: s * 6, y: 1.1, z: -(P.ez + 2.2), w: 5, h: 2, d: 1.6, c: st.band[0] });
   // the low wall round the ground (ends behind the goals too)
   for (const side of [-1, 1]) {
-    L.push({ x: 0, y: 0.55, z: side * wallZ, w: 2 * wallX, h: 0.9, d: 0.25, c: st.wall });
+    run(side, { y: 0.55, z: side * wallZ, w: 2 * wallX, h: 0.9, d: 0.25, c: st.wall });
     L.push({ x: side * wallX, y: 0.55, z: 0, w: 0.25, h: 0.9, d: 2 * wallZ, c: st.wall });
     // behind each goal, a high wall of breeze block (the balls stay in)
     L.push({ x: side * (wallX + 6), y: 2.2, z: 0, w: 0.4, h: 4.2, d: 2 * wallZ + 12, c: st.wall });
@@ -189,6 +237,8 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   const bw = 6, bh = 0.8, per = Math.floor((2 * P.hx) / (bw + 0.4));
   const bgeos: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) for (let i = 0; i < per; i++) {
+    // (no board across the teams' way in)
+    if (side === E.side && Math.abs(-P.hx + (i + 0.5) * (2 * P.hx / per) - E.x) < bw / 2 + E.half + 0.2) continue;
     const q = new THREE.PlaneGeometry(bw, bh), k = (i * 3 + (side > 0 ? 1 : 0)) % BOARDS.length, uv = q.getAttribute('uv') as THREE.BufferAttribute;
     for (let j = 0; j < uv.count; j++) uv.setY(j, (BOARDS.length - 1 - k + uv.getY(j)) / BOARDS.length);
     q.rotateY(side > 0 ? Math.PI : 0); q.translate(-P.hx + (i + 0.5) * (2 * P.hx / per), bh / 2 + 0.12, side * (P.ez + 1.4));
@@ -210,7 +260,7 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   // a soft fill from the open bowl (the sky over the stands, the light off the pitch): a body seen against the sun is not a silhouette. Part of
   // the stadium's group, so it lights only while a stadium is shown (the city's own light is untouched)
   const fill = new THREE.HemisphereLight(0xfff1dc, st.surface === 'sand' ? 0xb48a56 : 0x5f8a4e, 0.55); fill.name = 'camp_stadium_fill'; g.add(fill);
-  return { group: g, nets, terraces, dispose() { g.removeFromParent(); for (const d of disp) d.dispose(); } };
+  return { group: g, nets, terraces, entrance: E, dispose() { g.removeFromParent(); for (const d of disp) d.dispose(); } };
 }
 
 /** The two nets: back, sides and roof as one mesh of thin lines' texture (vertex positions in the group's space; a goal pushes them). */

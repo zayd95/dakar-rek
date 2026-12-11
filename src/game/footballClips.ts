@@ -290,6 +290,64 @@ export const CLIPS: ClipDef[] = [
     [0.67, pose([0, -5, 0], leg('L', 10, 22, -8, 6, 6), leg('R', 14, 24, -8, 8, 8), arm('L', 10, 70, 34), arm('R', 10, 70, 34), trunk(6, 0, 0, 4))],
     [0.9, pose([0, -10, 0], leg('L', 62, 92, -10, 22, 12), leg('R', 6, 22, -6, 6, 6), arm('L', 44, 92, 40), arm('R', -12, 62, 30), trunk(10, 10, -6, 6))],
   ] },
+  // ---- before the match (src/game/campEntrance.ts): what a man does while he waits to go out, each his own way
+  // on his toes: small hops, the arms shaken loose
+  { name: 'IntroBounce', dur: 0.72, loop: true, keys: [
+    [0, pose([0, -3, 0], leg('L', 8, 16, -12, 4, 6), leg('R', 8, 16, -12, 4, 6), arm('L', 6, 24, 8), arm('R', 6, 24, 8), trunk(6, 0, 0, 0))],
+    [0.18, pose([0, 3, 0], leg('L', 4, 8, 22, 4, 6), leg('R', 4, 8, 22, 4, 6), arm('L', 12, 34, 14), arm('R', 4, 18, 10), trunk(4, 3, 0, -2))],
+    [0.36, pose([0, -4, 0], leg('L', 10, 20, -14, 4, 6), leg('R', 10, 20, -14, 4, 6), arm('L', 6, 24, 8), arm('R', 6, 24, 8), trunk(7, 0, 0, 0))],
+    [0.54, pose([0, 3, 0], leg('L', 4, 8, 22, 4, 6), leg('R', 4, 8, 22, 4, 6), arm('L', 4, 18, 10), arm('R', 12, 34, 14), trunk(4, -3, 0, -2))],
+    [0.72, pose([0, -3, 0], leg('L', 8, 16, -12, 4, 6), leg('R', 8, 16, -12, 4, 6), arm('L', 6, 24, 8), arm('R', 6, 24, 8), trunk(6, 0, 0, 0))],
+  ] },
+  // the neck rolled one way then the other, the shoulders let go
+  { name: 'IntroNeck', dur: 2.6, loop: true, keys: [
+    [0, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 14, 6), arm('R', 4, 14, 6), trunk(4, 0, 0, 0))],
+    [0.65, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 2, 10, 10), arm('R', 6, 18, 4), trunk(4, 8, 7, 8))],
+    [1.3, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 14, 6), arm('R', 4, 14, 6), trunk(2, 0, 0, -12))],
+    [1.95, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 6, 18, 4), arm('R', 2, 10, 10), trunk(4, -8, -7, 8))],
+    [2.6, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 14, 6), arm('R', 4, 14, 6), trunk(4, 0, 0, 0))],
+  ] },
+  // two claps in front of the chest, a word for the others
+  { name: 'IntroClap', dur: 1.3, loop: true, keys: [
+    [0, pose([0, -4, 0], leg('L', 8, 14, -8, 6, 8), leg('R', 8, 14, -8, 6, 8), arm('L', 46, 86, 22), arm('R', 46, 86, 22), trunk(6, 0, 0, -4))],
+    [0.16, pose([0, -5, 0], leg('L', 9, 16, -8, 6, 8), leg('R', 9, 16, -8, 6, 8), arm('L', 52, 92, -8), arm('R', 52, 92, -8), trunk(8, 0, 0, 0))],
+    [0.34, pose([0, -4, 0], leg('L', 8, 14, -8, 6, 8), leg('R', 8, 14, -8, 6, 8), arm('L', 46, 86, 24), arm('R', 46, 86, 24), trunk(6, 0, 0, -4))],
+    [0.5, pose([0, -5, 0], leg('L', 9, 16, -8, 6, 8), leg('R', 9, 16, -8, 6, 8), arm('L', 52, 92, -8), arm('R', 52, 92, -8), trunk(8, 0, 0, 0))],
+    [0.8, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 10, 30, 10), arm('R', 10, 30, 10), trunk(4, 10, 0, -6))],
+    [1.3, pose([0, -4, 0], leg('L', 8, 14, -8, 6, 8), leg('R', 8, 14, -8, 6, 8), arm('L', 46, 86, 22), arm('R', 46, 86, 22), trunk(6, 0, 0, -4))],
+  ] },
+  // a leg shaken out, then the other
+  { name: 'IntroShake', dur: 1.6, loop: true, keys: [
+    [0, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 16, 8), arm('R', 4, 16, 8), trunk(4, 0, 0, 2))],
+    [0.25, pose([0, -3, -2], leg('L', 4, 8, -6, 6, 8), leg('R', 34, 46, 20, 10, 10), arm('L', 8, 20, 14), arm('R', 0, 12, 10), trunk(4, 4, 3, 4))],
+    [0.45, pose([0, -3, -2], leg('L', 4, 8, -6, 6, 8), leg('R', 24, 62, 34, 12, 4), arm('L', 8, 20, 14), arm('R', 0, 12, 10), trunk(4, 4, 3, 4))],
+    [0.8, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 16, 8), arm('R', 4, 16, 8), trunk(4, 0, 0, 2))],
+    [1.05, pose([0, -3, 2], leg('L', 34, 46, 20, 10, 10), leg('R', 4, 8, -6, 6, 8), arm('L', 0, 12, 10), arm('R', 8, 20, 14), trunk(4, -4, -3, 4))],
+    [1.25, pose([0, -3, 2], leg('L', 24, 62, 34, 12, 4), leg('R', 4, 8, -6, 6, 8), arm('L', 0, 12, 10), arm('R', 8, 20, 14), trunk(4, -4, -3, 4))],
+    [1.6, pose([0, -3, 0], leg('L', 6, 10, -6, 6, 8), leg('R', 6, 10, -6, 6, 8), arm('L', 4, 16, 8), arm('R', 4, 16, 8), trunk(4, 0, 0, 2))],
+  ] },
+  // hands on the hips, the chin up: a look along the other side's line, and back
+  { name: 'IntroHips', dur: 3.0, loop: true, keys: [
+    [0, pose([0, -3, 0], leg('L', 5, 8, -5, 9, 10), leg('R', 5, 8, -5, 9, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(0, 0, 0, -6))],
+    [1.0, pose([0, -3, 0], leg('L', 5, 8, -5, 9, 10), leg('R', 5, 8, -5, 9, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(0, 16, 0, -4))],
+    [2.0, pose([0, -3, 0], leg('L', 5, 8, -5, 9, 10), leg('R', 5, 8, -5, 9, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(2, -12, 0, -2))],
+    [3.0, pose([0, -3, 0], leg('L', 5, 8, -5, 9, 10), leg('R', 5, 8, -5, 9, 10), arm('L', -14, 78, 44), arm('R', -14, 78, 44), trunk(0, 0, 0, -6))],
+  ] },
+  // the fist on the heart, the eyes ahead, a slow nod
+  { name: 'IntroFocus', dur: 2.4, keys: [
+    [0, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 6, 20, 6), trunk(2, 0, 0, 2))],
+    [0.5, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 44, 128, -14), trunk(-2, 0, 0, -6))],
+    [1.2, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 46, 130, -14), trunk(0, 0, 0, 8))],
+    [1.8, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 46, 130, -14), trunk(-2, 0, 0, -6))],
+    [2.4, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 40, 120, -10), trunk(0, 0, 0, 0))],
+  ] },
+  // a finger to the sky, a look up after it, then the eyes back on the match
+  { name: 'IntroPoint', dur: 2.2, keys: [
+    [0, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 6, 20, 6), trunk(2, 0, 0, 2))],
+    [0.55, pose([0, -2, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 6, 16, 8), arm('R', 166, 8, 10), trunk(-8, 0, 0, -22))],
+    [1.3, pose([0, -2, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 6, 16, 8), arm('R', 170, 6, 8), trunk(-10, 0, 0, -26))],
+    [2.2, pose([0, -3, 0], leg('L', 5, 8, -5, 7, 8), leg('R', 5, 8, -5, 7, 8), arm('L', 4, 14, 6), arm('R', 10, 24, 6), trunk(2, 0, 0, -2))],
+  ] },
   // a goal against: hands to the head, a look at the grass, a look at the sky
   { name: 'Dejected', dur: 2.6, loop: true, keys: [
     [0, pose([0, -5, 0], leg('L', 8, 14, -6, 6, 8), leg('R', 8, 14, -6, 6, 8), arm('L', 150, 128, 34), arm('R', 150, 128, 34), trunk(16, 0, 0, 26))],

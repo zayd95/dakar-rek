@@ -21,7 +21,11 @@ export interface CampCrowdPlace { hub: HubId; cx: number; cz: number; colliders:
   /** Grand Camp's stadium: its pitch and its terraces' steps (src/game/campStadium.ts) — the supporters stand on them, many more of them. */
   dims?: PitchDims; terraces?: readonly { z: number; side: 1 | -1; y: number }[];
   /** How many (else the quality's own count). */
-  count?: number }
+  count?: number;
+  /** Where the teams come out (src/game/campStadium.ts): nobody stands in the way through the stand; a few people line the way in. */
+  entrance?: { kind: 'tunnel' | 'gate'; x: number; side: 1 | -1; z: number; half: number } }
+/** The people who line the teams' way in (shown while they come out: src/game/campEntrance.ts): five either side of it. */
+export const ENTRY_PEOPLE = 10;
 /** How many watch, by the graphics quality. */
 export const CROWD_COUNT: Record<CrowdQuality, number> = { low: 16, medium: 28, high: 40 };
 /** A Navétanes crowd on the terraces, by quality. */
@@ -76,6 +80,7 @@ export function standSlots(p: CampCrowdPlace, n: number, seed = 1): CrowdSlot[] 
     const t = T.find(q => q.side === side && Math.abs(Math.abs(q.z) - row) < 1e-6); if (!t) continue;
     const x = p.cx + (r() * 2 - 1) * span, z = p.cz + t.z + (r() - 0.5) * 0.3;
     if (out.some(o => Math.hypot(o.x - x, o.z - z) < 0.7)) continue;
+    if (p.entrance?.kind === 'tunnel' && p.entrance.side === side && Math.abs(x - p.cx - p.entrance.x) < p.entrance.half + 0.8) continue;   // (the way through the stand)
     out.push({ id: `cs${out.length}`, x, y: t.y, z, yaw: side > 0 ? Math.PI : 0, seated: false, tags: [side < 0 ? 's0' : 's1', x < p.cx ? 'west' : 'east', ...(r() < 0.12 ? ['kids'] : [])] });
   }
   return out;
@@ -115,6 +120,11 @@ export class CampCrowd {
     const stands = !!place.terraces?.length, n = place.count ?? (stands ? STAND_COUNT : CROWD_COUNT)[quality];
     const seats = stands ? standSlots(place, n, place.hub.length * 7 + 3) : crowdSlots(place, n, place.hub.length * 7 + 3), r = rng(41);
     const st = STREET[place.hub] ?? STREET.pikine;
+    // the people who line the way in: either side of it between the wall and the touchline, turned to the teams as they pass
+    const E = place.entrance, entry: CrowdSlot[] = E ? Array.from({ length: ENTRY_PEOPLE }, (_, i) => {
+      const k = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+      return { id: `ce${i}`, x: place.cx + E.x + k * (E.half + 0.9 + (row % 2) * 0.35), y: place.ground, z: place.cz + E.side * (E.z - 0.7 - row * 0.8), yaw: k > 0 ? -Math.PI / 2 : Math.PI / 2, seated: false, manual: true, tags: ['entry', i % 3 === 0 ? 'kids' : `s${i % 2}`] };
+    }) : [];
     const pass: CrowdSlot[] = Array.from({ length: PASSERS * 2 }, (_, i) => ({ id: `cp${i}`, x: place.cx, y: place.ground, z: place.cz, yaw: 0, seated: false, manual: true, tags: ['street'] }));
     const looks = new Map<string, CrowdLook>();
     for (const s of seats) {
@@ -126,17 +136,31 @@ export class CampCrowd {
       looks.set(s.id, L);
     }
     pass.forEach((s, i) => looks.set(s.id, st.kinds[i % st.kinds.length].look(r)));
-    this.crowd = new Crowd([...seats, ...pass], { quality, near: mobile ? 0 : 2, nearRadius: 8, name: 'camp', seed: 23, blobs: true, fidget: 0.035, look: s => looks.get(s.id) ?? defaultLook(r) });
+    entry.forEach((s, i) => { const L = i % 3 === 0 ? kid(r) : defaultLook(r); if (i % 3 !== 0) { L.style = 'jersey'; L.shirt = TEAM_COLORS[i % 2]; L.print = 0; } looks.set(s.id, L); });
+    this.entry = entry.map(s => s.id);
+    this.crowd = new Crowd([...seats, ...pass, ...entry], { quality, near: mobile ? 0 : 2, nearRadius: 8, name: 'camp', seed: 23, blobs: true, fidget: 0.035, look: s => looks.get(s.id) ?? defaultLook(r) });
     this.shown = seats.length;
     this.crowd.fill(seats.length);
     // a Navétanes crowd: the organised supporters wave their ASC's flag
     if (stands) for (const sl of seats) if (r() < 0.14) { const t = sl.tags?.[0]; this.crowd.giveFlag(sl.id, TEAM_COLORS[t === 's1' ? 1 : 0]); }
+    entry.forEach((s, i) => { if (i % 3 !== 0) this.crowd.giveFlag(s.id, TEAM_COLORS[i % 2]); });
     this.passers = pass.map(s => ({ id: s.id, on: false, x: 0, z: 0, dir: 1, speed: 1, lane: 0, until: 0 }));
     // the street behind: a lane along each touchline a few metres out, if it is clear enough to walk
     for (const z of stands ? [] : [-24, 24, -26.5, 26.5]) {
       let ok = 0; for (let x = -30; x <= 30; x += 3) if (clearSpot(place.cx + x, place.cz + z, place.colliders, 0.3)) ok++;
       if (ok >= 15) this.lanes.push(z);
     }
+  }
+  private entry: string[] = [];
+  /**
+   * The teams come out (`on`), or the match begins: the people by the way in are there and dance to the drums, the stands are on their feet;
+   * then they go back to their places and the ground settles.
+   */
+  welcome(on: boolean) {
+    for (const id of this.entry) { this.crowd.setPresent(id, on); if (on) this.crowd.reactOne(id, 'dance', 14); }
+    if (!on) return;
+    this.crowd.react('all', 'celebrate', { share: 0.55, seconds: 6 });
+    this.crowd.react('kids', 'dance', { share: 0.9, seconds: 9 });
   }
   get group(): THREE.Group { return this.crowd.group; }
   get size() { return this.shown; }

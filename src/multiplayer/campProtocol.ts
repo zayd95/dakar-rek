@@ -76,6 +76,8 @@ export const CAMP_RETURN_MS = 60_000;
  * The match's length: first to `goals`, `seconds` of play in two halves (the other team kicks off the second; the ends do not change). The pauses after
  * a goal and at half time are the engine's own (src/multiplayer/campEngine.ts).
  */
+/** An online Grand Camp match: the seconds its server holds the first kick-off while every player is shown the teams' entrance (src/multiplayer/campMatch.ts `intro`). */
+export const CAMP_INTRO_SECONDS = 9;
 export const CAMP_MATCH = { goals: 5, seconds: 240, goalPause: 4, halfPause: 5, endPause: 2.6, takerWait: 6 } as const;
 /** A body on the pitch: the run of the city (src/game/stride.ts GAIT.run, kept in step by a test) for everyone alike, its acceleration and braking (m/s²), its turn rate (rad/s). */
 export const CAMP_BODY = { run: 7, acc: 40, dec: 52, turn: 21, radius: 0.34 } as const;

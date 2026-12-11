@@ -34,6 +34,12 @@ export interface CampMatchOptions { seed?: number; seconds?: number; goals?: num
   formation?: string | readonly [string, string];
   /** Grand Camp: each side's way of playing (src/multiplayer/campTactics.ts); unset: possession for a side with people in it, the seed's pick for an AI side. */
   tactic?: Tactic | readonly [Tactic | null, Tactic | null];
+  /**
+   * Seconds the match is held before its first kick-off (a server's Grand Camp match: every player is shown the teams' entrance, and the
+   * ball is kicked off for all of them at the same moment — src/game/campEntrance.ts). Nothing moves and no button counts until then; the
+   * first kick-off's event says how long (« intro:9 »). Unset: none (a solo match waits on the device itself).
+   */
+  intro?: number;
   offside?: boolean;
   /** A keeper in each goal (the format's say when unset; true without a format). */
   keepers?: boolean;
@@ -115,6 +121,7 @@ export class CampMatch {
       e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.24, 0.6][lv] });
       this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true, role: 'keeper' });
     }
+    if (o.intro && o.intro > 0) { this.introLen = Math.min(15, Math.round(o.intro * 10) / 10); this.introLeft = this.introLen; }
     attachAi(e);
     e.start();
     this.pump();
@@ -134,7 +141,7 @@ export class CampMatch {
     const b = e.get(seat.body); if (!b) return;
     e.input(seat.body, mx, mz, hold);
     if (Math.hypot(mx, mz) <= 0.15) b.aim = wrapAngle(f);
-    if (act) e.ask(seat.body, ACTION[act], p, act === 'pass' || act === 'lob' ? to : -1);
+    if (act && this.introLeft <= 0) e.ask(seat.body, ACTION[act], p, act === 'pass' || act === 'lob' ? to : -1);
     this.stats.inputs++;
   }
 
@@ -241,7 +248,10 @@ export class CampMatch {
 
   // ------------------------------------------------------------------ time
   /** One tick (`sub` engine steps); returns the events since the last call. */
+  /** What is left of the hold before the first kick-off (s). */
+  introLeft = 0; private introLen = 0;
   step(): CampEvent[] {
+    if (this.introLeft > 0 && this.stage !== 'over') { this.introLeft = Math.max(0, this.introLeft - this.sub / 60); this.pump(); return this.flush(); }
     if (this.stage !== 'over') { this.tick++; for (let i = 0; i < this.sub; i++) { this.sim.step(); this.pump(); } }
     this.pump();
     return this.flush();
@@ -266,6 +276,7 @@ export class CampMatch {
     if (e.to !== undefined && e.to >= 0) o.to = e.to;
     if (e.own) o.own = true;
     if (e.d) o.d = e.d;
+    if (e.k === 'kickoff' && this.n === 0 && this.introLen > 0) o.d = `intro:${this.introLen}`;
     if (e.sc) o.sc = [e.sc[0], e.sc[1]];
     if (e.at) o.at = [e.at[0], e.at[1]];
     this.emit(e.k as CampEventKind, o);

@@ -59,3 +59,24 @@ body.camp-ctl #campPad { display: none !important; }
 .cp .cp-tip.on { display:block; animation:cpTip .25s ease-out; }
 @keyframes cpTip { from { opacity:0; transform:translate(-100%, 4px); } to { opacity:1; transform:translateX(-100%); } }
 @media (prefers-reduced-motion:reduce) { .cp .cp-skill.now, .cp .cp-tip.on { animation:none; } }
+
+/* ------------------------------------------------------------------ the teams' entrance (Grand Camp): a film's two bands, the names, a face's name */
+body.camp-intro .chud, body.camp-intro #actbar, body.camp-intro #joy, body.camp-intro #menuBtn, body.camp-intro #toast { opacity: 0 !important; pointer-events: none !important; }
+.cin { position: fixed; inset: 0; z-index: 30; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font-family: 'Inter', system-ui, sans-serif; color: #f3ecdf; cursor: pointer; }
+.cin-bar { position: absolute; left: 0; right: 0; height: 9vh; background: #0f0e0c; transition: transform .45s cubic-bezier(.2, .8, .2, 1); animation: cinBar .5s cubic-bezier(.2, .8, .2, 1) both; }
+.cin-bar.t { top: 0; transform-origin: top; } .cin-bar.b { bottom: 0; transform-origin: bottom; }
+@keyframes cinBar { from { transform: scaleY(0); } }
+.cin.out .cin-bar { transform: scaleY(0); } .cin.out .cin-skip { opacity: 0; }
+.cin-vs { position: absolute; left: 0; right: 0; bottom: calc(9vh + 14px); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 20px 15px; opacity: 0;
+  background: linear-gradient(90deg, rgba(15, 14, 12, 0), rgba(15, 14, 12, .86) 18%, rgba(15, 14, 12, .86) 82%, rgba(15, 14, 12, 0)); }
+.cin-sub { font-size: 11px; font-weight: 600; letter-spacing: .3em; text-transform: uppercase; color: #d9b382; }
+.cin-row { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 3vw, 34px); max-width: 94vw; }
+.cin-row b { font-family: 'CT Anton', 'Anton', Impact, sans-serif; font-weight: 400; font-size: clamp(30px, 8.5vh, 68px); line-height: 1; letter-spacing: .03em; text-transform: uppercase; padding: 0 0 5px; border-bottom: 4px solid var(--c); white-space: nowrap; }
+.cin-row em { font-style: normal; font-size: 12px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; opacity: .72; }
+.cin-st { font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; opacity: .7; min-height: 1em; }
+.cin-tag { position: absolute; left: calc(7vw + env(safe-area-inset-left, 0px)); bottom: 17vh; padding: 8px 16px 9px 13px; background: rgba(15, 14, 12, .82); box-shadow: inset 3px 0 0 #d9b382; opacity: 0; transform: translateX(-10px); transition: opacity .22s, transform .22s; }
+.cin-tag.on { opacity: 1; transform: none; }
+.cin-tag b { display: block; font-family: 'CT Anton', 'Anton', Impact, sans-serif; font-weight: 400; font-size: clamp(20px, 5.4vh, 34px); line-height: 1.05; letter-spacing: .04em; text-transform: uppercase; }
+.cin-tag small { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: #d9b382; }
+.cin-skip { position: absolute; right: calc(16px + env(safe-area-inset-right, 0px)); top: calc(9vh + 10px); font-size: 10.5px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; opacity: .6; transition: opacity .3s; }
+@media (orientation: portrait) { .cin-row { flex-direction: column; gap: 6px; } .cin-row b { font-size: clamp(28px, 9vw, 52px); } }
