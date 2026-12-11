@@ -1,3 +1,4 @@
+import type { HubId } from '../core/types';
 import { CampClient, campRefusalText, type CampDeps } from './campClient';
 import type { Outcome } from './api';
 import type { Tag } from './protocol';
@@ -88,7 +89,7 @@ export class CampSession {
   list(): Promise<Outcome<{ matches: CampListing[] }>> {
     const d = this.d;
     if (!d) return Promise.resolve({ ok: false, reason: 'solo', text: campRefusalText('solo') });
-    return CampClient.list(CAMP_HUB, { key: () => d.key() ?? '', ...(d.endpoint ? { endpoint: d.endpoint } : {}), ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
+    return CampClient.list(campHooks.hub?.() ?? CAMP_HUB, { key: () => d.key() ?? '', ...(d.endpoint ? { endpoint: d.endpoint } : {}), ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
   }
   /** Opens a match's lobby on the screen: false while this player has a place in another one (its listing is all that is shown then). */
   view(match: string): boolean {
@@ -221,4 +222,6 @@ export const campHooks: {
   goToPitch?: () => void;
   /** « Retour au terrain »: back to the match being played (the phone closes). */
   playNow?: () => void;
+  /** Grand Camp 2: the district the player is in now (a match is organized at its pitch; its lobbies are the ones listed). */
+  hub?: () => HubId | null;
 } = {};

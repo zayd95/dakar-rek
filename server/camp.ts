@@ -1,11 +1,12 @@
 import { DurableObject } from 'cloudflare:workers';
 import { appearanceCode, lookIndex, nickname } from '../src/multiplayer/protocol';
 import {
-  CAMP_FEATURE, CAMP_MATCH, CAMP_MAX_FRAME, CAMP_RATE, CAMP_TICK_HZ, CAMP_VERSION, campRate, encodeSnap, isMatchId, parseCampClient,
+  CAMP_FEATURE, CAMP_INTRO_SECONDS, CAMP_MATCH, CAMP_MAX_FRAME, CAMP_RATE, CAMP_TICK_HZ, CAMP_VERSION, campRate, campSurface, encodeSnap, isMatchId, parseCampClient,
   type CampClientMessage, type CampEnd, type CampListing, type CampMoneyStep, type CampRateWindow, type CampRefusal, type CampResult, type CampServerMessage,
 } from '../src/multiplayer/campProtocol';
 import { CampLobby, type CampLobbyData, type CampOutcome, type CampProfile } from '../src/multiplayer/campRules';
 import { CampMatch } from '../src/multiplayer/campMatch';
+import { isArchetype } from '../src/multiplayer/campEngine';
 import { isTag, type Tag } from '../src/online/protocol';
 import type { CampHoldResult, CampHoldRow, CampLedgerRefusal, CampPoolRow, CampSettlement } from '../src/online/campLedger';
 import type { HubId } from '../src/core/types';
@@ -183,7 +184,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   private input(tag: Tag, m: Extract<CampClientMessage, { type: 'in' }>) {
     const g = this.game, seat = this.lobby?.seat(tag);
     if (!g || !seat || !seat.on || seat.gone) return;
-    g.input(seat.sid, m.s, m.mx, m.mz, m.f, m.a, m.p);
+    g.input(seat.sid, m.s, m.mx, m.mz, m.f, m.a, m.p, m.h ?? 0, m.t ?? -1);
     this.meter.inputs++;
   }
 
@@ -205,7 +206,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
     if (!l) return no('unknown');
     switch (m.type) {
       case 'join': {
-        const r = l.join(tag, profile, m.team, now);
+        const r = l.join(tag, profile, m.team, now, m.arch);
         if (!r.ok) return no(r.reason);
         await this.changed();
         return yes(r.again ? { duplicate: true } : {});
@@ -219,6 +220,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
         await this.changed();
         return yes();
       }
+      case 'arch': { const r = l.setArch(tag, m.arch); if (!r.ok) return no(r.reason); await this.changed(); return yes(); }
       case 'team': { const r = l.setTeam(tag, m.team); if (!r.ok) return no(r.reason); await this.changed(); return yes(); }
       case 'rename': { const r = l.rename(tag, m.team, m.name); if (!r.ok) return no(r.reason); await this.changed(); return yes(); }
       case 'ready': return this.ready(tag, m.id, m.fund ?? 0, yes, no);
@@ -230,6 +232,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
         return yes();
       }
       case 'cancel': { const r = l.cancel(tag); if (!r.ok) return no(r.reason); await this.finish('cancel'); return yes(); }
+      case 'go': { const r = l.go(tag); if (!r.ok) return no(r.reason); await this.changed(); await this.maybeStart(); return yes(); }
       case 'remove': {
         const r = l.remove(tag, m.tag);
         if (!r.ok) return no(r.reason);
@@ -322,7 +325,9 @@ export class GrandCamp extends DurableObject<CampEnv> {
       if (missing || !l.startable()) { await this.changed(); return; }
     }
     const seats = l.start(Date.now()), n = Number(this.env.CAMP_TEST_CLOCK);
-    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds });
+    this.game = new CampMatch(seats.map(s => ({ sid: s.sid, team: s.team, ...(isArchetype(s.arch) ? { arch: s.arch } : {}) })), { seed: parseInt(this.match!.slice(0, 8), 16) | 0, ...(l.terms.format ? { format: l.terms.format } : { perSide: l.terms.size / 2 }), court: l.terms.hub, level: l.terms.level ?? 1, surface: l.terms.format?.startsWith('grand') ? 'turf' : campSurface(l.terms.hub), seconds: Number.isFinite(n) && n >= 10 && n <= CAMP_MATCH.seconds ? n : CAMP_MATCH.seconds,
+      // (a Grand Camp match: the kick-off is held while the teams come out — for everyone, the same moment; a test clock has none)
+      ...(l.terms.format?.startsWith('grand') && !(Number.isFinite(n) && n >= 10) ? { intro: CAMP_INTRO_SECONDS } : {}) });
     this.ending = false;
     await this.changed();
     for (const ws of this.ctx.getWebSockets()) { const t = this.ctx.getTags(ws)[0]; if (t && l.seat(t)) this.sendStart(ws); }
@@ -331,7 +336,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   }
   private sendStart(ws: WebSocket) {
     const g = this.game!, l = this.lobby!;
-    this.send(ws, { type: 'start', roster: l.data.players.map(p => ({ sid: p.sid, tag: p.tag, team: p.team as 0 | 1 })), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick });
+    this.send(ws, { type: 'start', roster: g.cast.map(c => { const p = c.ai ? null : l.data.players.find(q => q.sid === c.sid); return p ? { sid: c.sid, tag: p.tag, team: c.team, role: c.role } : { sid: c.sid, tag: '' as const, team: c.team, ai: true as const, role: c.role, ...(c.keeper ? { keeper: true as const } : {}) }; }), kick: g.firstKick, seconds: g.seconds, goals: g.goals, tick: g.tick, ...(g.format ? { format: g.format } : {}) });
     for (let i = 0; i < g.events.length; i += 100) this.send(ws, { type: 'ev', e: g.events.slice(i, i + 100) });
   }
   /** The fixed tick: as many steps as the time owes (a late timer catches up, four at most); after each step its events and a snapshot to every player. */
@@ -420,7 +425,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
     const mine = s ? s.payouts.filter(p => !p.stray) : [], total = mine.reduce((a, p) => a + p.amount, 0);   // the match's own pool (a stray's refund is theirs)
     const money = !!s && total > 0;
     const result: CampResult = {
-      end: s && s.kind === 'refund' && end === 'win' ? 'stopped' : end, score: g ? g.score : l.data.score ?? [0, 0],
+      end: o.kind === 'refund' && o.why === 'friendly' && end === 'win' ? 'friendly' : s && s.kind === 'refund' && end === 'win' ? 'stopped' : end, score: g ? g.score : l.data.score ?? [0, 0],
       winner: end === 'win' ? (g ? g.winner : l.data.winner ?? null) : null, dist: t.dist, fee: t.fee,
       total, payouts: mine.map(p => ({ tag: p.tag, amount: p.amount })),
       ...(s && s.kind === 'single' && s.payouts[0] ? { single: s.payouts[0].tag } : !s && o.kind === 'single' ? { single: o.winner } : {}),

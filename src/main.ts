@@ -72,6 +72,10 @@ import { online, onlineHooks, setOnline } from './online/api';
 import { campSession } from './online/campSession';
 import { POUCE_COUNTERS, pouceWanted, setPouceOn } from './economy/pouce';
 import { grandCamp } from './game/grandCamp';
+import { STANDALONE, campTitle } from './game/campTitle';
+import { installRotateHint } from './game/campRotate';
+import { installPadNav } from './game/campPadNav';
+import { FramePace } from './core/framePace';
 import { visitDeps } from './online/visit';
 import { fakeOnlineRequested, installFakeOnline } from './online/fake';
 import { openConversation, startMessageNotices, withdrawReceived } from './ui/phone/apps/messages';
@@ -318,7 +322,7 @@ async function loadRdaBodies() {
   rdaLoad = { level, ok, ms: Math.round(performance.now() - t0) };
 }
 /** New Game (no save, not a ?debug run): the character studio (src/ui/characterStudio.ts) opens at once, before the assets finish loading. Test links can force the body (src/core/testParams.ts). */
-const creating = isNewGame && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
+const creating = isNewGame && !STANDALONE && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
 function settleAvatar(made: StudioResult | null) {
   if (TEST.avatar === 'homme' || TEST.avatar === 'femme') state.data.avatar = TEST.avatar;
   else if (made) { applyCharacter(made); reportWrite(writeSave(store, state.data)); }   // saved at once (the world is not built yet): leaving before the first autosave keeps the character
@@ -391,7 +395,7 @@ const extra = new THREE.Group(); scene.add(extra);
 let mode: 'play' | 'menu' | 'busy' | 'scene' = 'play';
 /** Set once the module context (`ctx`, below) exists. */
 let ctxReady = false;
-let hourOverride: number | null = TEST.hour;
+let hourOverride: number | null = TEST.hour ?? (STANDALONE ? 16.4 : null);   // (Grand Camp on its own: the golden hour of a street match)
 /** Checks: days moved forward on the city's calendar (the vehicles economy's debts and once-a-day errands are dated by city day). */
 let dayShift = 0;
 /** Walkable interiors of this hub, and the one the player is in. */
@@ -1793,13 +1797,19 @@ const prof = new Map<string, number>();
 const profMark = (name: string, t0: number) => { const v = performance.now() - t0; const o = prof.get(name); prof.set(name, o === undefined ? v : o * 0.92 + v * 0.08); };
 /** ?debug: the game paused, advanced frame by frame by `__dakar.step` (scripts/check-gait.mjs). */
 let stepping = false;
+/** A Grand Camp match: a steady 30 images/s on a phone that cannot hold 60 (src/core/framePace.ts); the game's own work of the last frame drawn. */
+const pace = new FramePace();
+let workMs = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (!stepping && !pace.vsync(now, grandCamp.playing, workMs)) return;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const w0 = performance.now();
   if (!stepping) frameStep(now, dt);
+  workMs = performance.now() - w0;
   if (frameStats.enabled && world) {                        // « Mesure de fluidité » (src/core/frameStats.ts): this frame filed under where the player is
     if (!frameStats.gpu) frameStats.gpu = gpuName(renderer.getContext());
-    frameStats.tick(now, `${(HUB_NAMES[world.id] ?? world.id).split(' · ')[0]} · ${inside ? 'dans un logement' : document.body.classList.contains('ridepad') ? 'au volant' : 'à pied'}`, renderer.info.render.calls, renderer.info.render.triangles);
+    frameStats.tick(now, `${(HUB_NAMES[world.id] ?? world.id).split(' · ')[0]} · ${grandCamp.playing ? `Grand Camp${pace.capped ? ' (repli 30 img/s)' : ''}` : inside ? 'dans un logement' : document.body.classList.contains('ridepad') ? 'au volant' : 'à pied'}`, renderer.info.render.calls, renderer.info.render.triangles);
   }
   updateFrameMeter(now);
   textureSweep.tick(scene, now);                            // (every 20 s: what the scene draws with, for the sweep at the next district change)
@@ -1921,7 +1931,7 @@ function frameStep(now: number, dt: number, draw = true) {
     if (previewT > 0) { previewT -= dt; if (previewT <= 0 && emoteT <= 0) hideProxy(); }
 
     player.group.position.copy(pos); player.group.rotation.y = facing; player.animate(dt, speed);
-    if (playerBody) { playerBody.group.visible = !ngembBody; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
+    if (playerBody) { playerBody.group.visible = !ngembBody && !grandCamp.playing && !campTitle.open; playerBody.group.position.copy(pos); playerBody.group.rotation.y = facing; playerBody.animate(dt, speed); }
     if (ngembBody) { ngembBody.group.position.copy(pos); ngembBody.group.rotation.y = facing; ngembBody.animate(dt, speed); }
   } else { player.animate(0, 0); if (playerBody) playerBody.group.visible = false; if (ngembBody) ngembBody.group.visible = false; }
   let tSys = profOn ? performance.now() : 0;
@@ -1953,7 +1963,7 @@ function frameStep(now: number, dt: number, draw = true) {
   presence.publish(ring ? { type: 'move', x: ring[0], y: ring[1], z: ring[2], yaw: facing, speed: 0, space, clip: 'Stance', ...extras, ...(emoter.emo ? { emo: emoter.emo } : {}) }
     : { type: 'move', x: pos.x, y: pos.y, z: pos.z, yaw: facing, speed: mode === 'play' || approach || drive ? Math.min(speed, 6) : 0, space, clip, ...extras, ...(emoter.emo ? { emo: emoter.emo } : {}) }, now);   // walking to a seat or carrying: the legs move for others too
   remoteAvatars.update(dt, pos, space, quality === 'low' ? 6 : quality === 'medium' ? 10 : 14, camera, innerHeight);
-  selfMarker.update(pos, 1.9, (remoteAvatars.size > 0 || grandCamp.playing) && space !== 'scene' && !lambScene, camera, innerHeight);   // (a Grand Camp match draws its players itself)
+  selfMarker.update(pos, 1.9, remoteAvatars.size > 0 && !grandCamp.playing && space !== 'scene' && !lambScene, camera, innerHeight);   // (a Grand Camp match draws its players itself)
   chat.update(dt, camera, innerHeight);
   findNearest();
   const focus = mode === 'play' && !lambScene ? interactions.update(interactSpace(), pos.x, pos.z, facing, inside ? pos.y : undefined) : (interactions.focus = null);
@@ -1985,6 +1995,29 @@ resize(); applyQuality();
 /** The modules are initialised and the first hub is loaded (the debug API's trips wait for it). */
 let started = false, markStarted = () => {};
 const whenStarted = new Promise<void>(r => { markStarted = r; });
+// Grand Camp as a game of its own (VITE_CAMP_STANDALONE=1, src/game/campTitle.ts): no character studio, no fly-in over Pikine — its start screen
+// on the last pitch played. The preview build (VITE_CAMP_PREVIEW=1) is the same game, with its models packed for the Claude host.
+// The preview on the Claude host, which serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as
+// they are fetched — when the plain .glb is not there (a static host such as Vercel serves it as it is).
+if (import.meta.env.VITE_CAMP_PREVIEW === '1' || STANDALONE) {
+  const plain = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!/\.glb(\?|$)/.test(u)) return plain(input, init);
+    const r0 = await plain(input, init).catch(() => null);
+    if (r0 && r0.ok && !(r0.headers.get('content-type') ?? '').includes('text/html')) return r0;
+    const r = await plain(u.replace(/\.glb(\?|$)/, '.glb.json$1'), init);
+    if (!r.ok) return r;
+    const j = await r.json() as { b64: string }, raw = atob(j.b64), bin = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    return new Response(bin, { status: 200, headers: { 'Content-Type': 'model/gltf-binary' } });
+  };
+}
+// Grand Camp 2's private preview build (VITE_CAMP_PREVIEW=1 at build time, never the public game): it opens at the Corniche's pitch, the match offered.
+if (import.meta.env.VITE_CAMP_PREVIEW === '1' && !STANDALONE) void whenStarted.then(() => setTimeout(() => {
+  const sp = hubLayout('corniche').specials.find(s => s.kind === 'pitch');
+  if (sp) { loadHub('corniche', { x: sp.x, z: sp.z - 15.5, yaw: 0 }); setTimeout(() => grandCamp.previewOffer(), 2500); }
+}, 800));
 async function start() {
   const loading = Promise.all([preloadAssets(), preloadHumanoid(), preloadGlbVehicles(['compacte', 'teranga', 'rafet', 'lamane', 'gainde', 'sabar'])]);
   void loadRdaBodies();                                                         // (the default on Medium and High; never waited on)
@@ -1997,8 +2030,9 @@ async function start() {
   settleAvatar(made);
   for (const m of MODULES) m.init?.(ctx);
   if (humanoidReady()) await makePlayerBody();
-  const startHub = invitedHub ?? state.data.hub;
-  if (invitedHub || isNewGame || (state.data.x === 0 && state.data.z === 0)) loadHub(startHub);
+  const startHub = STANDALONE ? campTitle.startHub() : invitedHub ?? state.data.hub;
+  if (STANDALONE) loadHub(startHub, campTitle.spot(startHub));
+  else if (invitedHub || isNewGame || (state.data.x === 0 && state.data.z === 0)) loadHub(startHub);
   else loadHub(startHub, { x: state.data.x, z: state.data.z, yaw: state.data.yaw });
   const welcome = () => {
     if (isNewGame) hud.toast('Bienvenue à Pikine ! Tonton Ibou t’attend devant ta chambre.');
@@ -2006,8 +2040,10 @@ async function start() {
     else if (restored.includes('monthly')) hud.toast('Ton bail au mois a été retrouvé (et ce qui restait dû) : la partie avait été ouverte avec une version plus ancienne du jeu.');
   };
   // 1.0.1: the first launch on this device flies in over Pikine once the character is made (src/game/opening.ts); the welcome comes with the HUD, when it lands
-  if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
+  if (STANDALONE) { campTitle.show('splash'); installRotateHint(on => grandCamp.holdForRotate(on)); }
+  else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
+  installPadNav();
   started = true; markStarted();
   requestAnimationFrame(frame);
   if (DEBUG && params.get('bout')) void previewBout(params.get('bout')!);   // the new bout's preview address (docs/wrestling/COMBAT.md « Aperçu »)

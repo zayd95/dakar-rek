@@ -36,3 +36,39 @@ Costs are the `consumed_credits` Meshy reported. Total for the two bodies: 80 cr
 - Remesh to 12,000 triangles (triangle topology) before rigging, because the refined models have about 388k faces and Meshy rigging refuses more than 320k (a first rigging attempt on the homme was refused before it ran, no charge).
 - Rigging heights: 1.75 m (homme), 1.70 m (femme); Meshy's walking and running clips are in the sources and are not used by the game (the game's own clips drive the transplanted body).
 - Transformations applied by this repository: posed into the shared rig's rest pose, limbs fitted to its joints, shoes shortened to the gait's foot model, smooth normals (femme), optional 50% simplification (homme). Scripts: `scripts/meshy/`.
+
+## Footballer prototypes (Camp character overhaul, 9 December 2026)
+
+Meshy API (text-to-3D v2, realistic, a-pose, remesh to the triangle target; refine with PBR; rigging v1), on the account whose key is a network secret of the session's environment. 105 credits in all (830 → 725). Picture: `docs/footballer-prototypes.jpg` (with the current in-game footballer for comparison). Raw outputs are not in git (about 8 MB each: 2K PNG/JPEG textures).
+
+**Not shippable as generated:** despite « no logos, no text » in both prompts, the textures carry a swoosh-like maker's mark and club-style crests on the shirts and shorts (A, B; C's sleeve bands are ours). They must be painted out or the kit areas replaced by the game's own kit colours before any use.
+
+### A — stylised realism (14k tris)
+
+**Prompt:** Stylized-realistic young Senegalese professional footballer, about 24, tall lean athletic sprinter build, natural human proportions, defined calves and shoulders, warm deep brown skin, short black twists hair, calm focused face. Full-body 3D game character, A-pose, arms slightly away from the body, standing straight, feet flat. Plain football kit with no logos, no text, no numbers, no badges. Red short-sleeve fitted jersey with thin white collar trim, white shorts, red socks pulled up over shin guards, black and yellow football boots with studs.
+
+| Stage | Task id | Credits |
+|---|---|---|
+| preview (target 14000 tris) | `01a258ec-fe54-72be-bb10-129767c835d8` | 20 |
+| refine (PBR) | `01a258ee-b3c2-7362-9f59-af19e2d88565` | 10 |
+| rigging (1.82 m) | `01a258ef-a250-73c4-92ad-3df08ae77376` | 5 |
+
+### B — premium sports-game (10k tris)
+
+**Prompt:** Premium sports-game footballer, Senegalese centre-back, about 28, strong muscular broad-shouldered build, very dark skin, shaved head, short beard, determined face, clean sculpted forms, smooth stylized shading like a modern console football game. Full-body 3D game character, A-pose, arms slightly away from the body, standing straight, feet flat. Plain football kit with no logos, no text, no numbers, no badges. Yellow short-sleeve jersey with green cuffs, green shorts, yellow socks, white football boots.
+
+| Stage | Task id | Credits |
+|---|---|---|
+| preview (target 10000 tris) | `01a258ed-0b07-77de-b7ee-a746e27f4100` | 20 |
+| refine (PBR) | `01a258ee-bd96-71c3-bec7-8ef2599f8298` | 10 |
+| rigging (1.86 m) | `01a258ef-b3a3-710f-9b64-8d6810e283a6` | 5 |
+
+### C — mobile (6k tris)
+
+**Prompt:** Mobile-friendly stylized footballer, slim Senegalese playmaker, about 21, medium brown skin, neat short locs tied back, friendly face, slightly simplified shapes and clean readable silhouette, athletic but not exaggerated proportions. Full-body 3D game character, A-pose, arms slightly away from the body, standing straight, feet flat. Plain football kit with no logos, no text, no numbers, no badges. White short-sleeve jersey with a thin green, yellow and red stripe on the sleeve ends, dark charcoal shorts, white socks, orange football boots.
+
+| Stage | Task id | Credits |
+|---|---|---|
+| preview (target 6000 tris) | `01a258ed-1546-7442-848d-05e527ee6c51` | 20 |
+| refine (PBR) | `01a258ee-c6e2-7166-963a-1989431e7aad` | 10 |
+| rigging (1.74 m) | `01a258ef-c49b-7793-91f0-cbe1578baa6e` | 5 |

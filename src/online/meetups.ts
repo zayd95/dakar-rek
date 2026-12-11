@@ -52,8 +52,13 @@ export interface MeetPlace extends PlaceRef { radius: number }
 const P = (id: string, hub: HubId, name: string, icon: string, radius: number): MeetPlace => ({ id, hub, name, icon, radius });
 /** The pitch of the Corniche (world/builder.ts special 'pitch'): a directory entry of its own, at the centre spot. */
 export const PITCH_ID = 'corniche:meet:pitch';
+/** Every district has its pitch (src/world/pitches.ts), each a directory entry at its centre spot: the Corniche's keeps its id, the others are named alike. */
+export const pitchIdOf = (hub: HubId) => (hub === 'corniche' ? PITCH_ID : `${hub}:meet:pitch`);
+const PITCH_NAMES: Record<HubId, string> = { corniche: 'Corniche', pikine: 'Pikine', plateau: 'Plateau', mermoz: 'Mermoz', almadies: 'Almadies' };
+export const pitchName = (hub: HubId) => `Terrain de foot · ${PITCH_NAMES[hub]}`;
 export const MEET_PLACES: readonly MeetPlace[] = [
-  P(PITCH_ID, 'corniche', 'Terrain de foot · Corniche', '⚽', 26),
+  P(PITCH_ID, 'corniche', pitchName('corniche'), '⚽', 26),
+  ...(['pikine', 'plateau', 'mermoz', 'almadies'] as const).map(h => P(pitchIdOf(h), h, pitchName(h), '⚽', 26)),
   P('corniche:city:soumbedioune', 'corniche', 'Soumbédioune · débarquement', '🛶', 14),
   P('corniche:city:square', 'corniche', 'Place des étudiants · Fann', '🫖', 12),
   P('corniche:gargote:21', 'corniche', 'Gargote des étudiants', '🍲', 10),
@@ -101,8 +106,8 @@ class Meetups implements GameModule {
     onlineHooks.hereNow = () => this.hereNow(ctx);
   }
   hubLoaded(_ctx: GameCtx, hub: HubWorld) {
-    const pitch = hub.id === 'corniche' ? hubLayout('corniche').specials.find(s => s.kind === 'pitch') : null;
-    if (pitch && !hub.interactables.some(i => i.id === PITCH_ID)) hub.interactables.push({ id: PITCH_ID, name: 'Terrain de foot · Corniche', kind: 'actions', x: pitch.x, z: pitch.z, radius: -1, actions: [] });
+    const pitch = hubLayout(hub.id).specials.find(s => s.kind === 'pitch'), id = pitchIdOf(hub.id);
+    if (pitch && !hub.interactables.some(i => i.id === id)) hub.interactables.push({ id, name: pitchName(hub.id), kind: 'actions', x: pitch.x, z: pitch.z, radius: -1, actions: [] });
   }
   update(ctx: GameCtx, dt: number) {
     if (online !== this.bound) { this.unsub?.(); this.bound = online; this.unsub = online ? online.onChange(() => { this.t = Math.min(this.t, 0.15); }) : null; }
@@ -121,6 +126,7 @@ class Meetups implements GameModule {
   }
   /** « Y aller » to a meeting's place: the marker, directions, and the proposer's presence room. */
   goToPlace(ctx: GameCtx, place: PlaceRef) {
+    if (place.id === PITCH_ID && place.hub !== 'corniche') place = { ...place, id: pitchIdOf(place.hub), name: pitchName(place.hub) };   // « the pitch » of another district (src/game/grandCamp.ts asks by the Corniche's id)
     const api = online, me = api?.me?.tag ?? null;
     const meet = api ? this.meetings(api).find(m => m.item.place.id === place.id && (m.item.state === 'accepted' || m.item.state === 'open')) : undefined;
     const host = meet ? homeMeetHost(meet.item) : null;

@@ -221,3 +221,110 @@ describe('Grand Camp match rules: drops, abandonment, the end', () => {
     expect(l.outcome('win', 1, [{ sid: 1, team: 1, clock: 3, own: true }])).toEqual({ kind: 'single', winner: tag(2) });
   });
 });
+
+describe('Grand Camp 2 rules: « Lancer le match », and a friendly against the AI', () => {
+  const some = (teams: (0 | 1)[], o: Partial<CampTerms> = {}) => {
+    const l = CampLobby.open('00112233aabbccdd', tag(1), P(1), terms({ size: 10, ...o }), T0);
+    if (teams[0] === 1) expect(l.setTeam(tag(1), 1).ok).toBe(true);
+    for (let i = 2; i <= teams.length; i++) expect(l.join(tag(i), P(i), teams[i - 1], T0 + i * 1000).ok).toBe(true);
+    return l;
+  };
+  it('`go` is the organizer’s only, and only once he is ready himself (his fee held)', () => {
+    const l = some([0, 1, 0]);
+    expect(reason(l.go(tag(2)))).toBe('not-org');
+    expect(reason(l.go(tag(9)))).toBe('not-org');
+    expect(reason(l.go(tag(1)))).toBe('not-ready');
+    expect(l.data.go).toBeUndefined();
+    const r = l.readyAsk(tag(1), REQ(1));                                           // asked, the ledger has not answered: not ready yet
+    expect(reason(l.go(tag(1)))).toBe('not-ready');
+    if (r.ok && r.hold) l.held(tag(1), r.op, 'refused');
+    expect(reason(l.go(tag(1)))).toBe('not-ready');
+    ready(l, 1, REQ(11), 'held');
+    expect(l.go(tag(1))).toEqual({ ok: true });
+    expect(l.data.go).toBe(true);
+    expect(l.go(tag(1))).toEqual({ ok: true });                                     // again: the same
+    // a free match: ready needs no hold
+    const f = some([0], { fee: 0 });
+    expect(reason(f.go(tag(1)))).toBe('not-ready');
+    ready(f, 1, REQ(1));
+    expect(f.go(tag(1)).ok).toBe(true);
+    // not after kick-off, not once it is over
+    expect(f.startable()).toBe(true); f.start(T0);
+    expect(reason(f.go(tag(1)))).toBe('started');
+    const c = some([0], { fee: 0 }); c.cancel(tag(1));
+    expect(reason(c.go(tag(1)))).toBe('closed');
+  });
+  it('with `go`, the match can start once every player present is ready — not before, and never without the organizer’s word while places are free', () => {
+    const l = some([0, 1, 0]);
+    allReady(l);
+    expect(l.startable()).toBe(false);                                              // three of ten, everyone ready: still the organizer's to say
+    expect(l.unready(tag(3)).ok).toBe(true);
+    expect(l.go(tag(1)).ok).toBe(true);
+    expect(l.startable()).toBe(false);                                              // player 3 is here and not ready: waited for
+    const r = l.readyAsk(tag(3), REQ(33));
+    expect(l.startable()).toBe(false);                                              // asked of the ledger, not held yet
+    if (r.ok && r.hold) l.held(tag(3), r.op, 'held');
+    expect(l.startable()).toBe(true);
+    // someone joins meanwhile: waited for too (their « Prêt »)
+    expect(l.join(tag(4), P(4), 1, T0 + 9000).ok).toBe(true);
+    expect(l.startable()).toBe(false);
+    ready(l, 4, REQ(4), 'held');
+    expect(l.startable()).toBe(true);
+    // a player whose connection is lost before kick-off is not ready any more (the fee went back)
+    l.disconnect(tag(2), T0 + 10_000);
+    expect(l.startable()).toBe(false);
+    l.reconnect(tag(2)); ready(l, 2, REQ(22), 'held');
+    expect(l.startable()).toBe(true);
+    // unequal teams are fine with `go` (the AI fills each side up): 2 against 2 here, then 2 against 1
+    expect(l.leave(tag(4)).ok).toBe(true);
+    expect([l.count(0), l.count(1)]).toEqual([2, 1]);
+    expect(l.startable()).toBe(true);
+    const seats = l.start(T0 + 20_000);
+    expect(seats.map(s => [s.sid, s.team])).toEqual([[1, 0], [2, 1], [3, 0]]);
+    expect(l.state).toBe('play'); expect(l.startable()).toBe(false);
+  });
+  it('a full lobby still starts by itself at the last « Prêt », `go` or not; one person alone can `go`', () => {
+    const l = filled(6); allReady(l);
+    expect(l.data.go).toBeUndefined(); expect(l.startable()).toBe(true);
+    const alone = some([1]);
+    ready(alone, 1, REQ(1), 'held');
+    expect(alone.startable()).toBe(false);
+    expect(alone.go(tag(1)).ok).toBe(true);
+    expect(alone.startable()).toBe(true);
+    expect(alone.friendly).toBe(true);
+  });
+  it('a friendly (people on one side only): every fee comes back whatever the score — won, lost, by any distribution', () => {
+    for (const dist of ['team', 'single'] as const) for (const side of [0, 1] as const) for (const winner of [0, 1] as const) {
+      const l = some([side, side, side], { dist });
+      allReady(l); l.go(tag(1)); expect(l.startable()).toBe(true); l.start(T0);
+      expect(l.friendly).toBe(true);
+      const goals = [{ sid: 1, team: side, clock: 10, own: false }, { sid: 100, team: (1 - side) as 0 | 1, clock: 20, own: false }];
+      expect(l.outcome('win', winner, goals), `${dist} ${side} ${winner}`).toEqual({ kind: 'refund', why: 'friendly' });
+    }
+    // a draw, or a match that did not end by itself, is what it was (not « friendly »)
+    const l = some([0, 0]); allReady(l); l.go(tag(1)); l.start(T0);
+    expect(l.outcome('draw', null, [])).toEqual({ kind: 'refund', why: 'draw' });
+    expect(l.outcome('win', null, [])).toEqual({ kind: 'refund', why: 'draw' });
+    expect(l.outcome('stopped', null, [])).toEqual({ kind: 'refund', why: 'stopped' });
+    // a player gone during the match is still of their side: it stays a friendly, or a match for the pool
+    const s = l.seat(tag(2))!; s.gone = true; s.on = false;
+    expect(l.friendly).toBe(true);
+  });
+  it('people on both sides, the AI filling in: a normal payout — the winners are the PEOPLE of the winning team, all of them, by the order they joined', () => {
+    const l = some([0, 1, 0, 1, 0]);                                               // 3 people against 2, five a side
+    allReady(l); l.go(tag(1)); expect(l.startable()).toBe(true); l.start(T0);
+    expect(l.friendly).toBe(false);
+    expect(l.outcome('win', 0, [])).toEqual({ kind: 'team', winners: [tag(1), tag(3), tag(5)] });
+    expect(l.outcome('win', 1, [])).toEqual({ kind: 'team', winners: [tag(2), tag(4)] });
+    l.leave(tag(4));                                                                 // gone after kick-off: still on the team's result
+    expect(l.outcome('win', 1, [])).toEqual({ kind: 'team', winners: [tag(2), tag(4)] });
+    expect(l.friendly).toBe(false);
+    // « Un seul gagnant »: the top scorer among the people of the winning team — the AI's goals (pitch numbers from 100) count for no one
+    const one = some([0, 1, 0], { dist: 'single' });
+    allReady(one); one.go(tag(1)); one.start(T0);
+    const g = (sid: number, team: 0 | 1) => ({ sid, team, clock: 0, own: false });
+    expect(one.outcome('win', 0, [g(100, 0), g(100, 0), g(100, 0), g(3, 0), g(2, 1)])).toEqual({ kind: 'single', winner: tag(3) });
+    expect(one.outcome('win', 0, [g(100, 0), g(101, 0)])).toEqual({ kind: 'single', winner: tag(1) });     // only the AI scored: the first of its people to have joined
+    expect(one.outcome('win', 1, [g(104, 1)])).toEqual({ kind: 'single', winner: tag(2) });
+  });
+});

@@ -18,14 +18,22 @@
  */
 import { rng } from '../core/rng';
 
-export const PITCH = {
+/** A pitch's measures (the street pitch below; Grand Camp's larger ones: src/multiplayer/campFormats.ts PITCHES). */
+export interface PitchDims { hx: number; hz: number; post: number; postR: number; bar: number; net: number; back: number; ex: number; ez: number;
+  /** An enclosed court (a street cage): the ball comes back off its walls up to this height (m) — no touchline, no goal line but the goals' mouths. */
+  walls?: number;
+  /** A cage's corners are rounded to this radius (m): the ball runs round them and comes back out instead of dying there. */
+  round?: number;
+  /** Petit Camp's court: the street's game (moves, Style, DOFF) is played on it. */
+  street?: boolean }
+export const PITCH: PitchDims = {
   /** Half length (goal lines at ±hx) and half width (touchlines at ±hz). */
   hx: 20, hz: 15,
   /** Posts at z = ±post (centres), their radius; the crossbar's centre height. The net's depth, its back's height. */
   post: 3, postR: 0.1, bar: 2.48, net: 1.2, back: 1.5,
   /** The grass runs this far: the curb round it stops the ball and the players. */
   ex: 22, ez: 17,
-} as const;
+};
 export const BALL_R = 0.11;
 const GRAV = 9.81;
 /** Rolling: the grass's resistance (m/s²) plus the air's drag (× speed²); in the air, the drag only. */
@@ -55,13 +63,28 @@ export interface Ball {
   x: number; z: number; h: number; vx: number; vz: number; vh: number;
   /** In a goal's net: +1 (the goal at +x), −1, or 0. */
   net: 0 | 1 | -1;
+  /**
+   * Optional (Grand Camp; unset elsewhere, which keeps the plain ball): sidespin — a sideways pull (m/s², + turns its way toward a larger yaw) that bends
+   * it and dies away; topspin — extra pull down in the air (a dipping shot; negative floats); the ground — rolling resistance (× ROLL), the
+   * bounce kept, the pace kept through a bounce.
+   */
+  spin?: number; top?: number; grip?: number; bounce?: number; skid?: number;
+  /** The pitch it is played on (its goals, its curb): the street pitch when unset. */
+  dims?: PitchDims;
 }
-export interface BallEvent { kind: 'post' | 'bar' | 'bounce' | 'goal' | 'net'; x: number; z: number; end: 1 | -1 }
+/** The grounds of Grand Camp's pitches: sand (heavy, a dead bounce), concrete (quick, lively), artificial turf (true). */
+export type Surface = 'sand' | 'concrete' | 'turf';
+export const SURFACE: Record<Surface, { grip: number; bounce: number; skid: number }> = {
+  sand: { grip: 1.45, bounce: 0.36, skid: 0.7 },
+  concrete: { grip: 0.82, bounce: 0.6, skid: 0.88 },
+  turf: { grip: 1, bounce: 0.5, skid: 0.82 },
+};
+export interface BallEvent { kind: 'post' | 'bar' | 'bounce' | 'goal' | 'net' | 'wall'; x: number; z: number; end: 1 | -1 }
 
 export const newBall = (x = 0, z = 0): Ball => ({ x, z, h: BALL_R, vx: 0, vz: 0, vh: 0, net: 0 });
 export const ballSpeed = (b: Ball) => hyp(b.vx, b.vz);
 /** The net's roof over a point behind the goal line (it slopes from the crossbar down to the back). */
-const roof = (ax: number) => PITCH.bar - 0.1 - ((ax - PITCH.hx) / PITCH.net) * (PITCH.bar - 0.1 - PITCH.back);
+const roof = (ax: number, P: PitchDims) => P.bar - 0.1 - ((ax - P.hx) / P.net) * (P.bar - 0.1 - P.back);
 
 /**
  * Advances the ball by `dt` in small steps: rolling or flying, bounces, the posts, the crossbar, the net, the curb.
@@ -75,23 +98,27 @@ export function stepBall(b: Ball, dt: number, ev?: BallEvent[]) {
 }
 
 function sub(b: Ball, s: number, ev?: BallEvent[]) {
-  const P = PITCH, R = BALL_R;
+  const P = b.dims ?? PITCH, R = BALL_R;
   const sp = hyp(b.vx, b.vz);
   if (b.h > R + 1e-4 || b.vh > 0) {
-    // in the air: gravity and drag
-    b.vh -= GRAV * s;
+    // in the air: gravity and drag (and the spin: the bend, the dip)
+    b.vh -= (GRAV + (b.top ?? 0)) * s;
+    if (b.spin) { if (sp > 1) { b.vx += (b.vz / sp) * b.spin * s; b.vz -= (b.vx / sp) * b.spin * s; } b.spin *= 1 - 0.7 * s; }
     const k = Math.min(0.5, DRAG * hyp(sp, b.vh) * s);
     b.vx *= 1 - k; b.vz *= 1 - k; b.vh *= 1 - k;
     b.x += b.vx * s; b.z += b.vz * s; b.h += b.vh * s;
     if (b.h <= R) {
       b.h = R;
-      if (b.vh < -1.2) { b.vh = -b.vh * 0.5; b.vx *= 0.82; b.vz *= 0.82; ev?.push({ kind: 'bounce', x: b.x, z: b.z, end: 1 }); }
+      if (b.vh < -1.2) { const k = b.skid ?? 0.82; b.vh = -b.vh * (b.bounce ?? 0.5); b.vx *= k; b.vz *= k; if (b.spin) b.spin *= 0.4; ev?.push({ kind: 'bounce', x: b.x, z: b.z, end: 1 }); }
       else b.vh = 0;
+      if (b.top) b.top = 0;
     }
   } else if (sp > 0) {
     // rolling: rough beyond the lines
     const rough = Math.abs(b.x) > P.hx || Math.abs(b.z) > P.hz ? 2 : 1;
-    const dec = (ROLL * rough + DRAG * sp * sp) * s;
+    const dec = (ROLL * rough * (b.grip ?? 1) + DRAG * sp * sp) * s;
+    // a rolling ball still bends a little, and its spin dies quickly on the ground
+    if (b.spin) { b.vx += (b.vz / sp) * b.spin * 0.25 * s; b.vz -= (b.vx / sp) * b.spin * 0.25 * s; b.spin *= 1 - 3 * s; if (Math.abs(b.spin) < 0.05) b.spin = 0; }
     if (sp <= dec) { b.vx = 0; b.vz = 0; }
     else { const f = (sp - dec) / sp; b.vx *= f; b.vz *= f; }
     b.x += b.vx * s; b.z += b.vz * s;
@@ -125,13 +152,29 @@ function sub(b: Ball, s: number, ev?: BallEvent[]) {
     if (ax < P.hx - R) b.net = 0;                                                  // back out in front of the goal
     else {
       // inside the net: its back, sides and roof take the pace off the ball
-      const back = P.hx + P.net - R, side = P.post - P.postR - R, top = roof(Math.min(ax, P.hx + P.net)) - R;
+      const back = P.hx + P.net - R, side = P.post - P.postR - R, top = roof(Math.min(ax, P.hx + P.net), P) - R;
       let hit = false;
       if (ax > back) { b.x = b.net * back; if (b.vx * b.net > 0) b.vx *= -0.15; hit = true; }
       if (Math.abs(b.z) > side) { b.z = Math.sign(b.z) * side; if (b.vz * b.z > 0) b.vz *= -0.2; hit = true; }
       if (b.h > top) { b.h = top; if (b.vh > 0) b.vh *= -0.2; hit = true; }
       if (hit) { b.vx *= 0.6; b.vz *= 0.6; ev?.push({ kind: 'net', x: b.x, z: b.z, end: b.net }); }
     }
+  }
+  // a cage: the ball comes back off the fence and the boards (all round, but for the goals' mouths), a little of its pace lost
+  if (P.walls && !b.net && b.h < P.walls) {
+    const rc = P.round ?? 0;
+    if (rc > 0 && Math.abs(b.x) > P.hx - rc && Math.abs(b.z) > P.hz - rc) {
+      // a rounded corner: the ball meets the arc, and leaves it as off a wall turned that way
+      const cx = Math.sign(b.x) * (P.hx - rc), cz = Math.sign(b.z) * (P.hz - rc), dx = b.x - cx, dz = b.z - cz, d = Math.hypot(dx, dz);
+      if (d > rc - R && d > 1e-6) {
+        const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
+        b.x = cx + nx * (rc - R); b.z = cz + nz * (rc - R);
+        if (vn > 0) { b.vx -= 1.72 * vn * nx; b.vz -= 1.72 * vn * nz; b.vx *= 0.96; b.vz *= 0.96; if (b.spin) b.spin *= 0.3; if (vn > 1.5) ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); }
+      }
+    }
+    if (Math.abs(b.z) > P.hz - R) { b.z = Math.sign(b.z) * (P.hz - R); if (b.vz * b.z > 0) { b.vz *= -0.72; b.vx *= 0.92; if (b.spin) b.spin *= 0.3; ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); } }
+    const mouth = Math.abs(b.z) < P.post && b.h < P.bar;
+    if (!mouth && Math.abs(b.x) > P.hx - R) { b.x = Math.sign(b.x) * (P.hx - R); if (b.vx * b.x > 0) { b.vx *= -0.72; b.vz *= 0.92; if (b.spin) b.spin *= 0.3; ev?.push({ kind: 'wall', x: b.x, z: b.z, end: (b.x > 0 ? 1 : -1) }); } }
   }
   // the curb round the grass
   if (Math.abs(b.x) > P.ex - R) { b.x = Math.sign(b.x) * (P.ex - R); if (b.vx * b.x > 0) b.vx *= -0.3; }
@@ -152,8 +195,8 @@ export function ballPath(b: Ball, n: number, dt: number, out: Float64Array, tmp:
  * Speed to give a rolling ball so that it is still going at `arrive` m/s after `dist` metres (the rolling law above:
  * v² falls by 2·(ROLL + DRAG·v²) per metre).
  */
-export function passSpeed(dist: number, arrive: number): number {
-  const k = ROLL / DRAG;
+export function passSpeed(dist: number, arrive: number, grip = 1): number {
+  const k = (ROLL * grip) / DRAG;
   return Math.sqrt(Math.max(0, (arrive * arrive + k) * Math.exp(2 * DRAG * dist) - k));
 }
 /** How far a ball rolling at `v` m/s goes before it stops. */
@@ -1249,3 +1292,7 @@ const TOUCH_T = [0.2, 0.28, 0.36, 0.46, 0.58, 0.72, 0.9];
 const TRAP_T = [0.22, 0.3, 0.4, 0.52, 0.66, 0.82, 1.0, 1.2];
 const PASS_T = [0.32, 0.4, 0.5, 0.62, 0.76];
 const SHOT_T = [0.42, 0.5, 0.6, 0.72, 0.86];
+
+/** How much a footballer's attributes move the body (src/multiplayer/campEngine.ts Attr; the client's prediction steps with the same): a top
+ *  speed's share per unit of speed, the push of acceleration, the turn and the cut of agility. At 0.6 every one is nil. */
+export const ATTR_K = { spd: 0.24, acc: 0.8, agi: 0.9, dec: 0.8 } as const;

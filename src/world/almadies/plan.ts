@@ -46,10 +46,7 @@ const ROWS: Row[] = [
   R([3, 1], [0], 'house', 2, 'oak', 2, { gate: 'left' }),
   R([3, 1], [2], 'villa', 2, 'ivory', 3, { gate: 'right' }),
   R([3, 1], [3], 'villa', 3, 'sand', 2, { mirror: true, gate: 'right' }),
-  R([0, 3], [0], 'house', 0, 'azur', 2, { gate: 'left' }),
-  R([0, 3], [1], 'villa', 0, 'terracotta', 2, { mirror: true, gate: 'right' }),
-  R([0, 3], [2], 'villa', 1, 'oak', 3, { gate: 'right' }),
-  R([0, 3], [3], 'house', 1, 'greige', 2, { mirror: true, gate: 'left' }),
+  // (block 0,3 is Ngor's sand pitch: src/world/pitches.ts)
   R([1, 3], [0, 1, 2, 3], 'residence', 0, 'sand', 5, { facing: 'north', name: 'RÉSIDENCE JARDINS DE NGOR', gate: 'right' }),
   R([2, 3], [0, 1], 'hotel', 1, 'ivory', 8, { name: 'HÔTEL OCÉANE', gate: 'right' }),
   R([2, 3], [2], 'villa', 2, 'greige', 2, { gate: 'right' }),
