@@ -1,3 +1,5 @@
+import { TACTICS, type Tactic } from './campTactics';
+import { rng } from '../core/rng';
 import { FORMATS, pitchFor, type CampFormat } from './campFormats';
 import { BODY, CampEngine, ENGINE_HZ, type Archetype, type EEvent, type EPlayer, type Role } from './campEngine';
 import { attachAi } from './campAi';
@@ -30,6 +32,8 @@ export interface CampMatchOptions { seed?: number; seconds?: number; goals?: num
   format?: CampFormat;
   /** Each side's shape (a name from FORMATIONS; one for both, or [ours, theirs]); a Grand Camp format's first when unset. */
   formation?: string | readonly [string, string];
+  /** Grand Camp: each side's way of playing (src/multiplayer/campTactics.ts); unset: possession for a side with people in it, the seed's pick for an AI side. */
+  tactic?: Tactic | readonly [Tactic | null, Tactic | null];
   offside?: boolean;
   /** A keeper in each goal (the format's say when unset; true without a format). */
   keepers?: boolean;
@@ -76,6 +80,11 @@ export class CampMatch {
     const formation = o.formation ?? F?.formations[0];
     const e = this.sim = new CampEngine({ seed: o.seed ?? 1, seconds: this.seconds, goals: this.goals, kick: this.firstKick, perSide: this.perSide, level: o.level ?? 1, surface: o.surface,
       pitch: o.format ? pitchFor(o.format, o.court, { walls: o.walls, keepers: F?.experience === 'petit' ? !!o.keepers : undefined }) : undefined, offside: o.offside ?? F?.offside, formation });
+    if (F?.experience === 'grand') {
+      // (an AI side's way of playing is this match's own: drawn from the seed, apart from the engine's stream)
+      const pick = rng(((o.seed ?? 1) | 0) * 613 + 7), asked = typeof o.tactic === 'string' ? [o.tactic, null] : o.tactic ?? [null, null];
+      for (const t of [0, 1] as const) { const draw = TACTICS[Math.floor(pick() * TACTICS.length)]; e.setTactic(t, asked[t] ?? (seats.some(s => s.team === t) ? 'possession' : draw)); }
+    }
     let ai = CAMP_AI_SID;
     for (const t of [0, 1] as const) {
       // people forward (the last places of the shape), the AI behind them

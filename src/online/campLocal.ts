@@ -1,3 +1,4 @@
+import type { Tactic } from '../multiplayer/campTactics';
 import type { Surface } from '../game/footballSim';
 import type { PitchDims } from '../game/footballSim';
 import { FORMATS, type CampFormat } from '../multiplayer/campFormats';
@@ -47,6 +48,8 @@ export interface LocalOptions {
   hub: HubId; perSide: number; level: 0 | 1 | 2; team: 0 | 1;
   /** Petit Camp or Grand Camp's format (src/multiplayer/campFormats.ts); my side's shape. */
   format?: CampFormat; formation?: string;
+  /** Grand Camp: my side's way of playing (src/multiplayer/campTactics.ts). */
+  tactic?: Tactic;
   /** The ground's own (a Grand Camp stadium's sand or grass); else the district's. */
   surface?: Surface;
   name: string; look: number; app?: string | null;
@@ -75,7 +78,7 @@ export class LocalCamp implements CampFeed {
     this.hub = o.hub; this.level = o.level;
     this.seed = o.seed ?? ((Date.now() & 0x7fffffff) || 1);
     this.names = o.teams ?? ['Rouge', 'Jaune'];
-    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, court: o.hub, ...(o.walls !== undefined ? { walls: o.walls } : {}), ...(o.keepers !== undefined ? { keepers: o.keepers } : {}), ...(o.format ? { format: o.format } : { perSide: o.perSide }), level: o.level, surface: o.surface ?? (o.format && FORMATS[o.format].experience === 'grand' ? 'turf' : campSurface(o.hub)), hz: 60,
+    this.match = new CampMatch([{ sid: LOCAL_SID, team: o.team, ...(o.arch ? { arch: o.arch } : {}) }], { seed: this.seed, court: o.hub, ...(o.walls !== undefined ? { walls: o.walls } : {}), ...(o.keepers !== undefined ? { keepers: o.keepers } : {}), ...(o.format ? { format: o.format } : { perSide: o.perSide }), level: o.level, ...(o.tactic ? { tactic: (o.team === 0 ? [o.tactic, null] : [null, o.tactic]) as [Tactic | null, Tactic | null] } : {}), surface: o.surface ?? (o.format && FORMATS[o.format].experience === 'grand' ? 'turf' : campSurface(o.hub)), hz: 60,
       ...(o.seconds !== undefined || !o.format ? { seconds: o.seconds ?? CAMP_MATCH.seconds } : {}), ...(o.goals !== undefined || !o.format ? { goals: o.goals ?? CAMP_MATCH.goals } : {}),
       ...(o.formation && o.format ? { formation: [o.formation, FORMATS[o.format].formations[(this.seed >>> 3) % Math.max(1, FORMATS[o.format].formations.length)] ?? o.formation] as [string, string] } : {}) });
     const used = new Set<string>();

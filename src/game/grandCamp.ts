@@ -1,3 +1,4 @@
+import { TACTICS, TACTIC_LABEL, TACTIC_LINE, isTactic, type Tactic } from '../multiplayer/campTactics';
 import * as THREE from 'three';
 import { readPad } from '../core/gamepad';
 import { padMenuOpen } from './campPadNav';
@@ -211,7 +212,7 @@ class GrandCamp implements GameModule {
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
    *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
    *  hard as it was held). Whatever is chosen, the man a pass runs to is helped to it. */
-  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', mode: 'first5' as 'first5' | 'timed' | 'practice', walls: true, keepers: false as boolean, hints: true };   // (Petit Camp has no keepers: `keepers` stays false)
+  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', mode: 'first5' as 'first5' | 'timed' | 'practice', walls: true, keepers: false as boolean, hints: true, tactic: 'possession' as Tactic };   // (Petit Camp has no keepers: `keepers` stays false)
   /** Checks: what this device sent and saw. */
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
@@ -220,8 +221,8 @@ class GrandCamp implements GameModule {
     try { if (import.meta.env?.VITE_CAMP_STANDALONE === '1') void loadFootballers(ctx.quality() === 'high'); } catch { /* tests */ }
     this.ctx = ctx;
     try {
-      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; formation?: string; mode?: string; walls?: boolean; keepers?: boolean; hints?: boolean } | null;
-      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed' || p.mode === 'practice') this.prefs.mode = p.mode; if (typeof p.walls === 'boolean') this.prefs.walls = p.walls; if (typeof p.hints === 'boolean') this.prefs.hints = p.hints; }
+      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; formation?: string; mode?: string; walls?: boolean; keepers?: boolean; hints?: boolean; tactic?: string } | null;
+      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed' || p.mode === 'practice') this.prefs.mode = p.mode; if (typeof p.walls === 'boolean') this.prefs.walls = p.walls; if (typeof p.hints === 'boolean') this.prefs.hints = p.hints; if (isTactic(p.tactic)) this.prefs.tactic = p.tactic; }
     } catch { /* defaults */ }
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
@@ -427,7 +428,7 @@ class GrandCamp implements GameModule {
     ctx.menu(`Grand Camp · ${placeName(this.hub)}`, 'Le foot du quartier : toi, tes coéquipiers, un ballon.', items);
   }
   /** A solo match on this pitch, now: me and the AI. */
-  startSolo(o: Partial<{ level: 0 | 1 | 2; side: 3 | 5 | 7; seed: number; seconds: number; goals: number; arch: Archetype; format: CampFormat; formation: string }> = {}): boolean {
+  startSolo(o: Partial<{ level: 0 | 1 | 2; side: 3 | 5 | 7; seed: number; seconds: number; goals: number; arch: Archetype; format: CampFormat; formation: string; tactic: Tactic }> = {}): boolean {
     const ctx = this.ctx;
     if (!this.cityPitch || !this.hub || this.live || this.local || (campSession.mine && campSession.playing())) return false;
     const prof = campSession.profile();
@@ -435,7 +436,7 @@ class GrandCamp implements GameModule {
     const format: CampFormat = o.format ?? (o.side === 3 ? 'petit3' : o.side === 5 ? 'petit5' : o.side === 7 ? 'grand7' : this.prefs.format), F = FORMATS[format];
     const formation = o.formation ?? (F.formations.includes(this.prefs.formation) ? this.prefs.formation : F.formations[0]);
     this.venue(ctx, format);
-    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: F.perSide, format, ...(formation ? { formation } : {}), ...(F.experience === 'grand' ? { surface: STADIUMS[this.hub].surface === 'sand' ? 'sand' as const : 'turf' as const } : {}), level: o.level ?? (F.experience === 'petit' && this.prefs.mode === 'practice' ? 0 : this.prefs.level), team: 0, arch: o.arch ?? this.prefs.arch, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
+    this.local = new LocalCamp({ hub: this.hub, teams: SOLO_TEAMS[this.hub] ?? ['Rouge', 'Jaune'], perSide: F.perSide, format, ...(formation ? { formation } : {}), ...(F.experience === 'grand' ? { surface: STADIUMS[this.hub].surface === 'sand' ? 'sand' as const : 'turf' as const } : {}), level: o.level ?? (F.experience === 'petit' && this.prefs.mode === 'practice' ? 0 : this.prefs.level), ...(F.experience === 'grand' ? { tactic: o.tactic ?? this.prefs.tactic } : {}), team: 0, arch: o.arch ?? this.prefs.arch, name: prof?.name ?? 'Toi', look: prof?.look ?? 0, app: prof?.app ?? null,
       ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(F.experience === 'petit' ? { walls: this.prefs.walls, keepers: this.prefs.keepers } : {}),
       // Petit Camp: « Premier à 5 » (the street's way: no clock to speak of) or a timed match
       ...(o.seconds !== undefined ? { seconds: o.seconds } : F.experience === 'petit' ? { seconds: this.prefs.mode === 'timed' ? 240 : 900 } : {}),
@@ -444,7 +445,7 @@ class GrandCamp implements GameModule {
     if (ctx.player.seated()) ctx.player.standUp(true);
     return true;
   }
-  private endSolo() { this.local = null; this.localOverT = 0; this.demo = false; this.backHome(); }
+  private endSolo() { this.oppTac = undefined; this.local = null; this.localOverT = 0; this.demo = false; this.backHome(); }
   /** A demo match behind the start screen and the camera's settings: the real engine, every body played by the AI (mine dropped to it), no screen of its own. */
   private demo = false; private demoFmt: CampFormat | null = null;
   startDemo(format: CampFormat): boolean {
@@ -463,7 +464,7 @@ class GrandCamp implements GameModule {
   /** The demo match stopped (the start screen gives way to a real match, or a format changes). */
   stopDemo() {
     if (!this.demo) return;
-    this.demo = false; this.demoFmt = null; this.local = null; this.localOverT = 0; this.goalCam = null;
+    this.demo = false; this.demoFmt = null; this.local = null; this.localOverT = 0; this.goalCam = null; this.oppTac = undefined;
     if (this.live) { this.stop(this.ctx); this.live = false; this.feed = null; this.dropBodies(); }   // (at once: a real match can start in the same frame)
   }
   get demoOn() { return this.demo; }
@@ -482,6 +483,7 @@ class GrandCamp implements GameModule {
     const here = !!this.pitch && ctx.space() === 'street' && ctx.mode() !== 'scene';
     const online = mine && campSession.playing() && here && ctx.world()?.id === (l?.terms.hub ?? this.hub);
     const solo = !!this.local && here && ctx.world()?.id === this.local.hub;
+    if (solo) this.readOpp(ctx);
     if (this.local && !solo && ctx.world() && ctx.world()!.id !== this.local.hub) this.endSolo();
     const playing = online || solo;
     // the feed: the server's match first (a solo match gives way to it)
@@ -761,6 +763,14 @@ class GrandCamp implements GameModule {
       if (this.live && this.feed?.kind === 'local' && !this.demo && ctx.mode() === 'play') { ctx.setMode('busy'); this.rotHeld = true; }
     } else if (this.rotHeld) { this.rotHeld = false; if (ctx.mode() === 'busy' && !this.pauseUi.open) ctx.setMode('play'); }
   }
+  private oppTac: Tactic | undefined = undefined;
+  /** Grand Camp solo: the other side's way of playing, told when it is first seen and when it changes (an AI side reads the score and the clock). */
+  private readOpp(ctx: GameCtx) {
+    const L = this.local; if (!L || this.demo || this.dims().street || !this.live) return;
+    const t = L.match.sim.tacticOf((1 - L.o.team) as 0 | 1); if (!t || t === this.oppTac) return;
+    const first = this.oppTac === undefined; this.oppTac = t;
+    ctx.toast(`${first ? '📋' : '🔁'} ${L.teams()[1 - L.o.team]} ${first ? 'joue' : 'passe en'} : ${TACTIC_LABEL[t]}`);
+  }
   pause() {
     const ctx = this.ctx, feed = this.feed; if (!this.live || !feed || this.demo || this.pauseUi.open) return;
     const solo = feed.kind === 'local', v = this.view, teams = feed.teams();
@@ -768,6 +778,8 @@ class GrandCamp implements GameModule {
     this.letGo();
     this.pauseUi.show({ online: !solo, exp: this.experience(), title: solo ? `${FORMATS[this.local?.o.format ?? 'petit5'].label} · ${LEVELS[this.local?.level ?? 1]}` : 'Grand Camp', score: v ? scoreText(teams, v.score) : '',
       resume: () => { if (solo) ctx.setMode('play'); }, camChanged: () => this.camChanged(),
+      // (Grand Camp solo: my side's way of playing can be changed in the match — it is played from the next ball)
+      tactic: solo && this.local && this.experience() === 'grand' ? { label: () => TACTIC_LABEL[this.prefs.tactic], line: () => TACTIC_LINE[this.prefs.tactic], next: () => { const t = TACTICS[(TACTICS.indexOf(this.prefs.tactic) + 1) % TACTICS.length]; this.setSoloPrefs({ tactic: t }); this.local?.match.sim.setTactic(this.local.o.team, t); } } : null,
       quit: solo ? () => { ctx.setMode('play'); this.endSolo(); this.home?.(); } : null, quitLabel: this.home ? 'Menu principal' : 'Quitter le match' });
   }
 

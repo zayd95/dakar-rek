@@ -15,6 +15,8 @@ export interface PauseOpts {
   resume: () => void;
   quit: (() => void) | null; quitLabel: string;
   camChanged: () => void;
+  /** Grand Camp solo: my side's way of playing — its name, what it is, the next one. */
+  tactic?: { label: () => string; line: () => string; next: () => void } | null;
 }
 
 export class CampPause {
@@ -54,6 +56,7 @@ export class CampPause {
     el.innerHTML = `<div class="cpz-card"><small>${o.online ? 'En direct' : 'Pause'}</small><h2>${o.title}</h2><p class="cpz-score">${o.score}</p>
       <div class="cpz-list">
         <button type="button" class="cpz-main" data-p="resume">Reprendre</button>
+        ${o.tactic ? `<button type="button" class="cpz-item cpz-tac" data-p="tactic"><b>Style de jeu · ${o.tactic.label()}</b><small>${o.tactic.line()}</small><span>⟳</span></button>` : ''}
         <button type="button" class="cpz-item" data-p="camera">Caméra<span>›</span></button>
         ${o.quit ? `<button type="button" class="cpz-item" data-p="quit">${o.quitLabel}<span>›</span></button>` : ''}
       </div></div>`;
@@ -63,6 +66,7 @@ export class CampPause {
     e.preventDefault();
     switch (b.dataset.p) {
       case 'resume': this.resume(); return;
+      case 'tactic': this.o?.tactic?.next(); this.render(); return;
       case 'camera': case 'menu': case 'quit': this.view = b.dataset.p; this.render(); return;
       case 'quit-yes': this.hide(); this.o?.quit?.(); return;
     }

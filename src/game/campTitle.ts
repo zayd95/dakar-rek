@@ -16,6 +16,7 @@ import { isArchetype, type Attr } from '../multiplayer/campEngine';
 import { CAMP_FORMATS, FORMATS, isCampFormat, type CampFormat } from '../multiplayer/campFormats';
 import { CAM_LABEL, CAM_PRESETS, loadCam, saveCam, type CampExperience } from './campCamera';
 import { bindCamPanel, camPanelHtml } from './campCamPanel';
+import { TACTICS, TACTIC_LABEL, TACTIC_LINE } from '../multiplayer/campTactics';
 import { MARK_RULE, wordmark } from './campBrand';
 /** A card's line: the footballer's two best attributes (they all add up to the same: what tells them apart is where). */
 const SHORT: Record<keyof Attr, string> = { spd: 'Vitesse', acc: 'Accél.', agi: 'Agilité', str: 'Force', bal: 'Équilibre', ctl: 'Contrôle', pas: 'Passe', fin: 'Finition', def: 'Défense' };
@@ -265,6 +266,7 @@ class CampTitle implements GameModule {
           ${step('fmt', 'Format', esc(F.label))}
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
+          ${grand ? step('tac', 'Style', esc(TACTIC_LABEL[P.tactic]), esc(TACTIC_LINE[P.tactic])) : ''}
           ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
           ${grand ? '' : step('rules', 'Terrain fermé', P.walls ? 'Rebonds' : 'Lignes', P.walls ? 'Le ballon revient' : 'Touches et corners')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
@@ -360,6 +362,7 @@ class CampTitle implements GameModule {
       case 'camera': this.camExp = FORMATS[P.format].experience; this.camBack = this.screen === 'settings' ? 'settings' : 'menu'; this.screen = 'camera'; break;
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
+      case 'tac': grandCamp.setSoloPrefs({ tactic: cyc(TACTICS, P.tactic) }); break;
       case 'mode': grandCamp.setSoloPrefs({ mode: cyc(['first5', 'timed', 'practice'] as const, P.mode) }); break;
       case 'rules': grandCamp.setSoloPrefs({ walls: !P.walls }); this.refilm(); break;
       case 'level': grandCamp.setSoloPrefs({ level: Math.max(0, Math.min(2, P.level + d)) as 0 | 1 | 2 }); break;

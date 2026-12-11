@@ -4,6 +4,8 @@
  * Four ways of filming the match, each fitted to the ground's size (a 40 m street pitch to a 100 m stadium):
  * - `broadcast` (« Télé »): the elevated touchline camera of a televised match — Grand Camp's default;
  * - `tactique`: wider and higher, the shape of both teams in the picture;
+ * - `aerienne` (« Aérienne »): high above the pitch, looking almost straight down — the old top-down football games' view: every run, every
+ *   gap, both lines in the picture;
  * - `street` (« Rue »): elevated behind the play, looking down the court toward the goal attacked, following the ball (it never turns) — Petit
  *   Camp's default;
  * - `pro`: behind the body I steer, along the pitch toward the goal I attack (it never turns: it only slides — no motion sickness).
@@ -13,9 +15,9 @@
  */
 export type CampExperience = 'petit' | 'grand';
 
-export type CamPreset = 'broadcast' | 'tactique' | 'street' | 'pro';
-export const CAM_PRESETS: readonly CamPreset[] = ['broadcast', 'tactique', 'street', 'pro'];
-export const CAM_LABEL: Record<CamPreset, string> = { broadcast: 'Télé', tactique: 'Tactique', street: 'Rue', pro: 'Pro' };
+export type CamPreset = 'broadcast' | 'tactique' | 'aerienne' | 'street' | 'pro';
+export const CAM_PRESETS: readonly CamPreset[] = ['broadcast', 'tactique', 'aerienne', 'street', 'pro'];
+export const CAM_LABEL: Record<CamPreset, string> = { broadcast: 'Télé', tactique: 'Tactique', aerienne: 'Aérienne', street: 'Rue', pro: 'Pro' };
 
 export interface CamPrefs { preset: CamPreset; height: number; zoom: number; fx: boolean }
 /** A rig: how far (m), how high (degrees above the grass), the lens (vertical fov, degrees), how much of the play's width it follows, the margin it keeps from the goal lines. */
@@ -25,6 +27,7 @@ const BASE: Record<CamPreset, CamRig> = {
   // (« Télé » sits closer than it did: the players have presence, their moves read — « Tactique » is the wide one)
   broadcast: { dist: 16.5, el: 32, fov: 38, follow: 0.6, edge: 6 },
   tactique: { dist: 26, el: 52, fov: 38, follow: 0.4, edge: 9 },
+  aerienne: { dist: 23, el: 70, fov: 38, follow: 0.9, edge: 10 },
   street: { dist: 16, el: 41, fov: 46, follow: 0.7, edge: 0 },
   pro: { dist: 9.5, el: 19, fov: 50, follow: 1, edge: 0 },
 };
@@ -57,11 +60,11 @@ export function camRig(p: CamPrefs, hx: number, portrait = false): CamRig {
     const dist = b.dist * (1 + (big - 1) * 0.35) * (1 - 0.3 * p.zoom) + (portrait ? 3 : 0);
     return { ...b, dist, el: clamp(b.el + p.height * 7 + (portrait ? 8 : 0), 10, 40) };
   }
-  const flat = p.preset === 'tactique' ? 3 : 6;
+  const flat = p.preset === 'aerienne' ? 0 : p.preset === 'tactique' ? 3 : 6;
   // (« Télé » grows less with the ground than « Tactique »: on the full pitch it stays near the play)
-  let dist = b.dist * (p.preset === 'broadcast' ? Math.pow(big, 0.8) : big) * (1 - 0.28 * p.zoom), el = b.el - (big - 1) * flat + p.height * 9;
+  let dist = b.dist * (p.preset === 'broadcast' ? Math.pow(big, 0.8) : p.preset === 'aerienne' ? Math.pow(big, 0.9) : big) * (1 - 0.28 * p.zoom), el = b.el - (big - 1) * flat + p.height * 9;
   if (portrait) { dist += 14 * big; el = Math.max(el, 46); }
-  return { dist, el: clamp(el, 14, 72), fov: portrait ? 46 : b.fov, follow: b.follow, edge: portrait ? 6 * big : b.edge * big };
+  return { dist, el: clamp(el, 14, p.preset === 'aerienne' ? 80 : 72), fov: portrait ? 46 : b.fov, follow: b.follow, edge: portrait ? 6 * big : b.edge * big };
 }
 
 /**

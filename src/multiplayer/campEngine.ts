@@ -1,3 +1,4 @@
+import { NEUTRAL as TAC0, TAC, adapt, type Tac, type Tactic } from './campTactics';
 import { rng } from '../core/rng';
 import { decodeTouchSkill } from './campTouch';
 import { FORMATIONS } from './campFormats';
@@ -217,6 +218,19 @@ export class CampEngine {
   perSide: number;
   /** The last to touch the ball, his team; who has the ball at the foot now (−1: nobody); a pass on its way. */
   last = -1; lastTeam: 0 | 1 | null = null; owner = -1;
+  /** Grand Camp: each side's way of playing (src/multiplayer/campTactics.ts; null: the street's own), and the one it plays now (an AI side adapts). */
+  readonly tactics: [Tactic | null, Tactic | null] = [null, null];
+  private tacNow: [Tactic | null, Tactic | null] = [null, null];
+  /** The side that has the ball (the last to have had it), and since when: the moment a team wins or loses it. */
+  poss: 0 | 1 | null = null; possAt = -99;
+  /** An AI side fits its way of playing to the score and the clock (off: it keeps its own all match). */
+  adaptive = true;
+  /** A side's own leaning in this match (from its seed): the flank it likes, how early its line steps. */
+  readonly trait: [{ flank: number; nerve: number }, { flank: number; nerve: number }] = [{ flank: 0, nerve: 0 }, { flank: 0, nerve: 0 }];
+  setTactic(team: 0 | 1, t: Tactic | null) { this.tactics[team] = this.street ? null : t; this.tacNow[team] = this.tactics[team]; }
+  /** The way `team` plays now. */
+  tac(team: 0 | 1): Tac { const t = this.tacNow[team]; return t ? TAC[t] : TAC0; }
+  tacticOf(team: 0 | 1): Tactic | null { return this.tacNow[team]; }
   /** The pass on its way (`slow`: the opponents who read it late and cannot cut it out). */
   pass: { from: number; to: number; team: 0 | 1; t: number; slow: number[]; wall?: boolean; heel?: boolean } | null = null;
   /** Petit Camp's Style score (a side each — never the match's score), and each side's DOFF: the meter (0…1), until when it burns. */
@@ -298,6 +312,7 @@ export class CampEngine {
     this.perSide = o.perSide ?? 5;
     this.surface = o.surface ?? 'turf'; this.offsides = o.offside ?? false;
     this.shootoutOn = o.shootout ?? (!this.P.street && this.P.hx > 25);
+    { const r = rng(((o.seed ?? 1) | 0) * 977 + 13); for (const t of this.trait) { t.flank = r() * 2 - 1; t.nerve = r() * 2 - 1; } }
     const g = SURFACE[this.surface]; this.grip = g.grip;
     Object.assign(this.ball, { spin: 0, top: 0, grip: g.grip, bounce: g.bounce, skid: g.skid, dims: this.P });
   }
@@ -539,7 +554,7 @@ export class CampEngine {
     if (sp > 1.2) { const w = clamp(sp / q.pace, 0, 1) * 0.65; rx = rx * (1 - w) + (q.vx / sp) * w; rz = rz * (1 - w) + (q.vz / sp) * w; }
     if (rx * d < 0.15) rx = 0.15 * d;                                                        // (a through ball goes forward)
     const rn = hyp(rx, rz) || 1; rx /= rn; rz /= rn;
-    const lo = small ? 1.4 : 3, hi = small ? 7 : 15, arrive = small ? 6 : 7.5, vmin = small ? 9.5 : 11, vmax = small ? 19 : 27;
+    const lo = small ? 1.4 : 3, hi = small ? 7 : P.hx > 40 ? 20 : 15, arrive = small ? 6 : 7.5, vmin = small ? 9.5 : 11, vmax = small ? 19 : 27;
     const head = sp > 1.5 ? 0.1 : 0.3, pace = q.pace * 0.95;
     const xlim = P.hx - (small ? 1.1 : 2.5), zlim = P.hz - (small ? 1 : 1.8);
     let bestS = -Infinity;
@@ -1082,6 +1097,13 @@ export class CampEngine {
     if (this.phase === 'shootout') { this.shootout(dt); return; }
     if (this.phase === 'play' || this.phase === 'restart') this.clock += dt;
     ballPath(b, PATH_N, PATH_DT, this.path, this.tmp);
+    { const ot = this.ownerTeam(); if (ot !== null && ot !== this.poss) { this.poss = ot; this.possAt = this.t; } }
+    // (an AI side from the normal level up reads the match: once a second, the way it plays is fitted to the score and the clock)
+    if (this.tick % 60 === 0 && !this.street) for (const t of [0, 1] as const) {
+      const base = this.tactics[t];
+      if (!base || !this.adaptive || this.level < 1 || this.players.some(p => p.team === t && p.human)) { this.tacNow[t] = base; continue; }
+      this.tacNow[t] = adapt(base, this.clock / Math.max(1, this.seconds), this.score[t] - this.score[1 - t]);
+    }
     // the AI's sticks and actions, the waiting first-time kicks
     for (const p of this.players) {
       if (!p.human || p.keeper) this.brain?.(this, p);

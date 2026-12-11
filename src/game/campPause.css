@@ -24,3 +24,7 @@
   .cpz h2 { font-size: 21px; } .cpz-card { padding: 16px 18px; } .cpz-list { margin-top: 12px; } .cpz-main { min-height: 46px; } .cpz-item { min-height: 44px; }
   .cpz-side { gap: 8px; width: min(340px, 100%); }
 }
+
+.cpz-tac { flex-wrap: wrap; row-gap: 2px; }
+.cpz-tac b { font-weight: 600; flex: 1 1 auto; text-align: left; }
+.cpz-tac small { order: 3; flex: 1 1 100%; text-align: left; opacity: .62; font-size: .78em; font-weight: 400; }

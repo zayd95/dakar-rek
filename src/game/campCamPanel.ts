@@ -6,7 +6,7 @@
 import { CAM_LABEL, CAM_PRESETS, loadCam, resetCam, saveCam, type CampExperience, type CamPreset } from './campCamera';
 import './campCamPanel.css';
 
-const PRESET_LINE: Record<CamPreset, string> = { broadcast: 'Tribune, en hauteur', tactique: 'Large, vue d’ensemble', street: 'Basse, au cœur du jeu', pro: 'Derrière ton joueur' };
+const PRESET_LINE: Record<CamPreset, string> = { broadcast: 'Tribune, en hauteur', tactique: 'Large, vue d’ensemble', aerienne: 'Vue du dessus, tout le jeu', street: 'Basse, au cœur du jeu', pro: 'Derrière ton joueur' };
 
 /** The panel's markup for one experience's settings (`tabs`: Petit Camp / Grand Camp can be switched — the start screen). */
 export function camPanelHtml(exp: CampExperience, tabs: boolean): string {
