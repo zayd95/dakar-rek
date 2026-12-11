@@ -266,7 +266,7 @@ class CampTitle implements GameModule {
           ${step('fmt', 'Format', esc(F.label))}
           ${step('venue', grand ? 'Stade' : 'Terrain', esc(venue), `${esc(place(hub))} · ${esc(ground)}`)}
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
-          ${grand ? step('tac', 'Style', esc(TACTIC_LABEL[P.tactic]), esc(TACTIC_LINE[P.tactic])) : ''}
+          ${grand ? step('tac', 'Style', esc(TACTIC_LABEL[P.tactic]), esc(TACTIC_LINE[P.tactic])).replace('class="ct-step"', 'class="ct-step ct-step-tac"') : ''}
           ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
           ${grand ? '' : step('rules', 'Terrain fermé', P.walls ? 'Rebonds' : 'Lignes', P.walls ? 'Le ballon revient' : 'Touches et corners')}
           ${step('level', 'Difficulté', LEVEL[P.level])}

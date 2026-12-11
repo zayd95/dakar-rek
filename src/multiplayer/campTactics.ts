@@ -15,10 +15,10 @@ export const TACTICS: readonly Tactic[] = ['possession', 'counter', 'press', 'di
 export const isTactic = (v: unknown): v is Tactic => typeof v === 'string' && (TACTICS as readonly string[]).includes(v);
 export const TACTIC_LABEL: Record<Tactic, string> = { possession: 'Possession', counter: 'Contre-attaque', press: 'Pressing haut', direct: 'Jeu direct' };
 export const TACTIC_LINE: Record<Tactic, string> = {
-  possession: 'Passes courtes, triangles, patience',
-  counter: 'Bloc bas, projection rapide',
-  press: 'Ligne haute, deux joueurs au ballon',
-  direct: 'Vite vers l’avant, longs ballons',
+  possession: 'Passes courtes, on garde le ballon',
+  counter: 'Bloc bas, puis départ éclair',
+  press: 'Ligne haute, on presse à deux',
+  direct: 'Longs ballons vers les attaquants',
 };
 
 export interface Tac {

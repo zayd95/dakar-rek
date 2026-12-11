@@ -229,3 +229,8 @@ html.ct-on.ct-stadium #c { filter: brightness(1.06) saturate(1.08); }   /* the s
 .ct-note .ct-key { display: inline-block; padding: 1px 6px; font-size: .86em; }
 html.ct-on, html.ct-on body { touch-action: manipulation; }
 @media (max-height: 480px) { .ct-note { font-size: 10.5px; margin-top: 6px; } .ct-moves td, .ct-moves th { padding-top: 2px; padding-bottom: 2px; } }
+
+/* the style's own line stays, even where the other rows drop theirs: what a style does is the point of choosing it */
+.ct[data-screen="setup"] .ct-step-tac .ct-step-v small { display: block; font-size: 10px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* (a short phone on its side: seven rows — the list is drawn a little tighter so that « Joueur » stays on the screen) */
+@media (max-height: 480px) and (orientation: landscape) { .ct[data-screen="setup"] .ct-sheet:has(.ct-step-tac) .ct-step { min-height: 31.5px; } .ct[data-screen="setup"] .ct-step-tac .ct-step-v b { font-size: 13px; line-height: 1.1; } .ct[data-screen="setup"] .ct-step-tac .ct-step-v small { font-size: 9.5px; } }
