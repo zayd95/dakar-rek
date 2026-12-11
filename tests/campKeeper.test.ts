@@ -114,3 +114,23 @@ describe('Grand Camp keeper: the ball in his hands', () => {
     expect(long).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('Grand Camp keeper: ○ is the medium-to-long ball', () => {
+  /** The keeper of team 1 holding it; a midfielder (12) 22 m out and a forward (13) 45 m out, the person (11) near him. */
+  function holding(seed: number) {
+    const e = scene([keeper1(), D({ x: HX - 6, z: -8 }), D({ id: 12, slot: 1, x: HX - 22, z: 5, human: false }), D({ id: 13, slot: 2, x: HX - 45 < -HX + 2 ? -HX + 4 : HX - 45, z: -3, human: false }), A({ x: HX - 12, z: 12, human: false })], { seed });                 // (nobody thinking: the men stand where they are put)
+    putBall(e, HX - 5, 0, { vx: 4 }, 1);
+    run(e, 4, x => x.get(K1)!.st === ST.hold); run(e, 0.5);
+    return e;
+  }
+  it('a short press finds the midfielder at medium range; held, the man furthest up — never the short ball', () => {
+    for (const seed of seeds(4)) {
+      const a = holding(seed); a.input(11, 0, 0); a.ask(11, 'lob', 0.4);
+      const m = of(run(a, 1.5), 'pass').find(p => p.who === K1)!;
+      expect(m.to, `seed ${seed} medium`).toBe(12); expect(['gk-throw', 'punt']).toContain(m.d);
+      const b = holding(seed); b.input(11, 0, 0); b.ask(11, 'lob', 1);
+      const l = of(run(b, 1.5), 'pass').find(p => p.who === K1)!;
+      expect(l.to, `seed ${seed} long`).toBe(13); expect(['gk-throw', 'punt']).toContain(l.d);
+    }
+  });
+});

@@ -103,7 +103,7 @@ export class CampMatch {
         this.cast.push({ sid: s.sid, team: t, keeper: false, ai: false, role });
       });
       if (!(o.keepers ?? F?.keepers ?? true)) continue;
-      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.18, 0.42][lv] });
+      e.add({ id: CAMP_KEEPER_SID + t, team: t, slot: -1, keeper: true, skill: mates ? 0.72 : [0.05, 0.24, 0.6][lv] });
       this.cast.push({ sid: CAMP_KEEPER_SID + t, team: t, keeper: true, ai: true, role: 'keeper' });
     }
     attachAi(e);

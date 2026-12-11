@@ -152,6 +152,34 @@ export const CLIPS: ClipDef[] = [
     [0.3, pose([0, -6, -2], leg('L', 14, 26, -10, 4, 6), leg('R', 8, 34, 6, 6, 44), arm('L', 10, 30, 26), arm('R', 10, 30, 20), trunk(16, 0, 0, 26))],
     [0.42, READY()],
   ] },
+  // the outside of the foot: the knee turned in, the ball taken away from the body's line with the little-toe side
+  { name: 'TrapOutside', dur: 0.4, contact: 0.5, keys: [
+    [0, READY()],
+    [0.17, pose([-2, -6, 0], leg('L', 14, 26, -10, 4, 6), leg('R', 24, 36, 10, 2, -22), arm('L', 14, 30, 34), arm('R', 10, 30, 18), trunk(12, 8, -4, 22))],
+    [0.29, pose([-3, -6, 1], leg('L', 14, 26, -10, 4, 6), leg('R', 14, 30, 8, 10, -26), arm('L', 12, 30, 30), arm('R', 10, 30, 18), trunk(12, 10, -4, 22))],
+    [0.4, READY()],
+  ] },
+  // the sole: the foot lifted and set on top of the ball, the ball killed under it
+  { name: 'TrapSole', dur: 0.44, contact: 0.5, keys: [
+    [0, READY()],
+    [0.18, pose([0, -5, -1], leg('L', 12, 22, -8, 4, 6), leg('R', 46, 58, -18, 2, 6), arm('L', 10, 30, 30), arm('R', 10, 30, 26), trunk(12, 0, 0, 26))],
+    [0.3, pose([0, -6, 0], leg('L', 14, 26, -10, 4, 6), leg('R', 34, 40, -8, 2, 6), arm('L', 10, 30, 26), arm('R', 10, 30, 22), trunk(14, 0, 0, 28))],
+    [0.44, READY()],
+  ] },
+  // the thigh: the knee raised to meet a dropping ball, given with it so the ball falls at the feet
+  { name: 'TrapThigh', dur: 0.46, contact: 0.45, keys: [
+    [0, READY()],
+    [0.17, pose([0, -3, 0], leg('L', 8, 16, -6, 4, 6), leg('R', 78, 84, -6, 2, 4), arm('L', 16, 30, 44), arm('R', 16, 30, 40), trunk(2, 0, 0, 20))],
+    [0.3, pose([0, -5, 0], leg('L', 12, 22, -8, 4, 6), leg('R', 52, 64, 0, 2, 4), arm('L', 12, 30, 36), arm('R', 12, 30, 32), trunk(8, 0, 0, 26))],
+    [0.46, READY()],
+  ] },
+  // the chest: leaning back under it, the arms out, the chest given to take the pace off, then over the ball as it drops
+  { name: 'TrapChest', dur: 0.5, contact: 0.4, keys: [
+    [0, READY()],
+    [0.18, pose([0, -3, -3], leg('L', 10, 18, -6, 6, 8), leg('R', 10, 18, -6, 6, 8), arm('L', 20, 34, 62), arm('R', 20, 34, 62), trunk(-18, 0, 0, -12))],
+    [0.32, pose([0, -6, 0], leg('L', 14, 26, -10, 5, 8), leg('R', 14, 26, -10, 5, 8), arm('L', 14, 30, 44), arm('R', 14, 30, 44), trunk(10, 0, 0, 22))],
+    [0.5, READY()],
+  ] },
   // a step-over: the leg circled over the ball from inside to out, the body selling the other way
   { name: 'Stepover', dur: 0.62, keys: [
     [0, READY(2)],
@@ -334,7 +362,7 @@ export function buildClip(c: ClipDef, b: BindData): THREE.AnimationClip {
   return new THREE.AnimationClip(c.name, c.dur, tracks);
 }
 /** Every clip of the library (and the left-footed mirrors of the one-footed moves) for one body. */
-export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'PowerShot', 'Tackle', 'Slide', 'Trap', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
+export const ONE_FOOTED = new Set(['Pass', 'Long', 'Shot', 'PowerShot', 'Tackle', 'Slide', 'Trap', 'TrapOutside', 'TrapSole', 'TrapThigh', 'Stepover', 'Dragback', 'Knock', 'Dive', 'Stumble', 'SoleRoll', 'Elastico', 'Roulette', 'Rainbow', 'Sombrero', 'Juggle']);
 export function buildLibrary(b: BindData): Map<string, { clip: THREE.AnimationClip; def: ClipDef }> {
   const m = new Map<string, { clip: THREE.AnimationClip; def: ClipDef }>();
   for (const c of CLIPS) { m.set(c.name, { clip: buildClip(c, b), def: c }); if (ONE_FOOTED.has(c.name)) { const mc = mirror(c); m.set(mc.name, { clip: buildClip(mc, b), def: mc }); } }

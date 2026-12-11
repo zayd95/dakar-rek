@@ -102,7 +102,7 @@ const STYLE_TEXT: Record<string, string> = { stepover: 'Faux-Lion', nutmeg: 'Pet
 const CHEERS = ['Rafet na !', 'Waaw waaw !', 'Kéémaan !', 'Dafa doff !'] as const;
 /** A solo match's two sides: the district's own team (the navétanes' ASC) and its neighbours. */
 export const SOLO_TEAMS: Partial<Record<HubId, [string, string]>> = { pikine: ['ASC Pikine', 'Thiaroye'], plateau: ['ASC Plateau', 'Médina'], corniche: ['ASC Corniche', 'Fann'], mermoz: ['ASC Mermoz', 'Ouakam'], almadies: ['ASC Ngor', 'Yoff'] };
-interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L'; power: boolean }
+interface FbBody { fb: Footballer; key: string; seen: number; st: number; foot: '' | '_L'; lastOwn: number; trapT: number; trapFoot: '' | '_L'; trapClip: string; trapLen: number; power: boolean }
 const CONTACT = new Map(CLIPS.map(c => [c.name, c.contact ?? 0.4])), CLIP_DUR = new Map(CLIPS.map(c => [c.name, c.dur]));
 const hash01 = (n: number, k: number) => { let x = (n * 374761393 + k * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 /** A pitch number's body: the three footballers spread over the squad (a keeper more often the big one). */
@@ -515,7 +515,7 @@ class GrandCamp implements GameModule {
     if (!v) return;
     if (!this.cast.size || this.cast.size !== this.feed.cast().length) { this.cast.clear(); for (const p of this.feed.cast()) this.cast.set(p.sid, p); }
     if (this.hold >= 0) { this.hold += dt; if (this.hold >= SHOT_FULL) this.fireShot(); }               // (held to the full: struck at once, no wait for the release)
-    if (this.passHold >= 0) this.passHold += dt;
+    if (this.passHold >= 0) { this.passHold += dt; if (this.passKind === 'lob' && this.keeperHas() && this.passHold >= 0.55) { this.passBy.clear(); this.passHold = -1; this.pass('lob', 1); } }
     if (v.ownTeam !== -1) this.lastTeam = v.ownTeam;
     if (v.own >= 0 && v.own === this.feed.me()) this.myBallAt = this.clock;
     this.drawBodies(v, dt);
@@ -819,7 +819,7 @@ class GrandCamp implements GameModule {
       if (!b) {
         const id = bodyFor(p.sid, keeper), fb = new Footballer(id, kitFor(p.sid, team, keeper, grand), 0.95 + 0.1 * hash01(p.sid, 41), this.ctx.quality() === 'high');
         fb.group.userData.campSid = p.sid; this.group!.add(fb.group);
-        this.fbs.set(p.sid, b = { fb, key, seen: frame, st: -1, foot: '', lastOwn: -1, trapT: 9, trapFoot: '', power: false });
+        this.fbs.set(p.sid, b = { fb, key, seen: frame, st: -1, foot: '', lastOwn: -1, trapT: 9, trapFoot: '', trapClip: 'Trap', trapLen: 0.42, power: false });
       }
       b.seen = frame;
       const mine = p.sid === mySid && v.me && this.glide.sid === p.sid;
@@ -843,7 +843,18 @@ class GrandCamp implements GameModule {
       b.st = p.st;
     }
     // a first touch: the ball arriving at a body that was not on it, at pace
-    if (v.own === p.sid && b.lastOwn !== p.sid && Math.hypot(v.ball.vx, v.ball.vz) > 4 && p.st === ST.free) { b.trapT = 0; b.trapFoot = ballLeft() ? '_L' : ''; }
+    // (how it is received, by what the ball and the body are doing: chest or thigh for one in the air; on the grass, the sole for a slow ball
+    // met square, the outside of the foot for one taken away from the body's line, else the inside. On the run the stride is kept: a ball on the
+    // grass is taken in it with no stop at all, one in the air with a quick chest or thigh)
+    if (v.own === p.sid && b.lastOwn !== p.sid && Math.hypot(v.ball.vx, v.ball.vz) > 2.5 && p.st === ST.free) {
+      const bs = Math.hypot(v.ball.vx, v.ball.vz), sp = Math.hypot(p.vx, p.vz), fx = Math.sin(p.f), fz = Math.cos(p.f), left = ballLeft();
+      const into = -(v.ball.vx * fx + v.ball.vz * fz) / bs;                              // 1: straight at his chest · 0: across him
+      const lat = (v.ball.vx * fz - v.ball.vz * fx) / bs * (left ? -1 : 1);             // > 0: moving away from his centre on that side
+      const clip = v.ball.h > 0.75 ? 'TrapChest' : v.ball.h > 0.3 ? 'TrapThigh' : into > 0.6 && bs < 9 ? 'TrapSole' : lat > 0.35 ? 'TrapOutside' : 'Trap';
+      const air = clip === 'TrapChest' || clip === 'TrapThigh';
+      b.trapFoot = left ? '_L' : ''; b.trapClip = clip; b.trapLen = (CLIP_DUR.get(clip) ?? 0.42) * (sp > 3 ? 0.6 : 1);
+      b.trapT = sp > 3 && !air ? 9 : bs > 4 || air ? 0 : 9;
+    }
     b.lastOwn = v.own; b.trapT += dt;
     const base = { vx: p.vx, vz: p.vz, layer: null as string | null, dribble: v.own === p.sid && p.st === ST.free, move: null as string | null, u: 0 };
     switch (p.st) {
@@ -867,7 +878,7 @@ class GrandCamp implements GameModule {
         return { ...base, move: n, u: n === 'CheerKnees' ? Math.min(1, p.t / dur) : (p.t % dur) / dur };
       }
     }
-    if (b.trapT < 0.4) return { ...base, move: 'Trap' + b.trapFoot, u: b.trapT / 0.42 };
+    if (b.trapT < b.trapLen - 0.02) return { ...base, move: b.trapClip === 'TrapChest' ? b.trapClip : b.trapClip + b.trapFoot, u: b.trapT / b.trapLen };
     // a keeper's hands ready when the ball comes at his goal
     if (keeper && v.ball.h < 2.5 && Math.abs(v.ball.x - p.x) < 18 && Math.sign(v.ball.vx) === Math.sign(p.x - v.ball.x) && Math.abs(v.ball.vx) > 6) return { ...base, layer: 'KeeperReady' };
     return base;
@@ -1104,7 +1115,7 @@ class GrandCamp implements GameModule {
     // our keeper has it in his hands (Grand Camp): the first few times, how to tell him where it goes — the same buttons
     if (ours && !this.demo && !this.dims().street && (e.k === 'catch' || (e.k === 'save' && e.d === 'catch' ))) {
       let n = 0; try { n = Number(localStorage.getItem('dakarrek.camp.gktips') ?? '0') || 0; if (n < 3) localStorage.setItem('dakarrek.camp.gktips', String(n + 1)); } catch { n = 3; }
-      if (n < 3) ctx.toast('🧤 Ton gardien a le ballon : ✕ court · ○ long · □ dégagement · △ profondeur');
+      if (n < 3) ctx.toast('🧤 Ton gardien a le ballon : ✕ court · ○ moyen (maintenu : long) · □ dégagement · △ profondeur');
     }
     if (e.k === 'post') S.react('post');
     if (e.k === 'goal') { S.react('goal'); S.call('goal'); }
@@ -1263,7 +1274,8 @@ class GrandCamp implements GameModule {
     switch (k) {
       case 'x': if (def) this.containBy.add(by); else this.weigh('pass', by); break;
       case 'sq': if (def) this.tap('tackle'); else { this.holdBy.add(by); if (this.hold < 0) this.hold = 0; } break;
-      case 'ci': if (def) this.tap('slide', 0.6); else this.weigh('lob', by); break;
+      // (our keeper has the ball: ○ is his medium ball — held, his long one; struck when let go, or at the full)
+      case 'ci': if (def) this.tap('slide', 0.6); else if (this.keeperHas()) { this.passBy.add(by); this.passKind = 'lob'; if (this.passHold < 0) this.passHold = 0; } else this.weigh('lob', by); break;
       case 'tr': if (def) this.keeperBy.add(by); else this.tap('through'); break;
       case 'sprint': this.sprintBy.add(by); break;
       case 'skill': if (this.sprintBy.size && this.doffReady()) this.requestDoff(); else this.tap('dribble'); break;
@@ -1271,6 +1283,8 @@ class GrandCamp implements GameModule {
       case 'switch': this.tap('switch'); break;
     }
   }
+  /** Our keeper has the ball (hands or feet): the buttons speak to him. */
+  private keeperHas(): boolean { const v = this.view, t = this.myTeam(); return !!v && t !== null && v.phase === 'play' && v.own >= CAMP_KEEPER_SID && v.ownTeam === t; }
   /** ✕ or ○ with the ball: struck at once (assisted), or held for its weight (semi-assisted, manual: struck when let go). */
   private weigh(a: 'pass' | 'lob', by: string) {
     if (this.prefs.assist === 0) return this.pass(a);

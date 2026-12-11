@@ -6,7 +6,7 @@ import {
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
-import { RUN_EASY, attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
+import { JOG_GRAND, RUN_EASY, SPRINT, attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
 
 /** A body's attributes as the server has them (src/multiplayer/campEngine.ts attrOf): its slot is its place among its team's outfield players in the roster's order (the match's cast). */
 export function rosterAttr(R: readonly CampRosterEntry[], sid: number) {
@@ -267,8 +267,8 @@ export class CampClient {
     const mine = this.state.roster?.find(r => r.sid === this.state.sid)?.team ?? -1;
     if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
     // (the body's own pace, acceleration and agility, as the server has them: its place in the line-up the roster gives, its number)
-    const at = this.attrs(sid!);
-    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? 1 : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at, this.curb()); }
+    const at = this.attrs(sid!), grand = typeof this.state.format === 'string' && this.state.format.startsWith('grand');
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? (grand ? SPRINT : 1) : grand ? JOG_GRAND : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at, this.curb()); }
     return b;
   }
 

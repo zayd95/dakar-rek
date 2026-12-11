@@ -221,7 +221,7 @@ function press(e: CampEngine, p: EPlayer, o: EPlayer, tackles = true, hold = -1)
   const gap2 = hold >= 0 ? gap : gap * still;
   const ahead = d < 3 && !coming ? 0.22 : 0;
   // (closing down from far is a jog, not a sprint: the man on the ball has the time to look up — the human's own presser help sprints)
-  go(p, b.x + o.vx * ahead + ((g - b.x) / n) * gap2, b.z + o.vz * ahead + (-b.z / n) * gap2, hold >= 0 || d < 4.5 ? 1 : [0.72, 0.8, 0.9][lv], 0.2);
+  go(p, b.x + o.vx * ahead + ((g - b.x) / n) * gap2, b.z + o.vz * ahead + (-b.z / n) * gap2, hold >= 0 || d < 4.5 ? (hold >= 0 || e.street ? 1 : [0.82, 0.95, 1][lv]) : (e.street ? [0.72, 0.8, 0.9] : [0.6, 0.8, 0.9])[lv], 0.2);
   face(p, b.x, b.z);
   if (!tackles || a.think > 0 || p.fooled > e.t || p.st !== ST.free) return;
   a.think = [0.3, 0.26, 0.16][lv] + e.rand() * 0.1;

@@ -31,6 +31,10 @@ export const FOOT = { fwd: 0.34, kick: 1.35, vol: 1.05, low: 0.6 } as const;
 export const KEEP = 1.7;
 /** A person without SPRINT held runs at this share of the full pace (close control with the ball; the sprint is the full pace, the ball played further ahead). */
 export const RUN_EASY = 0.8;
+/** Grand Camp's jog (a person's run without SPRINT): a little under the street's, so the sprint is a real change of pace. */
+export const JOG_GRAND = 0.76;
+/** A person's sprint (SPRINT held, or the run's own): over the plain pace — a real gap to the jog, and a fast man with the ball gets away from his marker. */
+export const SPRINT = 1.1;
 /** A standing tackle: the set before the lunge (s) — what the dribbler can read and beat. */
 export const TACKLE_SET = 0.12;
 
@@ -117,6 +121,8 @@ export const POWER_SHOT = 0.9;
 /** Grand Camp: how far off the stick (rad) a teammate may be and still be the one a person's pass is helped to; beyond it the ball goes where the stick points. */
 export const PASS_CONE = 1.05;
 const STREET_LEGS = [0.56, 0.47, 0.38] as const;
+/** Grand Camp: the share of shots that get past a defender in their way, by his side's level. */
+const GRAND_LEGS = [0.5, 0.3, 0.12] as const;
 export const SKILL_KINDS: readonly SkillKind[] = ['stepover', 'nutmeg', 'dragback', 'knock', 'soleroll', 'elastico', 'roulette', 'rainbow', 'sombrero', 'juggle'];
 /**
  * Petit Camp's Style (the street's other score, never the match's): what a move is worth when it only shows (`show`) and when it beats a man
@@ -342,7 +348,7 @@ export class CampEngine {
     if (k === 'doff') { this.lightDoff(p); return; }
     if (this.phase === 'shootout') { if (k !== 'tackle' && k !== 'slide' && k !== 'skill') this.penAsk(p, power); return; }
     // our keeper has the ball (in his hands, or at his feet): a person of his side says where it goes, with the same buttons (`gkCommand`)
-    if (p.human && this.phase === 'play' && (k === 'pass' || k === 'lob' || k === 'shot' || k === 'through')) { const g = this.keeperOnBall(p.team); if (g) { this.gkCommand(g, k, p); return; } }
+    if (p.human && this.phase === 'play' && (k === 'pass' || k === 'lob' || k === 'shot' || k === 'through')) { const g = this.keeperOnBall(p.team); if (g) { this.gkCommand(g, k, p, power); return; } }
     if (this.phase !== 'play' && !(this.setPiece() && this.taker === id)) return;
     // a throw-in: whatever was pressed (but a tackle or a move), the ball is thrown — to the man shown, a long one with ○
     // (pressed while he runs to the ball, or while he lifts it: kept, and played the moment he can)
@@ -677,7 +683,7 @@ export class CampEngine {
         // (a person's shot is theirs to aim: only one already close to the frame is brought just inside it — a shot aimed wide goes wide)
         if (Math.abs(z) < this.P.post + (mini ? 1.6 : p.human ? 2.2 : 5.5)) dir = Math.atan2(gx - b.x, clamp(z, -lim, lim) - b.z);
       }
-      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : 1.6));
+      dir += err((0.016 + 0.05 * pow * pow + 0.03 * run + 0.05 * air) * sloppy * (this.P.post < 1.5 ? (this.doffOn(p.team) ? 0.7 : 1.0) : p.human ? 1.25 : 1.6));
       // (a small goal from range is a hard target for anyone — a person too: the further out and the faster he runs, the wider it may go)
       // (from 7–9 m a set, cleanly struck shot is on: a goal from range is a real chance — still hard on the run, and from further out)
       if (this.street && this.P.post < 1.5) { const far = hyp(gx - b.x, b.z); dir += err(clamp((far - 5) * 0.065, 0, 0.34) * (this.players.length > 8 ? 0.7 : 1) * (0.7 + 0.5 * run) * (this.doffOn(p.team) ? 0.6 : 1)); }   // (a small goal is hard enough to hit: the strike itself is truer)
@@ -1178,8 +1184,10 @@ export class CampEngine {
       const o = this.byId.get(this.last), fx = o ? Math.sin(o.f) : 0, fz = o ? Math.cos(o.f) : 1;
       mx = fz * p.fooledDir; mz = -fx * p.fooledDir;
     }
-    if (p.human && !p.sprint && !(this.fetch && p.id === this.taker)) top *= RUN_EASY;
-    if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run) * (p.human && !p.sprint ? RUN_EASY : 1));
+    // (Petit Camp keeps its own paces: the sprint is the plain pace there)
+    const gear = !p.human ? 1 : p.sprint ? (this.street ? 1 : SPRINT) : this.street ? RUN_EASY : JOG_GRAND;
+    if (p.human && !(this.fetch && p.id === this.taker)) top *= gear;
+    if (this.owner === p.id) top = Math.min(top, BODY.ballRun * (p.pace / BODY.run) * gear);
     if (p.boost > this.t) top *= 1.14;
     const at = p.at, v0 = hyp(p.vx, p.vz);
     top *= 1 + ATTR_K.spd * (at.spd - 0.6);
@@ -1192,7 +1200,7 @@ export class CampEngine {
     // braking and cutting (the stick well off the run) are sharper than getting going; getting going is quick, the last of the pace slower
     const cutting = m * top < v0 || (v0 > 1 && (wx * p.vx + wz * p.vz) < 0.5 * v0 * m * top);
     const go = BODY.acc * (1 + ATTR_K.acc * (at.acc - 0.6)) * (1 - 0.45 * clamp(v0 / Math.max(top, 1), 0, 1));
-    const lim = (cutting ? BODY.dec * (1 + ATTR_K.dec * (at.agi - 0.6)) : go) * (p.boost > this.t ? 1.25 : 1) * dt;
+    const lim = (cutting ? BODY.dec * (1 + ATTR_K.dec * (at.agi - 0.6)) : go * (p.human && p.sprint && !this.street ? 1.2 : 1)) * (p.boost > this.t ? 1.25 : 1) * dt;
     if (a > lim) { ax *= lim / a; az *= lim / a; }
     p.vx += ax; p.vz += az;
     p.x += p.vx * dt; p.z += p.vz * dt;
@@ -1278,6 +1286,12 @@ export class CampEngine {
         if (this.rand() < (STREET_LEGS[this.levelFor(p.team)] + (moving ? 0.2 : 0) + (this.doffOn(this.lastTeam as 0 | 1) ? 0.15 : 0)) * near) { p.ghost = this.t + 0.35; this.shotLegs = true; continue; }
         p.ghost = 0;
       }
+      // Grand Camp: a defender does not get a leg to every shot — the lesser ones (the easy level's) are beaten by it more often, and a man on
+      // the move more than one set (one roll a shot and a man): a believable mistake, not a wall
+      if (!this.street && !p.human && p.team !== this.lastTeam && this.t - this.shotAt < 1.6 && this.last === this.shotBy && p.st !== ST.down && p.st !== ST.slide) {
+        if (this.rand() < GRAND_LEGS[this.levelFor(p.team)] + (hyp(p.vx, p.vz) > 1.6 ? 0.15 : 0)) { p.ghost = this.t + 0.35; continue; }
+        p.ghost = 0;
+      }
       if (this.street && this.shotPower && this.t - this.shotAt < 1.2 && p.team !== this.lastTeam && !p.keeper) this.fall(p, 0.5, true);   // (a power shot takes the man it hits off his feet)
       b.x = p.x + nx * R; b.z = p.z + nz * R;
       b.vx -= 1.42 * vn * nx; b.vz -= 1.42 * vn * nz; b.vx *= 0.8; b.vz *= 0.8;
@@ -1311,7 +1325,8 @@ export class CampEngine {
         if (this.saveRoll < 0) this.saveRoll = this.rand();
         // (a harder strike, and one placed away from his body into a corner, is harder to keep out)
         // (a penalty he has guessed right and reaches is kept more often than not: he was set and moving with it)
-        const odds = 0.5 + 0.34 * p.skill - 0.022 * Math.max(0, sp - 12) - (diving ? 0.14 : 0) - 0.1 * clamp(Math.abs(b.z - p.z) - 0.5, 0, 1.2) + (this.phase === 'shootout' ? 0.3 : 0);
+        // (the lesser keepers — the easy level's — are beaten by a decent strike more often than not: nobody saves everything)
+        const odds = 0.36 + 0.5 * p.skill - 0.022 * Math.max(0, sp - 12) - (diving ? 0.14 : 0) - 0.1 * clamp(Math.abs(b.z - p.z) - 0.5, 0, 1.2) + (this.phase === 'shootout' ? 0.3 : 0);
         if (this.saveRoll > odds) {
           if (this.saveRoll < odds + 0.12 && hyp(b.x - p.x, b.z - p.z) < 0.42 && b.h < 1.7) {
             const d2 = this.dir(p.team), s = b.z >= p.z ? 1 : -1;
@@ -1432,7 +1447,7 @@ export class CampEngine {
    * grass), ○ long (thrown overarm, or lofted), □ a powerful kick (out of the hands, or the clearance) where the stick points, △ long to the man
    * furthest up. The stick chooses the side; at rest the ball comes to the person himself (« à moi »).
    */
-  gkCommand(g: EPlayer, k: EAction, by: EPlayer) {
+  gkCommand(g: EPlayer, k: EAction, by: EPlayer, power = 0.5) {
     if (g.st === ST.hold && g.t < 0.35) return;                                         // (he is still getting up with it)
     const stick = hyp(by.ix, by.iz) > 0.3, d = this.dir(g.team), up = d > 0 ? Math.PI / 2 : -Math.PI / 2;
     const toMe = Math.atan2(by.x - g.x, by.z - g.z), aim = stick ? Math.atan2(by.ix, by.iz) : toMe;
@@ -1442,9 +1457,15 @@ export class CampEngine {
       if (hands) this.gkHand(g, q && hyp(q.x - g.x, q.z - g.z) > 20 ? 'throw' : 'roll', q?.id ?? -1, q ? -1 : aim);
       else this.gkFeet(g, 'pass', q?.id ?? -1, q ? -1 : aim, 0.55);
     } else if (k === 'lob') {
-      const q = this.gkTarget(g, aim, stick ? 0.9 : 3.2, 12, hands ? 42 : 50, me);
-      if (hands) this.gkHand(g, 'throw', q?.id ?? -1, q ? -1 : aim);
-      else this.gkFeet(g, 'lob', q?.id ?? -1, q ? -1 : aim, 0.85);
+      // ○: the medium-to-long ball. A short press — a midfielder or a winger 14–32 m out (thrown overarm from his hands, lofted from his feet);
+      // held — the long one, 28 m and beyond, to a winger or a forward (kicked out of his hands when it is past a throw's reach). The stick
+      // shows the side; at rest he picks the man with the most room up the pitch. Nobody in that band: the nearest band's best man instead.
+      const long = power >= 0.7, dirA = stick ? aim : up, cone = stick ? 1.0 : 1.5;
+      const q = (long ? this.gkTarget(g, dirA, cone, 28, 75) : this.gkTarget(g, dirA, cone, 14, 32, me))
+        ?? this.gkTarget(g, dirA, cone, 12, 75) ?? this.gkTarget(g, dirA, 3.2, 12, 75);
+      const D = q ? hyp(q.x - g.x, q.z - g.z) : long ? 45 : 24;
+      if (hands) this.gkHand(g, D > 36 ? 'punt' : 'throw', q?.id ?? -1, q ? -1 : dirA);
+      else this.gkFeet(g, 'lob', q?.id ?? -1, q ? -1 : dirA, long ? 1 : 0.8);
     } else if (k === 'through') {
       const q = this.gkTarget(g, stick ? aim : up, stick ? 1.1 : 1.6, 22, 75);
       if (hands) this.gkHand(g, 'punt', q?.id ?? -1, q ? -1 : (stick ? aim : up));

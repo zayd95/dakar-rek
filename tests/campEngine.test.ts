@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PITCH } from '../src/game/footballSim';
 import { attachAi } from '../src/multiplayer/campAi';
-import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, KEEP, KICK_KINDS, RUN_EASY, SKILL_KINDS, ST, TACKLE_SET, ctlTouch, kickoffSpot, streetShape, wrap, type EEvent } from '../src/multiplayer/campEngine';
+import { BODY, CTL, CampEngine, ENGINE_DT, ENGINE_HZ, FOOT, FORMATION, JOG_GRAND, KEEP, KICK_KINDS, SKILL_KINDS, SPRINT, ST, TACKLE_SET, ctlTouch, kickoffSpot, streetShape, wrap, type EEvent } from '../src/multiplayer/campEngine';
 import { CampMatch } from '../src/multiplayer/campMatch';
 import { encodeSnap } from '../src/multiplayer/campProtocol';
 import { rng } from '../src/core/rng';
@@ -351,7 +351,7 @@ describe('Grand Camp engine: tackles and slides', () => {
     const tries = seeds(N).map(seed => {
       // Grand Camp 4: « ○ » without the ball is a slide, always (« □ » a standing tackle): the man coming at pace, the ball out of a standing tackle's reach
       const e = scene([A(), D({ x: 1, z: 0.5, f: -Math.PI / 2 })], { seed });
-      giveBall(e, 1); e.input(1, 1, 0, 1);
+      giveBall(e, 1); e.input(1, 1, 0);                                                // (the man coming at a run)
       run(e, 0.3);
       e.ask(11, 'slide');
       const states: number[] = []; let knocked = 0, top = 0, after = -1, kept = false;
@@ -463,7 +463,7 @@ describe('Grand Camp engine: skill moves (« dribble » with the ball, picked fr
     // without SPRINT the burst is on the easy run: quicker than the easy dribble, not than the full one
     const easy = skill([1, 0], null).e; let slow = 0;
     easy.input(1, 1, 0); run(easy, 0.4, x => { slow = Math.max(slow, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
-    expect(slow).toBeGreaterThan(BODY.ballRun * RUN_EASY); expect(slow).toBeLessThan(top);
+    expect(slow).toBeGreaterThan(BODY.ballRun * JOG_GRAND); expect(slow).toBeLessThan(top);
     // a defender too close to go through (on his toes) or a keeper: no petit pont, a knock
     expect(of(skill([0, 0], 0.75).first, 'skill')[0].d).toBe('knock');
   });
@@ -723,11 +723,11 @@ describe('Grand Camp engine: the laws', () => {
     run(f, 2, x => { const p = x.get(1)!; top = Math.max(top, Math.hypot(p.vx, p.vz)); turn = Math.max(turn, Math.abs(wrap(p.f - was))); was = p.f; });
     expect(f.get(1)!.x).toBeCloseTo(PITCH.ex - 0.3, 6); expect(f.get(1)!.z).toBeCloseTo(PITCH.ez - 0.3, 6);
     // (a person without SPRINT: the easy run)
-    expect(top).toBeLessThanOrEqual(BODY.run * RUN_EASY + 1e-9); expect(top).toBeGreaterThan(BODY.run * RUN_EASY * 0.95);
+    expect(top).toBeLessThanOrEqual(BODY.run * JOG_GRAND + 1e-9); expect(top).toBeGreaterThan(BODY.run * JOG_GRAND * 0.95);
     const g = scene([A({ x: -15, z: 0 })], { seed: 1 }); let full = 0;
     g.input(1, 1, 0, 1);
     run(g, 2, x => { full = Math.max(full, Math.hypot(x.get(1)!.vx, x.get(1)!.vz)); });
-    expect(full).toBeLessThanOrEqual(BODY.run + 1e-9); expect(full).toBeGreaterThan(BODY.run * 0.95);          // SPRINT held: the full pace, never more
+    expect(full).toBeLessThanOrEqual(BODY.run * SPRINT + 1e-9); expect(full).toBeGreaterThan(BODY.run * SPRINT * 0.95);          // SPRINT held: the full pace, never more
     expect(turn).toBeLessThanOrEqual(BODY.turn * ENGINE_DT + 1e-9);
     expect(f.get(1)!.f).toBeCloseTo(Math.PI / 4, 6);
     expect(FACE(0)).toBeCloseTo(Math.PI / 2, 9);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ATTR_K } from '../src/game/footballSim';
 import { rng } from '../src/core/rng';
-import { BODY, RUN_EASY, ST, type EEvent } from '../src/multiplayer/campEngine';
+import { BODY, JOG_GRAND, RUN_EASY, SPRINT, ST, type EEvent } from '../src/multiplayer/campEngine';
 import { CAMP_KEEPER_SID, CampMatch, type CampSeatIn } from '../src/multiplayer/campMatch';
 import { CAMP_VERSION, decodeSnap, encodeSnap, parseCampClient, parseCampServer, type CampAction, type CampEvent } from '../src/multiplayer/campProtocol';
 import { giveBall, putBall, run, scene, type SceneBody } from './helpers/campWatch';
@@ -348,7 +348,7 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
     expect(ev.filter(x => x.k !== 'kickoff')).toEqual([]);
     expect(e.owner).toBe(1); expect(e.stats).toMatchObject({ passes: 0, shots: 0, tackles: 0, slides: 0 });
   });
-  it('SPRINT held (hold bit 1) is the full pace; without it a person runs at RUN_EASY of it — on the stick alone, and with the ball', () => {
+  it('SPRINT held (hold bit 1) is over the plain pace (Grand Camp: SPRINT), without it a person jogs (JOG_GRAND) — a real gap between the two, on the stick alone and with the ball', () => {
     const top = (hold: number, ball: boolean) => {
       const e = scene([A({ x: -15 })], { seed: 1 });
       if (ball) giveBall(e, 1);
@@ -358,15 +358,17 @@ describe('Grand Camp control: the pad’s actions as the engine plays them', () 
       return { v, ran: e.get(1)!.x - x0, e };
     };
     const easy = top(0, false), fast = top(1, false);
-    expect(fast.v).toBeCloseTo(BODY.run, 6); expect(easy.v).toBeCloseTo(BODY.run * RUN_EASY, 6);
+    expect(fast.v).toBeCloseTo(BODY.run * SPRINT, 6); expect(easy.v).toBeCloseTo(BODY.run * JOG_GRAND, 6);
+    expect(fast.v / easy.v).toBeGreaterThan(1.4);                                       // a meaningful change of pace
     expect(fast.ran).toBeGreaterThan(easy.ran + 1.5);
-    expect(RUN_EASY).toBeLessThan(1); expect(RUN_EASY).toBeGreaterThan(0.6);
+    expect(JOG_GRAND).toBeLessThan(1); expect(JOG_GRAND).toBeGreaterThan(0.6);
     expect(top(2, false).v).toBeCloseTo(easy.v, 6);                                    // (bit 2 is the keeper's call, not a sprint)
     expect(top(3, false).v).toBeCloseTo(fast.v, 6);
     // with the ball at the foot: the same share of the dribbling pace, the ball still his
     const dEasy = top(0, true), dFast = top(1, true);
-    expect(dFast.v).toBeLessThanOrEqual(BODY.ballRun + 1e-9); expect(dFast.v).toBeGreaterThan(BODY.ballRun * 0.97);
-    expect(dEasy.v).toBeLessThanOrEqual(BODY.ballRun * RUN_EASY + 1e-9); expect(dEasy.v).toBeGreaterThan(BODY.ballRun * RUN_EASY * 0.97);
+    expect(dFast.v).toBeLessThanOrEqual(BODY.ballRun * SPRINT + 1e-9); expect(dFast.v).toBeGreaterThan(BODY.ballRun * SPRINT * 0.97);
+    expect(dFast.v).toBeGreaterThan(BODY.run);                                         // a person sprinting with the ball is quicker than a defender's plain pace: he can get away
+    expect(dEasy.v).toBeLessThanOrEqual(BODY.ballRun * JOG_GRAND + 1e-9); expect(dEasy.v).toBeGreaterThan(BODY.ballRun * JOG_GRAND * 0.97);
     expect(dFast.ran).toBeGreaterThan(dEasy.ran + 1);
     expect(dEasy.e.owner).toBe(1); expect(dFast.e.owner).toBe(1);
     // the AI's bodies have no button: their pace is their own
