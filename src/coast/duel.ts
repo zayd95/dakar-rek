@@ -21,8 +21,8 @@ const line = new Path(
 export const finish = line.at(line.count - 1) - 9;
 export function rivalPose(distance: number) {
   const p = line.sample(Math.min(finish + 3, Math.max(2, distance)), { x: 0, z: 0, yaw: 0 });
-  const hub = p.z >= 120 ? 'corniche' : 'almadies';
-  return { ...p, hub, z: p.z - (hub === 'corniche' ? 240 : 0) };
+  const hub: Car['hub'] = p.z >= 120 ? 'corniche' : 'almadies';
+  return { ...p, hub, z: p.z - (hub === 'corniche' ? 240 : 0) } as const;
 }
 export function advance(distance: number, speed: number, dt: number) {
   const bend = line.curvature(distance + 6, 9) > 0.02;
