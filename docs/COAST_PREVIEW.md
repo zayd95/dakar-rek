@@ -15,3 +15,9 @@ Select the objective for cancellation or recovery. Exit the vehicle first to req
 Run `node scripts/check-coast.mjs http://127.0.0.1:5173/` on an offline build with Playwright Chromium. For the original build pass `before` as the next argument. The harness uses real touch events, manually stepped game time and the game renderer. Captures are not real-time FPS measurements. Check the full route, garage placement, steering, time-to-complete, mobile heat and frame pacing on devices before release.
 
 Still experimental: no shared theft or multiplayer rewards, no moving traffic takeover, pursuit follows a recorded trail without arrest physics, no dedicated phone inbox, no new rig or native UE package. Existing football work in PR #96 remains separate.
+
+### Reproducing the capture
+
+Run `node scripts/check-coast.mjs http://127.0.0.1:5173/ delivery` for a return trip. The touch accelerator drives through both borders. The debug rig places the vehicle at the handover, turns it for the return and aligns it at the workshop. This isolates checkpoint and wallet behaviour from steering. Use `fast` as another argument to skip screenshots. The before branch can take a disposable v6 test save through BASELINE_SAVE.
+
+To record just the WebGL canvas, set COAST_FRAMES to an empty output folder and run the same script without the delivery argument. Encode the numbered JPEGs at five samples per simulated second. The camera transition and acceleration come from the engine. This recording does not measure frame pacing.

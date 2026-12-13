@@ -267,7 +267,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   /** The roadside fix of a car that will not run (src/transport/condition.ts): its affordance, built once. */
   private fixAff: Affordance | null = null;
   /** A crossing into the next district in progress: the pose, speed and steering the ride resumes with once the hub is built. */
-  private carry: { x: number; z: number; yaw: number; speed: number; steer: number; odo: number; leaving?: boolean } | null = null;
+  private carry: { x: number; z: number; yaw: number; speed: number; steer: number; odo: number; paint?: number; leaving?: boolean } | null = null;
   private obst: { x: number; z: number; yaw: number; hl: number; hw: number }[] = [];
   private bumps = 0;
   /** Purchases made (debug: the checks verify it is paid once). */
@@ -290,9 +290,9 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   private trial = false;
   // Offline contract cars share the dealer loan controls and seats, never the parking ledger.
   private contract: string | null = null;
-  lendForContract(id:string,x:number,z:number,yaw:number) {
+  lendForContract(id:string,x:number,z:number,yaw:number,seed=0) {
     if(!this.hub || this.vehicle || this.trial || ownsVehicle(this.ctx.state,this.def.asset)) return false;
-    this.contract=id;
+    this.contract=id; this.seed=seed;
     this.trial=true;
     this.road={ok:true,supervised:false,line:'',saidHeld:false,saidEdge:false,t:0,called:false};
     this.parkedTarget.name=id==='mirage:01'?'Mirage · berline':'Atelier Sillage';
@@ -387,7 +387,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     this.sync(); this.rev = assetsRevision();
     if (this.carry && this.contract) {
       const id=this.contract; this.contract=null;
-      this.lendForContract(id,this.carry.x,this.carry.z,this.carry.yaw);
+      this.lendForContract(id,this.carry.x,this.carry.z,this.carry.yaw,this.carry.paint);
     }
     if (this.carry) this.resume();
   }
@@ -1300,7 +1300,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   private cross(dest: HubId, x: number, z: number) {
     if (this.carry || !this.hub) return;
     const yaw = this.st.yaw;
-    this.carry = { x, z, yaw, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo };
+    this.carry = { x, z, yaw, paint: this.seed, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo };
     if (!this.contract) park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
     this.ctx.crossHub(dest, { x, z, yaw });
   }
@@ -1311,7 +1311,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   corridorCross(_ctx: GameCtx, dest: HubId, dx: number, dz: number): boolean {
     if (!this.driving || this.carry || !this.hub || (this.trial && !this.contract)) return false;
     const x = this.st.x + dx, z = this.st.z + dz, yaw = this.st.yaw;
-    this.carry = { x, z, yaw, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo, leaving: this.leaving };
+    this.carry = { x, z, yaw, paint: this.seed, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo, leaving: this.leaving };
     if (!this.contract) park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
     return true;
   }

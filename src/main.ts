@@ -226,7 +226,7 @@ const saved = loadSave(store);
 const restored = [...restoredExtras];
 const isNewGame = !saved && !coast;
 const state = new GameState(saved ?? newSave());
-if (coast && !saved) state.place('almadies',-55,70,0);
+if (coast && !saved) state.place('almadies',-55,79,0);
 if (TEST.money !== null && state.wallet < TEST.money) state.addMoney(TEST.money - state.wallet, 'Test');
 const presence = new PresenceClient(loadProfile(store, state.data.guestId), import.meta.env.VITE_MULTIPLAYER === 'true', import.meta.env.VITE_PRESENCE_URL);
 presence.setAppearance(state.data.appearance ? encodeAppearance(state.data.avatar, state.data.appearance) : null, false);   // the studio's look travels with the connection (servers that relay it)

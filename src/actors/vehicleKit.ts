@@ -590,6 +590,26 @@ const pickLuxury: Pick = (r, o) => {
   const P: CarPaint = { ...basePaint(body, UV.rimAlloy), trim: CHROME, seat: 0xb9a68a, grille: UV.grilleChrome, bumper: body };
   return carModel('luxury', d, P, `${body.toString(16)}`, ci, o, p, {
     near: b => {
+      // A smoked panoramic insert and a two-part tail signature in the existing opaque batch.
+      // The strips follow the trunk rake, with millimetre offsets for the lens and chrome.
+      const strip = (x0:number,x1:number,y0:number,y1:number,depth:number,colour:number) => {
+        const z0=rearFace(d,y0).z-depth, z1=rearFace(d,y1).z-depth;
+        b.quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z1],[x1,y1,z1],colour);
+      };
+      strip(-.91,.91,.765,.934,.009,0x251e26);
+      strip(-.9,.9,.875,.904,.012,0xe1342e);
+      strip(-.26,.26,.81,.832,.012,CHROME);
+      for(const side of [-1,1]){
+        const x=side*.68;
+        strip(x-.21,x+.21,.792,.87,.013,0x961726);
+        strip(x-.18,x+.18,.825,.852,.016,0xff6244);
+        strip(x-.12,x+.12,.452,.483,.008,0x9d2332);
+      }
+      const top=d.roof+.006, back=-d.L/2;
+      b.quad([.63,top,-.97],[-.63,top,-.97],[-.63,top,.04],[.63,top,.04],0x243345);
+      b.box(1.72,.04,.1,0,d.tail+.014,back+.114,DARK);
+      b.box(1.58,.115,.065,0,.274,back-.022,0x1c252d);
+      b.box(1.28,.015,.014,0,.309,back-.059,CHROME);
       const hwG = d.W / 2 - d.inG;
       for (const s of [1, -1]) {
         b.beam([s * (hwG + 0.006), d.cowl + 0.005, d.zDeck + 0.05], [s * (hwG + 0.006), d.cowl + 0.005, o.openable && s > 0 ? d.zB : d.zWs - 0.02], 0.022, 0.022, CHROME);
