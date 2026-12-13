@@ -1176,7 +1176,7 @@ export function buildVehicle(kind: VehicleKind, opts: VehicleOpts = {}): Vehicle
   let beam = beamCache.get(kind);
   if (!beam) { const b = plainB(); m.beam(b); beam = b.build(); beamCache.set(kind, beam); }
 
-  const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, name: string, cast: boolean) => { const x = new THREE.Mesh(g, mat); x.name = name; x.castShadow = cast; x.receiveShadow = false; x.userData.shared = true; return x; };
+  const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, name: string, cast: boolean) => { const x = new THREE.Mesh(g, mat); x.name = name; x.castShadow = cast; x.receiveShadow = cast; x.userData.shared = true; return x; };
   const group = new THREE.Group(); group.name = kind === 'carRapide' ? 'kit_car_rapide' : `kit_${kind}`;
   let lod: THREE.LOD | null = null;
   const nearGroup = new THREE.Group();

@@ -1,3 +1,4 @@
+import { contact } from '../world/contact';
 import * as THREE from 'three';
 import type { HubId } from '../core/types';
 import type { Seat } from '../interact/seats';
@@ -58,7 +59,7 @@ export class Vehicle {
 
   constructor(readonly spec: VehicleSpec, readonly id: string, private bumpy = 1, private seed = 1) {
     this.group.name = 'vehicle:' + id;
-    this.group.add(this.body);
+    this.group.add(this.body, contact(spec.width*1.33, spec.length*1.17));
     this.body.rotation.order = 'YXZ';
     this.model = spec.build({ seed });
     this.body.add(this.model);
