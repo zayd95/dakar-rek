@@ -1,3 +1,4 @@
+import { palmFrond } from './palmFrond';
 import * as THREE from 'three';
 import type { HubId } from '../core/types';
 import { rng, pick } from '../core/rng';
@@ -18,7 +19,7 @@ import { entrance, glassBalcony, type FrontKit } from './modernFront';
 import { NGOR_BEACH_KEEP_CLEAR, buildNgorBeach, ngorBeachSeats } from './ngorBeach';
 import { NIGHT_KEEP_CLEAR, buildNightStreet, inNightStreet } from './nightStreet';
 import { buildShopInterior, type ShopDetail } from './shopKit';
-import { buildNgorIsland, buildNgorQuay, palmFrond, rooftopFloors } from './ngor';
+import { buildNgorIsland, buildNgorQuay, rooftopFloors } from './ngor';
 import { WET_SAND_TOP, buildBeachPalms, buildNgorLaunches, buildNgorShallows, wetSand } from './ngorBay';
 import { TRAVERSEE_HUB, TRAVERSEE_SITE } from '../sea/traverseeSite';
 import { isComposed, type Site } from './sites';

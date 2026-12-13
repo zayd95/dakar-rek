@@ -1,3 +1,4 @@
+import { palmFrond } from './palmFrond';
 import * as THREE from 'three';
 import type { Batch } from './batch';
 import { pirogue } from './city';
@@ -193,26 +194,9 @@ function table(b: Batch, x: number, y: number, z: number) {
   b.box(0.1, 0.68, 0.1, x, y, z, 0xd9d6cc);
   b.box(0.82, 0.05, 0.82, x, y + 0.68, z, 0xf2f0e9);
 }
-/** A palm frond from the crown (tx, ty, tz) out toward `a`: rising a little, then drooping to its tip, broad in the middle; both faces. */
-export function palmFrond(b: Batch, tx: number, ty: number, tz: number, a: number, s: number, color: number, lift = 0) {
-  const root: V3 = [0, 0, 0], ridge: V3 = [0, (0.54 + lift) * s, 1.45 * s];
-  const end: V3 = [0, (0.22 + lift * 1.4) * s, 2.5 * s], tip: V3 = [0, (lift * 2 - 1.25) * s, 3.35 * s];
-  const pos: number[] = [];
-  function face(p: V3, q: V3, r: V3) { pos.push(...p, ...q, ...r, ...p, ...r, ...q); }
-  for (const side of [-1, 1]) {
-    const edge: V3 = [side * 0.53 * s, (0.19 + lift) * s, 1.68 * s];
-    const outer: V3 = [side * 0.34 * s, (lift * 1.4 - 0.21) * s, 2.65 * s];
-    face(root, ridge, edge);
-    face(ridge, end, edge);
-    face(edge, end, outer);
-    face(outer, end, tip);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  b.geometry(g, color, tx, ty, tz, a);
-}
 /**
  * A coconut palm standing at (x, y, z), `s` its size: a tall trunk leaning a little (bark in `trunks`), its fronds drooping from the crown (`leaves`).
- * `R` is its own random sequence (never the hub's). About 116 triangles with six fronds.
+ * `R` is its own random sequence (never the hub's). About 92 triangles with six fronds.
  */
 export function palmTree(k: { leaves: Batch; trunks: Batch }, x: number, y: number, z: number, s: number, R: () => number, fronds = 6) {
   const h = 7.2 * s, ax = (R() - 0.5) * 0.26, az = (R() - 0.5) * 0.26;

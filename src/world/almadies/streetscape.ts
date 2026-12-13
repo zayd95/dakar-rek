@@ -1,3 +1,4 @@
+import { palmFrond } from '../palmFrond';
 import type { Canopy, Collider, KeepClear } from '../types';
 import type { Seat } from '../../interact/seats';
 import type { PersonLook } from '../../actors/humanoid';
@@ -91,8 +92,8 @@ export function buildStreetscape(kit: DistrictKit, ground: StreetGround): Street
     const h = 5.6 * sc, top = GROUND + h, n = lite ? 5 : 7;
     d.cyl(d.trunks, 0.15 * sc, 0.2 * sc, h * 0.55, x, GROUND, z, d.c.bark, 5); d.cyl(d.trunks, 0.1 * sc, 0.15 * sc, h * 0.47, x + 0.06, GROUND + h * 0.55, z, d.c.bark2, 5);
     for (let k = 0; k < n; k++) {
-      const a = turn + (k / n) * Math.PI * 2, len = 3.0 * sc, r = len * 0.45;
-      d.box(d.leaves, 0.62 * sc, 0.08 * sc, len, x + 0.1 + Math.sin(a) * r, top - 0.3 * sc - (k % 2) * 0.22, z + Math.cos(a) * r, k % 2 ? d.c.frond2 : d.c.frond, a);
+      const a = turn + (k / n) * Math.PI * 2;
+      palmFrond(d.leaves, x + 0.1, top, z, a, sc * 0.8, k % 2 ? d.c.frond2 : d.c.frond, k % 2 ? 0.55 : 0.04);
     }
     d.canopies.push({ x: x + 0.1, z, r: 2.7 * sc, y0: top - 0.8 * sc, y1: top + 0.3 * sc });
     solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 3);

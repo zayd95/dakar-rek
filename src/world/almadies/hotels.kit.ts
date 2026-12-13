@@ -1,3 +1,4 @@
+import { palmFrond } from '../palmFrond';
 import * as THREE from 'three';
 import type { Batch } from '../batch';
 import type { PersonLook } from '../../actors/humanoid';
@@ -145,8 +146,8 @@ export function slimPalm(d: SiteDraw, x: number, z: number, sc = 1, turn = 0, y 
   d.cyl(d.trunks, 0.13 * sc, 0.22 * sc, h, x, y, z, c.bark, 5);
   const top = d.f.p(x + 0.1, z), ty = y + h, n = d.lite ? 6 : 8;
   for (let k = 0; k < n; k++) {
-    const a = turn + (k / n) * Math.PI * 2, len = 3.2 * sc, r = len * 0.45, q = d.f.p(x + 0.1 + Math.sin(a) * r, z + Math.cos(a) * r);
-    d.leaves.box(0.65 * sc, 0.1 * sc, len, q.x, ty - 0.35 * sc - (k % 2) * 0.25, q.z, k % 2 ? c.frond2 : c.frond, d.f.rot(a));
+    const a = turn + (k / n) * Math.PI * 2;
+    palmFrond(d.leaves, top.x, ty, top.z, d.f.rot(a), sc * 0.89, k % 2 ? c.frond2 : c.frond, k % 2 ? 0.52 : 0);
   }
   d.leaves.blob(0.38 * sc, top.x, ty - 0.1, top.z, c.heart, 1, 0);
   d.canopies.push({ x: top.x, z: top.z, r: 3.0 * sc, y0: ty - 0.8 * sc, y1: ty + 0.3 * sc });

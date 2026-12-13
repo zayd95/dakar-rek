@@ -1,3 +1,4 @@
+import { palmFrond } from '../palmFrond';
 import * as THREE from 'three';
 import type { Batch } from '../batch';
 import type { PersonLook } from '../../actors/humanoid';
@@ -334,8 +335,8 @@ export function palmSmall(k: Ctx, x: number, z: number, sc = 1, turn = 0) {
   const { d, o } = k, h = 5.8 * sc, ty = GROUND + h, top = o.f.p(k.flip ? -x : x, z), n = k.lite ? 5 : 7;
   for (let i = 0; i < 2; i++) d.cyl(d.trunks, 0.15 * sc + (1 - i) * 0.04, 0.19 * sc + (1 - i) * 0.045, h / 2 + 0.05, x + i * 0.05, GROUND + (i * h) / 2, z, i ? d.c.bark2 : d.c.bark, 5);
   for (let i = 0; i < n; i++) {
-    const a = turn + (i / n) * Math.PI * 2, len = 3.3 * sc, r = len * 0.45;
-    d.box(d.leaves, 0.7 * sc, 0.1 * sc, len, x + 0.12 + Math.sin(a) * r, ty - 0.35 * sc - (i % 2) * 0.25, z + Math.cos(a) * r, i % 2 ? d.c.frond2 : d.c.frond, a);
+    const a = turn + (i / n) * Math.PI * 2;
+    palmFrond(d.leaves, top.x, ty, top.z, o.f.rot(k.flip ? -a : a), sc * 0.94, i % 2 ? d.c.frond2 : d.c.frond, i % 2 ? 0.5 : 0);
   }
   d.canopies.push({ x: top.x, z: top.z, r: 3.2 * sc, y0: ty - 0.8 * sc, y1: ty + 0.3 * sc });
   d.solid(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 3);
