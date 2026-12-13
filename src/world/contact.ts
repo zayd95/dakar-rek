@@ -25,3 +25,22 @@ export function contact(width:number,length:number,person=false){
   mesh.raycast=()=>{};
   return mesh;
 }
+
+/** A single transparent draw for each street population. Their local origins are on the street. */
+export class StreetShades extends THREE.InstancedMesh {
+  private transform=new THREE.Matrix4();
+  private scaleVec=new THREE.Vector3();
+  constructor(size:number,people:boolean){
+    super(plane,people?human:car,size);
+    this.name='Street contact';this.count=0;this.frustumCulled=false;
+    this.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  begin(){this.count=0;}
+  put(root:THREE.Group,width:number,length:number){
+    if(!root.visible || this.count>=this.instanceMatrix.count) return;
+    this.transform.compose(root.position,root.quaternion,this.scaleVec.set(width,1,length));
+    this.transform.elements[13]+=.022;
+    this.setMatrixAt(this.count++,this.transform);
+  }
+  end(){this.visible=this.count>0;if(this.visible)this.instanceMatrix.needsUpdate=true;}
+}

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildVehicle, vehicleSpec, type VehicleKind } from '../../src/actors/vehicleKit';
 import { jakartaSeed } from '../../src/transport/moto';
 import { tiakSeed } from '../../src/transport/motoModule';
-import { sedanSeed, SEDAN_SILVER, SEDAN_WHITE, SEDAN_BLUE } from '../../src/transport/car';
+import { sedanSeed, COMPACTE_GREY, SEDAN_WHITE, SEDAN_BLUE } from '../../src/transport/car';
 
 const first = (kind: VehicleKind, ok: (s: ReturnType<typeof vehicleSpec>) => boolean) => { for (let s = 1; s < 600; s++) if (ok(vehicleSpec(kind, { seed: s, driver: false, passengers: false }))) return s; return 1; };
 const body = (kind: VehicleKind, c: number) => first(kind, s => s.colors.body === c);
@@ -12,7 +12,7 @@ const ENTRIES: { id: string; role: string; kind: VehicleKind; seed: number }[] =
   { id: 'jakarta', role: 'OWNED today (catalogue jakarta, 150 000 F)', kind: 'moto', seed: jakartaSeed() },
   { id: 'tiak loaner', role: 'Tiak Tiak loaner (not owned, free)', kind: 'moto', seed: tiakSeed() },
   { id: 'scooter', role: 'candidate: urban scooter (kit moto variant ≥ 10)', kind: 'moto', seed: first('moto', s => s.variant >= 10) },
-  { id: 'sedan silver', role: 'OWNED today (catalogue clando, 2 800 000 F)', kind: 'sedan', seed: sedanSeed(SEDAN_SILVER) },
+  { id: 'sedan silver', role: 'OWNED today (catalogue clando, 2 800 000 F)', kind: 'sedan', seed: sedanSeed(COMPACTE_GREY) },
   { id: 'sedan white', role: 'dealer display', kind: 'sedan', seed: sedanSeed(SEDAN_WHITE) },
   { id: 'sedan blue', role: 'dealer display', kind: 'sedan', seed: sedanSeed(SEDAN_BLUE) },
   { id: 'luxury', role: 'candidate: modern sedan (catalogue berline, soon)', kind: 'luxury', seed: first('luxury', () => true) },

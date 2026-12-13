@@ -215,11 +215,18 @@ window.visualViewport?.addEventListener('resize', queueResize);
 // ------------------------------------------------------------------ game objects
 const input = new Input(canvas);
 const hud = new Hud(document.getElementById('ui')!, input);
+const coast = params.has('coast') && import.meta.env.VITE_MULTIPLAYER !== 'true' && import.meta.env.VITE_OWNER_SHOWCASE !== '1';
+if (coast) {
+  const { coastModule } = await import('./coast/module');
+  MODULES.push(coastModule);
+  if (store) store = new (await import('./core/scopedStorage')).ScopedStorage(store,'ow2.v1.');
+}
 const saved = loadSave(store);
 /** A save written by an older client lost the debts, the rides' record, the player's days or the streak: they were taken back from the extras backup (said once, below). */
 const restored = [...restoredExtras];
-const isNewGame = !saved;
+const isNewGame = !saved && !coast;
 const state = new GameState(saved ?? newSave());
+if (coast && !saved) state.place('almadies',-55,70,0);
 if (TEST.money !== null && state.wallet < TEST.money) state.addMoney(TEST.money - state.wallet, 'Test');
 const presence = new PresenceClient(loadProfile(store, state.data.guestId), import.meta.env.VITE_MULTIPLAYER === 'true', import.meta.env.VITE_PRESENCE_URL);
 presence.setAppearance(state.data.appearance ? encodeAppearance(state.data.avatar, state.data.appearance) : null, false);   // the studio's look travels with the connection (servers that relay it)
@@ -640,7 +647,7 @@ function* loadHubSteps(id: HubId, at: { x: number; z: number; yaw: number } | un
     yield* pause('swap frame');
   }
   crowd = new Crowd(w, rand, QUAL[quality].crowd); traffic = new DecorativeTraffic(w, rand, QUAL[quality].traffic);
-  extra.add(crowd.group, traffic.group);
+  extra.add(crowd.group, traffic.group, crowd.shade, traffic.shade);
   if (early) yield* pause('crowd + traffic');
   apprentices = humanoidReady() ? w.rapides.map(car => { const a = new Apprentice(id, rand); a.attach(car); return a; }) : [];
   for (const car of traffic.rapides()) { if (!humanoidReady()) break; const a = new Apprentice(id, rand, true); a.attach(car); apprentices.push(a); }

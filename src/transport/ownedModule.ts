@@ -288,6 +288,24 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   private ctl = new DriveControls();
   /** A free test drive from the dealer (« Essayer »): the vehicle on the road is the dealer's, not the player's. Never saved; it goes back when the player gets off. */
   private trial = false;
+  // Offline contract cars share the dealer loan controls and seats, never the parking ledger.
+  private contract: string | null = null;
+  lendForContract(id:string,x:number,z:number,yaw:number) {
+    if(!this.hub || this.vehicle || this.trial || ownsVehicle(this.ctx.state,this.def.asset)) return false;
+    this.contract=id;
+    this.trial=true;
+    this.road={ok:true,supervised:false,line:'',saidHeld:false,saidEdge:false,t:0,called:false};
+    this.parkedTarget.name=id==='mirage:01'?'Mirage · berline':'Atelier Sillage';
+    this.spawn(x,z,yaw);
+    return true;
+  }
+  contractCar(){
+    return this.contract && this.vehicle && this.hub ? {id:this.contract,hub:this.hub.id,x:this.st.x,z:this.st.z,
+      yaw:this.st.yaw,speed:this.st.speed,driving:this.driving} : null;
+  }
+  recallContract(){
+    if(this.contract && !this.driving && !this.entry && !this.exit) this.endTrial();
+  }
   /**
    * What the trial allows (src/transport/trialRules.ts): `road` false is « l'essai à l'arrêt » (sit, look, start the engine: the salesperson keeps the handbrake
    * on); `supervised` a Prestige loop he calls back after SUPERVISED_S; `line` his words; `said*` whether the held car and the district's edge were explained.
@@ -359,6 +377,10 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     migrateLegacyVehicles(ctx.state);                           // a retired vehicle (the old « Voiture d'occasion ») becomes its successor, same asset
     this.returnIfStranded();
     this.sync(); this.rev = assetsRevision();
+    if (this.carry && this.contract) {
+      const id=this.contract; this.contract=null;
+      this.lendForContract(id,this.carry.x,this.carry.z,this.carry.yaw);
+    }
     if (this.carry) this.resume();
   }
 
@@ -507,10 +529,10 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (held) {
       if ((cmd.fwd > 0.3 || cmd.boost || cmd.brake) && !this.road.saidHeld) { this.road.saidHeld = true; ctx.toast(`Essai à l’arrêt : ${this.road.line}`); }
       hold(input, 0);
-    } else if (this.trial && this.leavingDistrict()) {                          // a road test keeps to its district: slowed to a stop at its way out, and told why
+    } else if (this.trial && !this.contract && this.leavingDistrict()) {                          // a road test keeps to its district: slowed to a stop at its way out, and told why
       if (input.throttle > 0 || ('target' in input && (input.target ?? 0) > 0)) hold(input, 0);
       if (!this.road.saidEdge) { this.road.saidEdge = true; ctx.toast(`${this.sales().cfg.person === 'le vendeur' ? 'Le vendeur' : this.sales().cfg.person} : « L’essai reste dans le quartier. Fais demi-tour, s’il te plaît. »`); }
-    } else if (this.trial && this.leavingDistrict(12) && 'target' in input && (input.target ?? 0) > 5) input.target = 5;   // nearing it: slower, so the stop is gentle
+    } else if (this.trial && !this.contract && this.leavingDistrict(12) && 'target' in input && (input.target ?? 0) > 5) input.target = 5;   // nearing it: slower, so the stop is gentle
     else if (this.road.saidEdge && !this.nearDistrictEdge(10)) this.road.saidEdge = false;
     if (this.trial && this.road.supervised && this.road.ok) {
       this.road.t += dt;
@@ -532,7 +554,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     m.place(this.st.x, this.st.z, this.st.yaw, Math.abs(this.st.speed), this.st.accel, this.st.odo, dt);
     // at night the headlights light the street ahead (src/transport/headlightPool.ts: the street's own materials take the beam; no light source), from the front bumper
     headlightPool.place(this, this.st.x, m.pose.y - ROAD_Y, this.st.z, this.st.yaw, this.spec.drive.halfLength, nightOf(daylight(ctx.hour())), moto);
-    if (!this.trial && !this.leaving && ctx.mode() === 'play' && this.hub) { const c = crossing(this.hub.id, this.st.x, z0, this.st.z, this.st.speed * Math.cos(this.st.yaw)); if (c) { this.cross(c.link.to, c.x, c.z); return; } }
+    if ((!this.trial || this.contract) && !this.leaving && ctx.mode() === 'play' && this.hub) { const c = crossing(this.hub.id, this.st.x, z0, this.st.z, this.st.speed * Math.cos(this.st.yaw)); if (c) { this.cross(c.link.to, c.x, c.z); return; } }
     this.lean = m.animate(this.st.speed, this.st.steer, dt);                     // wheels, steering, a motorbike's lean
     if (this.ctl.paddling) this.lean = 0;                                        // pushed backwards with the feet: the rider sits upright
     // sound and feel: the engine follows the speed, a hard brake squeals and dips the camera a little, the horn is held
@@ -1163,6 +1185,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
 
   /** The test drive is over: the vehicle goes back to the dealer (nothing was saved). */
   private endTrial() {
+    this.contract=null;
     this.trial = false; this.seed = 0;
     this.parkedTarget.name = this.def.text.mine;
     this.setSolid(false);
@@ -1270,7 +1293,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (this.carry || !this.hub) return;
     const yaw = this.st.yaw;
     this.carry = { x, z, yaw, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo };
-    park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
+    if (!this.contract) park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
     this.ctx.crossHub(dest, { x, z, yaw });
   }
   /**
@@ -1278,10 +1301,10 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
    * (dx, dz). Returns true when this module has the player at the wheel and takes the ride across; main then loads the district (`hubLoaded` → `resume`).
    */
   corridorCross(_ctx: GameCtx, dest: HubId, dx: number, dz: number): boolean {
-    if (!this.driving || this.carry || !this.hub || this.trial) return false;
+    if (!this.driving || this.carry || !this.hub || (this.trial && !this.contract)) return false;
     const x = this.st.x + dx, z = this.st.z + dz, yaw = this.st.yaw;
     this.carry = { x, z, yaw, speed: this.st.speed, steer: this.st.steer, odo: this.st.odo, leaving: this.leaving };
-    park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
+    if (!this.contract) park(this.ctx.state.data, { asset: this.def.asset, hub: dest, x, z, yaw });
     return true;
   }
   /** After a crossing: the car stands where it was saved, the player sits in it and drives on at the speed it had. */
@@ -1370,7 +1393,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (door) { this.exit = { t: 0, from: ctx.player.pos.clone(), to: p, stood: false, trial: floorTrial }; ctx.setMode('busy'); }
     else if (normal || !ctx.inside()) ctx.player.place(p.x, p.z, this.st.yaw);
     this.card?.show(null);
-    if (this.trial && !floorTrial) { this.endTrial(); ctx.toast('Essai terminé : le vendeur reprend le véhicule.'); }
+    if (this.trial && !this.contract && !floorTrial) { this.endTrial(); ctx.toast('Essai terminé : le vendeur reprend le véhicule.'); }
     else if (!door) { if (floorTrial && this.errand) this.errandParked(); else if (floorTrial) { this.parkedT = 0; this.sales().trialEnded(this, p.x, p.z); } else if (normal) ctx.toast(this.def.text.parked); }
     ctx.save();
   }
@@ -1420,7 +1443,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     const w = this.hub; if (!w) return null;
     const b = w.bounds;
     if (x < b.x0 + r || x > b.x1 - r || z < b.z0 + r || z > b.z1 - r) {                    // the district's edge: a wall, except where a road leaves it (src/road)
-      if (this.trial || !w.corridors?.some(c => c.contains(x, z, r))) return 'edge';        // a dealer's test drive stays in its district
+      if ((this.trial && !this.contract) || !w.corridors?.some(c => c.contains(x, z, r))) return 'edge';        // a dealer's test drive stays in its district
     }
     const cs = w.colliders;
     for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return `collider:${i}`; }
@@ -1438,7 +1461,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (!this.driving) { this.card.show(null); return; }
     // (the speed is not in the chip any more: the compact speedometer shows it, once: src/transport/speedo.ts. The chip keeps the vehicle and its condition.)
     const hp = this.hp(), tag = healthTag(hp);
-    const trialSub = !this.trial || this.errand ? null : !this.road.ok ? 'Essai à l’arrêt · frein à main du vendeur' : this.road.supervised ? (this.road.called ? 'Essai encadré · ramène-la au garage' : 'Essai encadré · un tour dans le quartier') : 'Essai sur route · reste dans le quartier';
+    const trialSub = !this.trial || this.contract || this.errand ? null : !this.road.ok ? 'Essai à l’arrêt · frein à main du vendeur' : this.road.supervised ? (this.road.called ? 'Essai encadré · ramène-la au garage' : 'Essai encadré · un tour dans le quartier') : 'Essai sur route · reste dans le quartier';
     this.card.show({ num: this.def.icon, title: `${this.label()}${tag ? ' · ' + tag : ''}`, sub: this.leaving ? 'Tu t’arrêtes pour descendre' : hp <= 0 ? 'Le moteur ne tourne plus : descends' : this.fx.hard > 0 ? 'Freinage fort' : trialSub ?? (ridePad.active ? '' : HINT), req: healthAlert(hp) });   // (the keys' hint means nothing under a thumb: none with the pad)
   }
 
@@ -1453,6 +1476,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (this.driving) { this.driving = false; if (!ride) { this.cam.end(this.ctx.camera as THREE.PerspectiveCamera); this.upright(); vehicleAudio.stop(); driveFeel.idle(); } }
     this.setSolid(false);
     this.mounting = null; this.entry = null; this.exit = null; this.doorK = this.doorGoal = 0; this.doorSound = false;
+    if (!ride) this.contract=null;
     this.trial = false; this.trialSlot = -1; this.returned = false; this.seed = 0; this.parkedTarget.name = this.def.text.mine;
     this.salesReg?.unregister(this); this.salesReg = null;
     if (!ride) { this.interior?.dispose(); this.interior = null; }
