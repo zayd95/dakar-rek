@@ -306,7 +306,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     this.contract=id; this.seed=seed;this.surge=0;this.impulse=0;
     this.trial=true;
     this.road={ok:true,supervised:false,line:'',saidHeld:false,saidEdge:false,t:0,called:false};
-    this.parkedTarget.name=id==='mirage:01'?'Mirage · berline':'Atelier Sillage';
+    this.parkedTarget.name=this.contractBody ? 'Sillage GT' : 'Atelier Sillage';
     this.spawn(x,z,yaw);
     return true;
   }
@@ -428,6 +428,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     const D = this.def.dealer;
     return D ? { id: `${this.def.key}:dealer`, name: D.name, hub: D.hub, vehicle: this.label(), icon: this.def.icon, price: this.price(), owned: ownsVehicle(state, this.def.asset) } : null;
   }
+  private rideName() { return this.contract && this.contractBody ? "Sillage GT" : this.label(); }
   private label() { return specOf(this.def.asset)?.name ?? this.def.text.mine; }
   private price() { return specOf(this.def.asset)?.price ?? 0; }
 
@@ -889,7 +890,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
       id: `${this.def.key}:roadside`, primitive: 'work', label: 'Réparation de fortune', icon: '🔧', quiet: true,
       steps: [{ label: 'Tu bricoles le moteur…', primitive: 'work', seconds: ROADSIDE_SECONDS, then: () => this.roadsideDone() }],
     };
-    ctx.activities.start(spec, { place: this.label(), at: p });
+    ctx.activities.start(spec, { place: this.rideName(), at: p });
   }
   private roadsideDone() {
     const a = this.asset(); if (!a) return;
@@ -1491,7 +1492,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     // (the speed is not in the chip any more: the compact speedometer shows it, once: src/transport/speedo.ts. The chip keeps the vehicle and its condition.)
     const hp = this.hp(), tag = healthTag(hp);
     const trialSub = !this.trial || this.contract || this.errand ? null : !this.road.ok ? 'Essai à l’arrêt · frein à main du vendeur' : this.road.supervised ? (this.road.called ? 'Essai encadré · ramène-la au garage' : 'Essai encadré · un tour dans le quartier') : 'Essai sur route · reste dans le quartier';
-    this.card.show({ num: this.def.icon, title: `${this.label()}${tag ? ' · ' + tag : ''}`, sub: this.leaving ? 'Tu t’arrêtes pour descendre' : hp <= 0 ? 'Le moteur ne tourne plus : descends' : this.fx.hard > 0 ? 'Freinage fort' : trialSub ?? (ridePad.active ? '' : HINT), req: healthAlert(hp) });   // (the keys' hint means nothing under a thumb: none with the pad)
+    this.card.show({ num: this.def.icon, title: `${this.rideName()}${tag ? ' · ' + tag : ''}`, sub: this.leaving ? 'Tu t’arrêtes pour descendre' : hp <= 0 ? 'Le moteur ne tourne plus : descends' : this.fx.hard > 0 ? 'Freinage fort' : trialSub ?? (ridePad.active ? '' : HINT), req: healthAlert(hp) });   // (the keys' hint means nothing under a thumb: none with the pad)
   }
 
   private upright() {
@@ -1560,7 +1561,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   private collect(space: string, x: number, z: number, out: Target[]) {
     if (this.floor.length && space === 'street' && !this.driving && !this.entry && !this.exit) this.collectFloor(x, z, out);
     const m = this.vehicle, d = this.spec?.drive; if (!m || !this.hub || !d || this.entry || this.exit || this.returned) return;
-    if (this.driving) { if (space === this.space()) { const t = this.rideTarget; t.space = space; t.x = x; t.z = z; out.push(t); } return; }
+    if (this.driving) { if (space === this.space()) { const t = this.rideTarget; t.name = this.rideName(); t.space = space; t.x = x; t.z = z; out.push(t); } return; }
     if (space !== 'street' || Math.abs(this.st.x - x) > d.halfLength + this.def.reach || Math.abs(this.st.z - z) > d.halfLength + this.def.reach) return;
     // the target sits on the body's edge nearest to the player (a 4.5 m car is reached from its door, its boot…)
     const c = Math.cos(this.st.yaw), s = Math.sin(this.st.yaw), dx = x - this.st.x, dz = z - this.st.z;

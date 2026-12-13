@@ -9,7 +9,7 @@ import { DUEL, inTow, rivalPose } from './duel';
 import { current, K } from './contracts';
 
 const make = (kind: 'luxury' | 'taxi') => {
-  const g = buildVehicle(kind, { color: kind === 'luxury' ? 0xff570e : undefined, driver: true, lod: 'far' }).group;
+  const g = buildVehicle(kind, { color: kind === 'luxury' ? 0xff570e : undefined, driver: true, lod: 'near' }).group;
   g.add(contact(2.5, 5.3));
   return g;
 };
