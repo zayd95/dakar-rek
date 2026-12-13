@@ -19,11 +19,12 @@ export interface DriveState {
   odo: number;
   /** How far the brake has built up, 0…1: a hard stop eases in over a moment instead of biting at once (analog model). */
   brakeK?: number;
+  slip?: number;
 }
 export interface DriveInput {
   throttle: number; steer: number;
   /** Analog controls (src/transport/controls.ts): the speed to head for (m/s, negative = reverse), whether the driver is braking, how far « Accélérer » is open (0…1), reverse acceleration. */
-  target?: number; braking?: boolean; boost?: number; reverseAccel?: number;
+  slide?: boolean; target?: number; braking?: boolean; boost?: number; reverseAccel?: number;
 }
 
 /** Is a circle of radius r at (x, z) inside something solid? */
@@ -119,10 +120,18 @@ export function driveStep(s: DriveState, inp: DriveInput, d: DriveSpec, dt: numb
     : (s.speed / d.turnRadius) * s.steer * (1 - 0.45 * Math.min(1, Math.abs(s.speed) / d.maxSpeed));
   const yaw = s.yaw - yawRate * dt;
   const step = s.speed * dt;
-  const nx = s.x + Math.sin(yaw) * step, nz = s.z + Math.cos(yaw) * step;
+  // Positive steer turns the nose clockwise. The velocity vector lags it until grip returns.
+  if (inp.slide || s.slip) {
+    const targetSlip = inp.slide && s.speed > 5 ? s.steer * Math.min(.55, v0 / 30) : 0;
+    s.slip = (s.slip ?? 0) + (targetSlip - (s.slip ?? 0)) * (1 - Math.exp(-dt * (targetSlip ? 9 : 6)));
+    if (Math.abs(s.slip) < .0001) s.slip = 0;
+  }
+  const travel = yaw + (s.slip ?? 0);
+  const nx = s.x + Math.sin(travel) * step, nz = s.z + Math.cos(travel) * step;
   // already touching something (left against a wall, a car pulled up beside): it may creep out, not go deeper in
   const stuck = hits(d, s.x, s.z, s.yaw, blocked);
   if (stuck ? !hits(d, nx, nz, yaw, blocked, 0.4) : !hits(d, nx, nz, yaw, blocked)) { s.x = nx; s.z = nz; s.yaw = yaw; s.odo += Math.abs(step); return false; }
+  if (s.slip) s.slip = 0;
   // a contact. Which single axis is still free tells how the wall lies (the city's walls run along x or z), and so how squarely the vehicle met it
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const freeX = !stuck && !hits(d, nx, s.z, yaw, blocked), freeZ = !stuck && !freeX && !hits(d, s.x, nz, yaw, blocked);

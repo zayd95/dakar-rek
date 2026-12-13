@@ -21,3 +21,9 @@ Still experimental: no shared theft or multiplayer rewards, no moving traffic ta
 Run `node scripts/check-coast.mjs http://127.0.0.1:5173/ delivery` for a return trip. The touch accelerator drives through both borders. The debug rig places the vehicle at the handover, turns it for the return and aligns it at the workshop. This isolates checkpoint and wallet behaviour from steering. Use `fast` as another argument to skip screenshots. The before branch can take a disposable v6 test save through BASELINE_SAVE.
 
 To record just the WebGL canvas, set COAST_FRAMES to an empty output folder and run the same script without the delivery argument. Encode the numbered JPEGs at five samples per simulated second. The camera transition and acceleration come from the engine. This recording does not measure frame pacing.
+
+### Sillage GT
+
+At Nafi, choose Feu sur la Corniche to race Sira or Virée libre to explore. Both put you in the GT. Stay lined up behind Sira for a second to get a short boost. Brake into turns, use the horn to hold the crossing taxi and avoid contact. The rival follows a fixed course with corner speed limits. The taxi is a local encounter. Neither simulates citywide traffic. The sound button saves an engine-only preference in local storage. Contract handling and the loaner leave purchased cars unchanged.
+
+Run the touch harness with `node scripts/check-coast.mjs http://127.0.0.1:5173/ duel fast` to exercise boarding, engine mute, acceleration, rival progress and the first district transition. Finish and loss conditions are tested separately in tests/gt.test.ts. Run scripts/check-gt-audio.mjs with Node and CHROME set to a Chromium executable for the isolated engine mix comparison.

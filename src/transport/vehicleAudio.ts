@@ -46,6 +46,8 @@ export const PROFILES: Record<'sedan' | 'luxury' | 'suv' | 'moto' | 'sport', Eng
   // gears, a little more body under the note and more swell with the throttle; still under a car's level, a presence in the street, never over it
   sport: { start: 'start-car', startRate: 1.15, catchAt: 0.68, idle: 'moto-idle', rev: 'car-rev', idleRate: [1.25, 2.5], revRate: [1.3, 3.1], xf: [0.18, 0.5], gears: 6, level: 0.92, drive: 0.0175, swell: 0.7, hp: 150, lpIdle: 3000, lpTop: 6200, air: 4.5, excite: 0.5 },
 };
+export const GT_SOUND: EngineProfile = { ...PROFILES.luxury, startRate:.86, level:.55, drive:.012,
+  idleRate:[.69,.97], revRate:[.64,1.04], xf:[.36,.92], lpIdle:720, lpTop:1650, air:-4, excite:.07, swell:.66, gears:6 };
 export const profileFor = (kit: string): EngineProfile => PROFILES[(kit in PROFILES ? kit : 'sedan') as keyof typeof PROFILES];
 
 /**
@@ -92,6 +94,7 @@ const noise = (c: AudioContext) => noiseBuf ??= (() => { const b = c.createBuffe
 function driveCurve(drive: number): Float32Array<ArrayBuffer> { const n = 1025, c = new Float32Array(new ArrayBuffer(n * 4)); for (let i = 0; i < n; i++) c[i] = Math.tanh(drive * ((i / (n - 1)) * 2 - 1)) / Math.tanh(drive); return c; }
 
 class VehicleAudio {
+  gtMuted = false;
   /** Sounds asked for and played, by kind (the checks: nothing before a gesture, nothing when muted). */
   readonly count: Record<string, number> = { asked: 0, played: 0, door: 0, start: 0, brake: 0, tap: 0, impact: 0, horn: 0, unlock: 0, scrape: 0 };
   private bus: Bus | null = null;
@@ -207,6 +210,7 @@ class VehicleAudio {
 
   /** Engine start: the recorded ignition (the starter, the engine catching). Returns the second at which the engine catches in it (the loops fade in there). */
   start(prof: EngineProfile): number {
+    if (prof === GT_SOUND && this.gtMuted) return 0;
     const b = this.ready('start', 0.5); if (!b) return 0;
     const buf = this.bank.get(prof.start); if (buf) this.shot(b, prof.start, { dur: buf.duration, rate: prof.startRate, gain: IGNITION * prof.level, hp: prof.hp > 100 ? 160 : 70, lp: 3600, attack: 0.07, release: 0.6 });
     return prof.catchAt;
@@ -247,7 +251,7 @@ class VehicleAudio {
     lfo.frequency.value = 0.09; lfoG.gain.value = 0.006; lfo.connect(lfoG).connect(bed.gain);
     n2.connect(bedF).connect(bed).connect(b.gain);
     sIdle.start(t + delay, Math.random() * idle.duration); sRev.start(t + delay, Math.random() * rev.duration); n1.start(t + delay); n2.start(t + delay); lfo.start(t + delay);
-    gEng.gain.setTargetAtTime(prof.level * prof.drive, t + delay, 0.22);
+    gEng.gain.setTargetAtTime(prof === GT_SOUND && this.gtMuted ? 0 : prof.level * prof.drive, t + delay, 0.22);
     this.trafficK = 0;                                                          // the bed comes in with the traffic around (update)
     this.eng = { prof, sIdle, sRev, gIdle, gRev, lp, gEng, road, roadF, bed, srcs: [sIdle, sRev, n1, n2, lfo], rpm: 0.15, ready: t + delay };
     this.bedTimer = 7 + Math.random() * 8;
@@ -257,7 +261,8 @@ class VehicleAudio {
   update(dt: number, speed: number, maxSpeed: number, throttle: number) {
     const e = this.eng; if (!e || !this.bus) return;
     const c = this.bus.ctx, t = c.currentTime, P = e.prof;
-    const want = rpmOf(speed, maxSpeed, P.gears, throttle);
+    const gt = P === GT_SOUND;
+    const want = rpmOf(speed, maxSpeed, P.gears, throttle) * (gt ? .77 + .23 * throttle : 1);
     e.rpm += (want - e.rpm) * Math.min(1, dt * (want > e.rpm ? 5 : 3));
     const k = Math.max(0, Math.min(1, (e.rpm - 0.12) / 0.88)), lift = throttle <= 0 && Math.abs(speed) > 4;       // off the throttle at speed: the engine brakes, the note closes up
     e.sIdle.playbackRate.setTargetAtTime(P.idleRate[0] + (P.idleRate[1] - P.idleRate[0]) * k, t, 0.05);
@@ -268,7 +273,7 @@ class VehicleAudio {
     e.lp.frequency.setTargetAtTime((P.lpIdle + (P.lpTop - P.lpIdle) * k) * (lift ? 0.6 : 0.75 + 0.15 * load) * (this.cabin ? 0.75 : 1), t, 0.08);
     // quiet by design: the level hardly follows the revs (they are heard in the pitch and the tone), only the throttle and the speed lift it a little; the cabin of a car shuts most of it out
     const swell = (1 + P.swell * (0.45 * e.rpm + 0.55 * load)) * (lift ? 0.78 : 1), cab = this.cabin ? CABIN : 1;
-    e.gEng.gain.setTargetAtTime(swell * P.level * P.drive * cab, t, 0.08);
+    e.gEng.gain.setTargetAtTime(swell * P.level * P.drive * cab * (gt ? this.gtMuted ? 0 : .4 + .6 * load : 1), t, gt ? .16 : .08);
     const v = Math.min(1, Math.abs(speed) / Math.max(0.1, maxSpeed));
     e.road.gain.setTargetAtTime(0.022 * v * v * (this.cabin ? 0.5 : 1), t, 0.1); e.roadF.frequency.setTargetAtTime(240 + 760 * v, t, 0.1);
     // the city's traffic noise only where there IS traffic (`traffic`: 0 on an empty road, 1 in a busy street), never a constant roar; and its far-off horns with it

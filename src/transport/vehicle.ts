@@ -92,7 +92,12 @@ export class Vehicle {
    * a motorbike leaning into the turn — the kit's animateVehicle, near model only. Returns the model's lean (rad).
    */
   animate(speed: number, steer: number, dt: number): number {
-    animateVehicle(this.model, speed, -steer * 0.6, dt);
+    const wheels = this.model.userData.gtWheels as THREE.Object3D[] | undefined;
+    if (wheels) for (const wheel of wheels) {
+      wheel.rotation.order='YXZ';
+      wheel.rotation.x += speed * dt / .39;
+      if (wheel.name.endsWith('F')) wheel.rotation.y = -.48 * steer;
+    } else animateVehicle(this.model, speed, -steer * 0.6, dt);
     return (this.model.userData.kitAnim as { lean?: number } | undefined)?.lean ?? 0;
   }
 

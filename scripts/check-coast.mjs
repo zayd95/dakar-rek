@@ -33,9 +33,16 @@ try {
       fs.readFileSync(process.env.BASELINE_SAVE, 'utf8'),
     );
   }
-  await page.goto(base + '?debug&touch&heure=17&meteo=soleil' + (before ? '&argent=99999999' : '&coast'), {
-    waitUntil: 'domcontentloaded',
-  });
+  await page.goto(
+    base +
+      '?debug&touch&heure=' +
+      (process.argv.includes('duel') ? '18.05' : '17') +
+      '&meteo=soleil' +
+      (before ? '&argent=99999999' : '&coast'),
+    {
+      waitUntil: 'domcontentloaded',
+    },
+  );
   await page.waitForFunction(() => window.__dakar?.pos?.().hub, null, { polling: 250 });
   const step = (n) => page.evaluate((n) => window.__dakar.step(0.05, n), n);
   const car = () => page.evaluate(() => window.__dakar.berline.at());
@@ -61,7 +68,9 @@ try {
       d.berline.place(-57, 79, 0);
     });
   if (!before)
-    await page.waitForFunction(() => !!window.__dakar.three.scene.getObjectByName('Atelier_v1_LOD0'), null, { polling: 250 });
+    await page.waitForFunction(() => !!window.__dakar.three.scene.getObjectByName('Atelier_v1_LOD0'), null, {
+      polling: 250,
+    });
   await step(4);
   await shot('walk');
   if (!before) {
@@ -69,6 +78,40 @@ try {
     await step(1);
     await page.waitForTimeout(400);
     if (!process.argv.includes('fast')) await page.screenshot({ path: 'after-offers.jpg', quality: 90 });
+    if (process.argv.includes('duel')) {
+      const capture = async (name) => {
+        const data = await page.evaluate(() => {
+          window.__dakar.render();
+          return document.querySelector('#c').toDataURL('image/jpeg', 0.94).split(',')[1];
+        });
+        (await import('node:fs')).writeFileSync(name + '.jpg', Buffer.from(data, 'base64'));
+      };
+      await page.getByText('Feu sur la Corniche', { exact: true }).first().tap();
+      await step(8);
+      await capture('entry');
+      await step(48);
+      assert.ok((await car()).driving);
+      assert.ok(await page.evaluate(() => window.__dakar.three.scene.getObjectByName('SillageGT')));
+      await page.getByText('Son moteur', { exact: true }).tap();
+      assert.equal(await page.evaluate(() => localStorage.getItem('ow2.engine')), 'off');
+      const g = await touch.centre('#ridepad .rp-gas');
+      await touch.down(1, g.x, g.y);
+      await step(32);
+      console.log('launch', await car());
+      await capture('launch');
+      await step(10);
+      console.log('sprint', await car());
+      await page.screenshot({ path: 'duel.jpg' });
+      await step(28);
+      await touch.up(1);
+      console.log('crossing', await car());
+      assert.equal(await page.evaluate(() => window.__dakar.pos().hub), 'corniche');
+      assert.ok(await page.evaluate(() => window.__dakar.state.data.counters['ow2.rival'] > 30));
+      await capture('fann');
+      assert.deepEqual(errors, []);
+      await browser.close();
+      process.exit(0);
+    }
     await page.getByText('Le dernier colis', { exact: true }).first().tap();
     await step(6);
     await shot('pickup');

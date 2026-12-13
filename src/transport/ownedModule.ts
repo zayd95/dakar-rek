@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { gtDrive, loadAt } from './gt';
+import { GT_SOUND } from './vehicleAudio';
 import type { HubId } from '../core/types';
 import type { GameCtx, GameModule } from '../game/modules';
 import type { Collider, HubWorld } from '../world/types';
@@ -290,9 +292,18 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   private trial = false;
   // Offline contract cars share the dealer loan controls and seats, never the parking ledger.
   private contract: string | null = null;
+  contractBody?: () => THREE.Group;
+  private surge = 0;
+  private impulse = 0;
+  contractEvent(kind:'boost'|'bump'|'reset') {
+    if (!this.contract || !this.driving) return;
+    if (kind==='boost') this.surge=1.25;
+    else if (kind==='reset') {this.surge=0;this.st.speed=0;this.st.slip=0;this.st.steer=0;this.ctl.reset()}
+    else {this.surge=0;this.st.speed*=.52;this.vehicle?.jolt(.07,.05,.04);driveFeel.crash(.52,Math.abs(this.st.speed))}
+  }
   lendForContract(id:string,x:number,z:number,yaw:number,seed=0) {
     if(!this.hub || this.vehicle || this.trial || ownsVehicle(this.ctx.state,this.def.asset)) return false;
-    this.contract=id; this.seed=seed;
+    this.contract=id; this.seed=seed;this.surge=0;this.impulse=0;
     this.trial=true;
     this.road={ok:true,supervised:false,line:'',saidHeld:false,saidEdge:false,t:0,called:false};
     this.parkedTarget.name=id==='mirage:01'?'Mirage · berline':'Atelier Sillage';
@@ -301,7 +312,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
   }
   contractCar(){
     return this.contract && this.vehicle && this.hub ? {id:this.contract,hub:this.hub.id,x:this.st.x,z:this.st.z,
-      yaw:this.st.yaw,speed:this.st.speed,driving:this.driving} : null;
+      yaw:this.st.yaw,speed:this.st.speed,slip:this.st.slip??0,surge:this.surge,driving:this.driving} : null;
   }
   boardContract(){
     if(!this.contract || !this.vehicle || this.driving || this.entry || this.exit ||
@@ -529,8 +540,16 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     const cmd: DriveCmd = ridePad.active
       ? { fwd: ridePad.gasAmount, steer: ridePad.steer, boost: ridePad.boostOn, brake: ridePad.brake }
       : { fwd: pressed('KeyW', 'ArrowUp') ? 1 : 0, steer: mv.x, boost: pressed('ShiftLeft', 'ShiftRight'), brake: pressed('KeyS', 'ArrowDown') };
-    const drv = scaledDrive(this.spec.drive, this.hp());                              // a worn car is slower (the same object when whole: the physics are untouched)
+    const baseDrive = scaledDrive(this.spec.drive, this.hp());
+    this.surge=Math.max(0,this.surge-dt);
+    if(this.contract && cmd.fwd>0)cmd.fwd=Math.min(1,Math.sqrt(cmd.fwd)*1.15);
+    const drv = this.contract ? gtDrive(baseDrive,cmd,this.st.speed,this.surge>0) : baseDrive;                              // a worn car is slower (the same object when whole: the physics are untouched)
     const input = this.leaving ? stopping() : this.ctl.update(dt, cmd, this.st.speed, drv, moto ? 'paddle' : true);
+    if(this.contract && !this.leaving) {
+      input.slide=cmd.brake && Math.abs(cmd.steer)>.28 && this.st.speed>7;
+      if (this.surge>0 && !cmd.brake && cmd.fwd>.1) input.target=drv.maxSpeed;
+      this.impulse += (Math.min(1,Math.abs(this.st.speed)/31) + (this.surge>0?.28:0) - this.impulse)*(1-Math.exp(-dt*5));
+    }
     if (moto) { const want = this.ctl.paddling ? 'RidePaddle' : this.spec.driver.clip ?? 'Ride'; if (m.driverSeat.clip !== want) m.driverSeat.clip = want; }   // pushing it backwards: both feet on the ground; riding, the seat's own pose (the sport bike's tucked 'RideSport')
     const held = this.trial && !this.road.ok;                                     // « essai à l'arrêt »: the engine runs, the car stays in its bay
     const rev = held ? Math.max(cmd.fwd, cmd.boost ? 1 : 0) : 0;
@@ -568,10 +587,10 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     // sound and feel: the engine follows the speed, a hard brake squeals and dips the camera a little, the horn is held
     // (the squeal is judged against the brakes this was mixed with, 7.6 m/s²: the stronger brakes of today stop shorter, they are not louder; a full stop sounds as it did)
     const bi = brakeIntensity((-this.st.accel * Math.sign(this.st.speed || 1) * BRAKE_AS_MIXED) / Math.max(1, drv.brake), v0);
-    if (bi > 0.05 && input.throttle !== 0) { vehicleAudio.brake(bi); if (bi > 0.3) this.fx.hard = 0.6; }
-    if (!vehicleAudio.running && this.hp() > 0) vehicleAudio.run(profileFor(this.def.sound ?? this.def.kit));       // the first tap may come after getting in: the engine joins then (never for a dead car)
+    if (bi > 0.05 && input.throttle !== 0) { vehicleAudio.brake(this.contract ? bi*.3 : bi); if (bi > 0.3) this.fx.hard = 0.6; }
+    if (!vehicleAudio.running && this.hp() > 0) vehicleAudio.run(this.contract ? GT_SOUND : profileFor(this.def.sound ?? this.def.kit));       // the first tap may come after getting in: the engine joins then (never for a dead car)
     vehicleAudio.cabin = this.insideCar();                                                       // the wheel view of a car: its own engine is heard through the cabin
-    if (vehicleAudio.running) vehicleAudio.update(dt, this.st.speed, drv.boostSpeed ?? drv.maxSpeed, held ? rev : input.throttle);
+    if (vehicleAudio.running) vehicleAudio.update(dt, this.st.speed, drv.boostSpeed ?? drv.maxSpeed, held ? rev : this.contract ? loadAt(this.st.accel,input.throttle,this.st.speed) : input.throttle);
     // the car's radio (src/transport/radio.ts): scheduled while the player is at the wheel, under the engine when accelerating, lowered by the horn and the phone
     if (!moto) radio.update(vehicleAudio.radioBus(), { throttle: held ? rev : Math.max(0, ('target' in input ? (input.target ?? 0) / (drv.boostSpeed ?? drv.maxSpeed) : input.throttle)), horn: vehicleAudio.honking, phone: ctx.mode() === 'menu' });
     ridePad.onHorn(this, this.hornEvent);                                         // the button tells the horn at once; this frame is the safety net (a key, a missed « up »)
@@ -945,10 +964,11 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (seat) this.cam.seat(Math.max(dt, real), cam, m.body, seat.eye, cam.aspect < 1 ? SEAT_PITCH_PORTRAIT : SEAT_PITCH, drag, m.pose);
     else this.cam.update(Math.max(dt, real), cam, m.pose, m.bounce, a, drag, this.hub?.colliders ?? [], Math.min(1, Math.abs(this.st.speed) / Math.max(1, scaledDrive(this.spec.drive!, this.hp()).boostSpeed ?? this.spec.drive!.maxSpeed)), CAM_CHASE);
     this.feel(cam, Math.max(dt, real), !!a.inside);
+    if(this.contract && a.id==='chase') cam.rotateZ(-this.st.steer*this.impulse*.034);
     m.setCockpit(!!a.inside);                                  // a body not made to be seen from inside is not drawn in that view
     this.eyeAt(m, !!a.inside);                                 // nor its own cabin (seats, lining): the interior stands in for them
     // at the wheel on a phone held upright (narrow field of view): a wider vertical angle so the road shows above the dashboard; the page's own angle comes back outside
-    const base = fovFor(cam.aspect * 1000, 1000), want = a.inside && cam.aspect < 1 ? INSIDE_FOV_PORTRAIT : base;
+    const base = fovFor(cam.aspect * 1000, 1000), want = a.inside && cam.aspect < 1 ? INSIDE_FOV_PORTRAIT : base + (this.contract && a.id==='chase' ? -4+this.impulse*13 : 0);
     if (Math.abs(cam.fov - want) > 0.01) { cam.fov = want; cam.updateProjectionMatrix(); }
     this.fovSet = want !== base;
     this.nearAt(cam, !!seat);
@@ -1236,7 +1256,8 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     if (!this.spec || !this.hub) return;
     this.setSolid(false);
     this.vehicle?.dispose();
-    const m = new Vehicle(this.spec, `${this.hub.id}:${this.def.space}`, 1, this.seed || this.def.seed());
+    const spec = this.contract && this.contractBody ? {...this.spec,build:this.contractBody} : this.spec;
+    const m = new Vehicle(spec, `${this.hub.id}:${this.def.space}`, 1, this.seed || this.def.seed());
     m.group.name = `${this.def.key}:mine`;
     this.st = newDriveState(x, z, yaw);
     m.place(x, z, yaw, 0, 0, 0, 0);
@@ -1279,7 +1300,7 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     m.setRidden(true);
     this.cam.begin(ctx.camera, m.pose); this.camMs = 0;
     // the door shuts, the engine cranks and catches, the camera settles a little
-    const prof = profileFor(this.def.sound ?? this.def.kit);
+    const prof = this.contract ? GT_SOUND : profileFor(this.def.sound ?? this.def.kit);
     if (this.def.kit !== 'moto' && doorSound) vehicleAudio.door(false);
     const dead = this.hp() <= 0;
     const catches = dead ? 0 : vehicleAudio.start(prof);

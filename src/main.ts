@@ -217,7 +217,8 @@ const input = new Input(canvas);
 const hud = new Hud(document.getElementById('ui')!, input);
 const coast = params.has('coast') && import.meta.env.VITE_MULTIPLAYER !== 'true' && import.meta.env.VITE_OWNER_SHOWCASE !== '1';
 if (coast) {
-  const { coastModule } = await import('./coast/module');
+  const { coastModule,loadCoupe } = await import('./coast/module');
+  await loadCoupe().catch(()=>console.warn('Sillage GT unavailable, using loaner'));
   MODULES.push(coastModule);
   if (store) store = new (await import('./core/scopedStorage')).ScopedStorage(store,'ow2.v1.');
 }
@@ -401,7 +402,7 @@ const extra = new THREE.Group(); scene.add(extra);
 let mode: 'play' | 'menu' | 'busy' | 'scene' = 'play';
 /** Set once the module context (`ctx`, below) exists. */
 let ctxReady = false;
-let hourOverride: number | null = TEST.hour;
+let hourOverride: number | null = TEST.hour ?? (coast ? 18.05 : null);
 /** Checks: days moved forward on the city's calendar (the vehicles economy's debts and once-a-day errands are dated by city day). */
 let dayShift = 0;
 /** Walkable interiors of this hub, and the one the player is in. */

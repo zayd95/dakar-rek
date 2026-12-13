@@ -173,3 +173,7 @@ Original procedural geometry and PBR colours created for Dakar Rek. The metre-sc
 | atelier1.glb | 148 | 15,328 | Low |
 
 Five material primitives each. Collision is a shared 6 × 4 m box. Placement and cultural review pending.
+
+### Sillage GT
+
+Original coastal loan coupe generated with Blender 4.3.2. Rebuild with `blender -b -t 2 -P assets-src/coast/sillage.py -- public/assets/coast`. The runtime batches wheel materials, animates the driver door and four wheels, and adds a generated plate and static reflection map. The existing vehicle kit remains the fallback.
