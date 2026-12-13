@@ -1,3 +1,4 @@
+import { palmFrond } from './palmFrond';
 import * as THREE from 'three';
 import type { Batch } from './batch';
 import { pirogue } from './city';
@@ -193,23 +194,15 @@ function table(b: Batch, x: number, y: number, z: number) {
   b.box(0.1, 0.68, 0.1, x, y, z, 0xd9d6cc);
   b.box(0.82, 0.05, 0.82, x, y + 0.68, z, 0xf2f0e9);
 }
-/** A palm frond from the crown (tx, ty, tz) out toward `a`: rising a little, then drooping to its tip, broad in the middle; both faces. */
-function frond(b: Batch, tx: number, ty: number, tz: number, a: number, s: number, color: number) {
-  const b0: V3 = [-0.08 * s, 0, 0.2 * s], b1: V3 = [0.08 * s, 0, 0.2 * s], m0: V3 = [-0.36 * s, 0.22 * s, 1.7 * s], m1: V3 = [0.36 * s, 0.22 * s, 1.7 * s], tip: V3 = [0, -1.15 * s, 3.4 * s];
-  const tri = [[b0, b1, m0], [b1, m1, m0], [m0, m1, tip]], pos: number[] = [];
-  for (const [p, q, r] of tri) pos.push(...p, ...q, ...r, ...p, ...r, ...q);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  b.geometry(g, color, tx, ty, tz, a);
-}
 /**
  * A coconut palm standing at (x, y, z), `s` its size: a tall trunk leaning a little (bark in `trunks`), its fronds drooping from the crown (`leaves`).
- * `R` is its own random sequence (never the hub's). About 56 triangles with six fronds.
+ * `R` is its own random sequence (never the hub's). About 92 triangles with six fronds.
  */
 export function palmTree(k: { leaves: Batch; trunks: Batch }, x: number, y: number, z: number, s: number, R: () => number, fronds = 6) {
   const h = 7.2 * s, ax = (R() - 0.5) * 0.26, az = (R() - 0.5) * 0.26;
   k.trunks.cyl(0.16 * s, 0.24 * s, h, x, y, z, 0x8a6d4a, 5, [ax, 0, az]);
   const tx = x - h * Math.cos(ax) * Math.sin(az), ty = y + h * Math.cos(ax) * Math.cos(az), tz = z + h * Math.sin(ax);
-  for (let f = 0; f < fronds; f++) frond(k.leaves, tx, ty - 0.1, tz, (f / fronds) * Math.PI * 2 + R() * 0.5, s, f % 2 ? 0x2f7f3e : 0x3d9450);
+  for (let f = 0; f < fronds; f++) palmFrond(k.leaves, tx, ty - 0.1, tz, (f / fronds) * Math.PI * 2 + R() * 0.5, s, f % 2 ? 0x2f7f3e : 0x3d9450);
 }
 /**
  * A beach restaurant's shack (photo 2: « RESTO MAMA »): painted walls on three sides, open to the sea (+z), a counter, a tin roof sloping back with its

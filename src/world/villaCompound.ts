@@ -1,3 +1,4 @@
+import { palmFrond } from './palmFrond';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Batch } from './batch';
@@ -424,12 +425,10 @@ export function drawPalm(d: Draw, x: number, z: number, sc: number, turn: number
   const h = 6.2 * sc;
   for (let k = 0; k < 3; k++) d.cyl(trunks, 0.17 * sc + (2 - k) * 0.03, 0.2 * sc + (2 - k) * 0.035, h / 3 + 0.05, x + k * 0.04, Y + (k * h) / 3, z, k === 1 ? c.bark2 : c.bark, 6);
   const tx = x + 0.12, tz = z, ty = Y + h, top = f.p(tx, tz);
-  const asDrawn = f.facing === 'south' && !f.mirror;
-  for (let k = 0; k < (lite ? 7 : 10); k++) {
-    const a = turn + (k / (lite ? 7 : 10)) * Math.PI * 2, len = 3.3 * sc, r = len * 0.45;
-    // (the flagship's fronds measured from its crown in the hub, as they always were; in another frame, from the plan)
-    const q = asDrawn ? { x: top.x + Math.sin(a) * r, z: top.z + Math.cos(a) * r } : f.p(tx + Math.sin(a) * r, tz + Math.cos(a) * r);
-    leaves.box(0.7 * sc, 0.1 * sc, len, q.x, ty - 0.35 * sc - (k % 2) * 0.25, q.z, k % 2 ? c.frond2 : c.frond, f.rot(a));
+  const n = lite ? 7 : 10;
+  for (let k = 0; k < n; k++) {
+    const a = turn + (k / n) * Math.PI * 2;
+    palmFrond(leaves, top.x, ty, top.z, f.rot(a), sc * 0.94, k % 2 ? c.frond2 : c.frond, k % 2 ? 0.56 : 0);
   }
   leaves.blob(0.42 * sc, top.x, ty - 0.1, top.z, c.heart, 1, 0);
   d.canopies.push({ x: top.x, z: top.z, r: 3.2 * sc, y0: ty - 0.8 * sc, y1: ty + 0.3 * sc });

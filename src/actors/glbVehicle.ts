@@ -89,7 +89,7 @@ export function prepare(scene: THREE.Object3D, interior = false): Prepared {
     const m = o as THREE.Mesh;
     if (m.isMesh) {
       m.material = Array.isArray(m.material) ? m.material.map(lambert) : lambert(m.material);
-      m.castShadow = true; m.userData.shared = true;
+      m.castShadow = m.receiveShadow = true; m.userData.shared = true;
       const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; drawCalls++;
     }
     if (/^axle_/.test(o.name)) wheels.push({ id: o.name.slice(5), r: o.userData.r ?? 0.3, steer: !!o.userData.steer });
@@ -150,7 +150,7 @@ function farModel(scene: THREE.Object3D): THREE.Object3D | null {
   for (const [mat, gs] of byMat) {
     const merged = mergeGeometries(gs, false); for (const g of gs) g.dispose();
     if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, mat); mesh.name = mat.name === 'paint' ? 'far_paint' : 'far_trim'; mesh.castShadow = true; mesh.userData.shared = true;
+    const mesh = new THREE.Mesh(merged, mat); mesh.name = mat.name === 'paint' ? 'far_paint' : 'far_trim'; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.shared = true;
     far.add(mesh);
   }
   return far;
@@ -161,7 +161,7 @@ function coarse(far: THREE.Object3D): THREE.Object3D {
   const out = new THREE.Group(); out.name = 'far2';
   for (const c of far.children) {
     const m = c as THREE.Mesh; if (!m.isMesh) continue;
-    const mesh = new THREE.Mesh(clustered(m.geometry, CLUSTER), m.material); mesh.name = m.name; mesh.castShadow = true; mesh.userData.shared = true;
+    const mesh = new THREE.Mesh(clustered(m.geometry, CLUSTER), m.material); mesh.name = m.name; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.shared = true;
     out.add(mesh);
   }
   return out;

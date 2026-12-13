@@ -1,3 +1,5 @@
+import { configureSun, lightStreet } from './world/sunlight';
+import { contact } from './world/contact';
 import './ui/style.css';
 import * as THREE from 'three';
 import { turnStep } from './core/turn';
@@ -181,7 +183,7 @@ const camera = new THREE.PerspectiveCamera(58, 1, 0.3, 700);
 const sky = new Sky(); scene.add(sky.mesh);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a60, 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true;
-sun.shadow.camera.left = -60; sun.shadow.camera.right = 60; sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60; sun.shadow.camera.far = 220; sun.shadow.bias = -0.0005;
+const footShade=contact(1.12,.85,true); scene.add(footShade);
 scene.add(sun, sun.target);
 /** Ceiling light of the interior the player is in. Only in the scene while indoors: outdoors every surface would pay for it. */
 const roomLight = new THREE.PointLight(0xffd9a0, 0, 9, 1.6);
@@ -189,6 +191,7 @@ const roomLight = new THREE.PointLight(0xffd9a0, 0, 9, 1.6);
 function applyQuality() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, QUAL[quality].pr));
   renderer.shadowMap.enabled = QUAL[quality].shadow > 0; sun.castShadow = QUAL[quality].shadow > 0;
+  configureSun(sun,QUAL[quality].shadow);
   setAnimShadows(QUAL[quality].shadow > 0);                 // (without a shadow pass a body out of the view is unseen: animated like a hidden one)
   if (QUAL[quality].shadow) { sun.shadow.mapSize.set(QUAL[quality].shadow, QUAL[quality].shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
@@ -212,11 +215,19 @@ window.visualViewport?.addEventListener('resize', queueResize);
 // ------------------------------------------------------------------ game objects
 const input = new Input(canvas);
 const hud = new Hud(document.getElementById('ui')!, input);
+const coast = params.has('coast') && import.meta.env.VITE_MULTIPLAYER !== 'true' && import.meta.env.VITE_OWNER_SHOWCASE !== '1';
+if (coast) {
+  const { coastModule,loadCoupe } = await import('./coast/module');
+  await loadCoupe().catch(()=>console.warn('Sillage GT unavailable, using loaner'));
+  MODULES.push(coastModule);
+  if (store) store = new (await import('./core/scopedStorage')).ScopedStorage(store,'ow2.v1.');
+}
 const saved = loadSave(store);
 /** A save written by an older client lost the debts, the rides' record, the player's days or the streak: they were taken back from the extras backup (said once, below). */
 const restored = [...restoredExtras];
-const isNewGame = !saved;
+const isNewGame = !saved && !coast;
 const state = new GameState(saved ?? newSave());
+if (coast && !saved) state.place('almadies',-55,79,0);
 if (TEST.money !== null && state.wallet < TEST.money) state.addMoney(TEST.money - state.wallet, 'Test');
 const presence = new PresenceClient(loadProfile(store, state.data.guestId), import.meta.env.VITE_MULTIPLAYER === 'true', import.meta.env.VITE_PRESENCE_URL);
 presence.setAppearance(state.data.appearance ? encodeAppearance(state.data.avatar, state.data.appearance) : null, false);   // the studio's look travels with the connection (servers that relay it)
@@ -391,7 +402,7 @@ const extra = new THREE.Group(); scene.add(extra);
 let mode: 'play' | 'menu' | 'busy' | 'scene' = 'play';
 /** Set once the module context (`ctx`, below) exists. */
 let ctxReady = false;
-let hourOverride: number | null = TEST.hour;
+let hourOverride: number | null = TEST.hour ?? (coast ? 18.05 : null);
 /** Checks: days moved forward on the city's calendar (the vehicles economy's debts and once-a-day errands are dated by city day). */
 let dayShift = 0;
 /** Walkable interiors of this hub, and the one the player is in. */
@@ -437,16 +448,10 @@ function updateLighting(hour: number) {
   sky.overcast(weatherNow.cloud, isNight);                               // the day's weather (src/city/weather.ts)
   (scene.background as THREE.Color).copy(sky.horizon); (scene.fog as THREE.Fog).color.copy(sky.horizon);
   (scene.fog as THREE.Fog).near = (isNight ? 40 : 60) * (1 - 0.5 * weatherNow.rain); (scene.fog as THREE.Fog).far = (isNight ? 240 : 320) * (1 - 0.45 * weatherNow.rain);
-  // Moonlight at night: cool, from high up, so streets still read.
-  const ld = isNight ? new THREE.Vector3(-0.35, 0.85, 0.3).normalize() : new THREE.Vector3(sunDir.x, Math.max(0.22, sunDir.y), sunDir.z).normalize();
-  sun.position.copy(pos).addScaledVector(ld, 90); sun.target.position.copy(pos);
-  sun.intensity = (isNight ? 0.55 : 0.8 + 1.5 * d) * (1 - 0.72 * weatherNow.cloud);
-  sun.color.set(isNight ? 0x9fb4ff : 0xfff1dc).lerp(new THREE.Color(0xffa45c), isNight ? 0 : low * 0.85);
-  // at night the sky's light on the ground is a little stronger and less blue than it was (0.75, 0x5a6ea8): the road reads grey against the darker
-  // walls, its markings and kerbs out of it (LD2.0-A night roads); the headlights and the lamps' pools do the rest (src/transport/headlightPool.ts)
-  hemi.intensity = isNight ? 0.9 : 0.7 + 0.35 * d;
-  hemi.color.copy(isNight ? NIGHT_SKY : sky.zenith.clone().lerp(new THREE.Color(0xffffff), 0.55 - 0.25 * weatherNow.cloud));
-  hemi.groundColor.set(isNight ? 0x2a2620 : 0x9a7a52).multiplyScalar(1 - 0.35 * weatherNow.wet);
+  lightStreet(sun,hemi,pos,sunDir,isNight?NIGHT_SKY:sky.zenith,isNight,d,low,weatherNow.cloud,weatherNow.wet);
+  footShade.visible=!inside && !seated && (player.group.visible || !!playerBody?.group.visible);
+  footShade.position.copy(pos); footShade.position.y+=.014;
+  footShade.rotation.y=facing;
   renderer.toneMappingExposure = isNight ? 1.3 : 1.0;
   if (inside) {
     // indoors: the sun only comes through the shutters; the ceiling light does the work
@@ -643,7 +648,7 @@ function* loadHubSteps(id: HubId, at: { x: number; z: number; yaw: number } | un
     yield* pause('swap frame');
   }
   crowd = new Crowd(w, rand, QUAL[quality].crowd); traffic = new DecorativeTraffic(w, rand, QUAL[quality].traffic);
-  extra.add(crowd.group, traffic.group);
+  extra.add(crowd.group, traffic.group, crowd.shade, traffic.shade);
   if (early) yield* pause('crowd + traffic');
   apprentices = humanoidReady() ? w.rapides.map(car => { const a = new Apprentice(id, rand); a.attach(car); return a; }) : [];
   for (const car of traffic.rapides()) { if (!humanoidReady()) break; const a = new Apprentice(id, rand, true); a.attach(car); apprentices.push(a); }
@@ -1495,6 +1500,7 @@ let needTarget: { name: string; x: number; z: number } | null = null;
  * otherwise it waits in the Carnet.
  */
 function goalLine(hour: number): string | null {
+  if (coast) return missionTarget()?.hint ?? null;
   if (!world) return null;
   const here = suggestionHere(rel, state, world.id, hour, id => !!npcLife.where(id)?.here);
   const ev = eveningLine(ctx, false), fighter = arenaFighter.pending();   // tonight's gala before any lead, the welcome too

@@ -1,3 +1,4 @@
+import { palmFrond } from './palmFrond';
 import * as THREE from 'three';
 import type { HubId } from '../core/types';
 import { rng, pick } from '../core/rng';
@@ -187,7 +188,7 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
   const facadeMat = addGrain(new THREE.MeshLambertMaterial({ map: tex.map, vertexColors: true, emissive: 0xffc070, emissiveMap: tex.glow, emissiveIntensity: 0 }), 0.7, 1, true) as THREE.MeshLambertMaterial;
   const plainMat = addGrain(new THREE.MeshLambertMaterial({ vertexColors: true }), 1, 1);
   // concrete paving: Higgsfield texture #21 (paving v2, regular 4 × 4 slabs of 50 cm per 2 m repeat)
-  const paveMat = addGrain(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 1, false, generatedTexture('paving'), 2);
+  const paveMat = addGrain(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 1, false, generatedTexture('paving'), 2, 0.012);
   // raw breeze-block walls: Higgsfield texture #50 (2:1 hollow cement blocks), 3 blocks × 6 courses per repeat = 1.2 m (40 × 20 cm)
   // relief (last argument, metres) only where it reads and covers little of the screen: walls, roofs, tin, trunks, the
   // ring; not on the ground, paving, asphalt or tiers, which fill most of the frame for little visible gain
@@ -197,7 +198,7 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
   const metal = new Batch();
   // Higgsfield batch 3 textures (8 Oct; prompts, ids and seam checks in assets-src/references/PROVENANCE.md)
   const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true });
-  const asphalt = new Batch(), asphaltMat = addGrain(lam(), 0.5, 1, false, generatedTexture('asphalt'), 3);              // #27, 3 m
+  const asphalt = new Batch(), asphaltMat = addGrain(lam(), 0.5, 1, false, generatedTexture('asphalt'), 3, 0.009);              // #27, 3 m
   const tileRoof = new Batch(), tileRoofMat = addGrain(lam(), 0.4, 1, false, generatedTexture('clay_tiles'), 1.8, 0.04);       // #29, 6 rows of 30 cm
   const tin = new Batch(), tinMat = addGrain(lam(), 0.3, 1, false, generatedTexture('corrugated_rusty'), 1.2, 0.015);           // #26, rusty sheet
   const trunks = new Batch(), trunkMat = addGrain(lam(), 0.4, 1, false, generatedTexture('palm_trunk'), 1, 0.006);              // #49, palm bark
@@ -437,12 +438,12 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
     const h = 6.2 * s;
     for (let k = 0; k < 2; k++) trunks.cyl(0.2 * s + (1 - k) * 0.06, 0.26 * s + (1 - k) * 0.06, h / 2 + 0.05, x, 0.1 + (k * h) / 2, z, k % 2 ? 0x9a7b55 : whitewash ? 0xf1eee6 : 0x8a6d4a, 5);
     const top = 0.1 + h;
-    canopies.push({ x, z, r: 3.3 * s, y0: top - 0.7 * s, y1: top + 0.3 * s });
+    canopies.push({ x, z, r: 3.4 * s, y0: top - 1.35 * s, y1: top + 1.25 * s });
+    // Keep the eight original random draws so dressing, traffic and collision positions stay stable.
     for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + R() * 0.5;
-      const len = 3.4 * s;
-      // each frond: two boxes drooping outward
-      leaves.box(0.75 * s, 0.1 * s, len, x + Math.sin(a) * len * 0.45, top - 0.3 * s, z + Math.cos(a) * len * 0.45, k % 2 ? 0x2f7f3e : 0x3d9450, a);
+      const variation = R(), a = k * Math.PI / 4 + variation * 0.46;
+      palmFrond(leaves, x, top, z, a, s * (0.85 + variation * 0.15), k % 2 ? 0x487638 : 0x37643b, variation * 0.4);
+      if (!lite && k % 2 === 0) palmFrond(leaves, x, top, z, a + 0.55, s * 0.67, 0x709643, 1.08);
     }
     leaves.blob(0.45 * s, x, top - 0.1, z, 0x6b5a2a, 1, 0);
   };

@@ -7,7 +7,7 @@ import { buildVillaCompound } from '../src/world/villaCompound';
 /**
  * LD2.0-D round 2, lane R2-E: the Almadies villa kit (src/kits/almadiesVilla.ts). The villa as it stands on its lot stays exactly as it was:
  * tests/fixtures/villaCompoundOwn.json is the digest (tests/helpers/compoundDigest.ts) of everything the compound drew on its lot once the main entrance
- * was built (commit « the main entrance », before the kit), at both qualities.
+ * was built (commit « the main entrance », before the kit), at both qualities. Open World 2 updated the two leaves hashes for the folded fronds only.
  */
 stubCanvas();
 const FIX = 'tests/fixtures/villaCompoundOwn.json';

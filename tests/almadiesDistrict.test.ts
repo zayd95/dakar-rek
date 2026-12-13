@@ -134,6 +134,7 @@ describe('the district in the hub', () => {
     expect(fixture.base).toBe('playable-20261107');
     // the night street's beach (src/world/nightStreet.ts) is not the district's: the fixture leaves it out too, rectangle for rectangle (taken again with the district switched off, with them)
     for (const r of [...Object.values(NIGHT_RECTS), ALLEY_RECT, ZEBRA_RECT]) expect(fixture.rects, JSON.stringify(r)).toContainEqual(expect.objectContaining({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 }));
+    // Open World 2 refreshed only the leaf batch and camera bounds. All canopy centres and non-leaf records retain the original fixture.
     expect(now.batches.map(b => b.n)).toEqual(was.batches.map(b => b.n));
     expect(now.batches).toEqual(was.batches);
     expect(now.colliders).toEqual(was.colliders);

@@ -56,7 +56,7 @@ export const BEACH_PALMS: [number, number][] = [
   [-96, -138], [-55, -150], [-3, -145], [24.5, -147], [67, -139], [95, -144], [-112, -146], [-20, -152], [84, -152], [-70, -145],
   [-86, -151], [-44, -137.5], [-36, -147], [4, -150], [104, -151], [118, -138], [-121, -153], [112, -146.5],
 ];
-/** The beach's palms on the sand, into the hub's trunk and leaf batches; a slim solid at each foot. About 56 triangles a palm. */
+/** The beach's palms on the sand, into the hub's trunk and leaf batches; a slim solid at each foot. About 92 triangles a palm. */
 export function buildBeachPalms(k: NgorBatches, lite: boolean, taken: (x: number, z: number) => boolean = () => false): Collider[] {
   const R = rng(2610), colliders: Collider[] = [];
   for (const [x, z] of BEACH_PALMS.slice(0, lite ? 10 : BEACH_PALMS.length)) {

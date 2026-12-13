@@ -1,3 +1,5 @@
+import { StreetShades } from '../world/contact';
+import { driveFeel } from '../transport/driveFeel';
 import * as THREE from 'three';
 import { Character, NPC_OUTFITS } from './character';
 import { Humanoid, humanoidReady, randomLook } from './humanoid';
@@ -52,7 +54,9 @@ export const streetLevel = { walkers: 1, traffic: 1, speed: 1 };
 export class Crowd {
   group = new THREE.Group();
   private walkers: Walker[] = [];
+  readonly shade: StreetShades;
   constructor(private world: HubWorld, private rand: () => number, count = 14) {
+    this.shade=new StreetShades(count,true);
     this.group.name = 'crowd_walkers';                       // social/ambientLife.ts thins them out at night
     for (let n = 0; n < count; n++) {
       const e = pickEdge(world, rand);
@@ -64,9 +68,16 @@ export class Crowd {
   /** Bodies for the interaction system (greet in passing). */
   bodies() { return this.walkers.map((w, i) => ({ id: 'walker:' + i, h: w.char instanceof Humanoid ? w.char : null, obj: w.char.group })); }
   update(dt: number) {
+    this.shade.begin();
+    const driver=driveFeel.snap;
     for (const w of this.walkers) {
       const len = len2(w.bx - w.ax, w.bz - w.az);
-      w.t += (w.speed * dt) / len;
+      // Hold at the kerb if an approaching driver would reach the crossing first.
+      const left=len*(1-w.t);
+      const wait=driver && driver.hub===this.world.id && left>=7 && left<=8 &&
+        Math.hypot(driver.x-w.bx,driver.z-w.bz)<Math.min(32,7+Math.abs(driver.speed)*1.6) &&
+        ((w.bx-driver.x)*Math.sin(driver.yaw)+(w.bz-driver.z)*Math.cos(driver.yaw))*driver.speed>0;
+      if(!wait) w.t += (w.speed * dt) / len;
       if (w.t >= 1) {
         const opts = neighbours(this.world, w.bx, w.bz).filter(n => nodeKey(n.x, n.z) !== w.prev);
         const next = opts.length ? pickTurn(this.world, w.bx, w.bz, opts, this.rand) : { x: w.ax, z: w.az };
@@ -76,8 +87,11 @@ export class Crowd {
       const dx = (w.bx - w.ax) / l2 || 0, dz = (w.bz - w.az) / l2 || 0;
       const x = w.ax + (w.bx - w.ax) * w.t - dz * w.lat, z = w.az + (w.bz - w.az) * w.t + dx * w.lat;
       w.char.group.position.set(x, 0.1, z); w.char.group.rotation.y = Math.atan2(dx, dz);
-      w.char.animate(dt, w.speed);
+      if(wait) w.char.group.rotation.y=Math.atan2(driver.x-x,driver.z-z);
+      w.char.animate(dt,wait?0:w.speed);
+      this.shade.put(w.char.group,1.04,.83);
     }
+    this.shade.end();
   }
 }
 
@@ -100,7 +114,7 @@ let liveTraffic: DecorativeTraffic | null = null;
 /** Where the decorative cars are right now (checks). */
 export const trafficPositions = (): { x: number; z: number }[] => liveTraffic?.positions() ?? [];
 
-interface Car { g: THREE.Group; ax: number; az: number; bx: number; bz: number; t: number; speed: number; prev: string; lane: number }
+interface Car { kind:VehicleKind; g: THREE.Group; ax: number; az: number; bx: number; bz: number; t: number; speed: number; prev: string; lane: number }
 
 /** Traffic mix per neighbourhood (weights): car rapides and motorbikes in Pikine, taxis and buses downtown, 4×4s and luxury cars in Almadies. */
 const TRAFFIC_MIX: Record<HubWorld['id'], [VehicleKind, number][]> = {
@@ -128,7 +142,9 @@ function pickKind(hub: HubWorld['id'], r: number): VehicleKind {
 export class DecorativeTraffic {
   group = new THREE.Group();
   private cars: Car[] = [];
+  readonly shade: StreetShades;
   constructor(private world: HubWorld, private rand: () => number, count = 6) {
+    this.shade=new StreetShades(count,false);
     this.group.name = 'traffic';                             // social/ambientLife.ts varies it by the hour
     liveTraffic = this;
     for (let n = 0; n < count; n++) {
@@ -136,7 +152,7 @@ export class DecorativeTraffic {
       const kind = pickKind(world.id, rand()), seed = Math.floor(rand() * 1e6);
       const v = kind === 'carRapide' ? { group: makeCarRapide({ seed }), speed: 6 } : (() => { const b = buildVehicle(kind, { seed }); return { group: b.group, speed: b.spec.speed }; })();
       this.group.add(v.group);
-      this.cars.push({ g: v.group, ax: e.ax, az: e.az, bx: e.bx, bz: e.bz, t: rand(), speed: v.speed * (0.85 + rand() * 0.3), prev: '', lane: LANE[kind] ?? 2.5 });
+      this.cars.push({ kind, g: v.group, ax: e.ax, az: e.az, bx: e.bx, bz: e.bz, t: rand(), speed: v.speed * (0.85 + rand() * 0.3), prev: '', lane: LANE[kind] ?? 2.5 });
     }
   }
   /** Positions of the cars (checks). */
@@ -151,6 +167,7 @@ export class DecorativeTraffic {
   /** Car rapide groups in this traffic (they carry an apprentice on the step). */
   rapides() { return this.cars.map(c => c.g).filter(g => g.name.includes('car_rapide')); }
   update(dt: number) {
+    this.shade.begin();
     const shut = closures();
     for (const c of this.cars) {
       if (shut && shut(c.ax, c.az, c.bx, c.bz)) this.reroute(c, shut);
@@ -165,7 +182,10 @@ export class DecorativeTraffic {
       const dx = (c.bx - c.ax) / l2 || 0, dz = (c.bz - c.az) / l2 || 0;
       c.g.position.set(c.ax + (c.bx - c.ax) * c.t - dz * c.lane, 0.08, c.az + (c.bz - c.az) * c.t + dx * c.lane);
       c.g.rotation.y = Math.atan2(dx, dz);
+      const bike=c.kind==='moto',large=c.kind==='carRapide'||c.kind==='bus';
+      this.shade.put(c.g,bike ? .86 : large ? 2.8 : 2.35,bike?2.3:large?6.5:5);
       animateVehicle(c.g, c.speed, 0, dt);                                       // wheels turn (near models only)
     }
+    this.shade.end();
   }
 }
