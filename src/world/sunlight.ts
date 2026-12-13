@@ -19,7 +19,7 @@ export function configureSun(sun:THREE.DirectionalLight,size:number){
   const s=sun.shadow, half=size>1024?50:38;
   Object.assign(s.camera,{left:-half,right:half,bottom:-half,top:half,near:1,far:205});
   s.camera.updateProjectionMatrix();
-  s.normalBias=size>1024?.024:.035;
+  s.normalBias=size>1024 ? .024 : .035;
   s.bias=-.00012;
 }
 export function lightStreet(sun:THREE.DirectionalLight,hemi:THREE.HemisphereLight,pos:THREE.Vector3,dir:THREE.Vector3,
@@ -32,9 +32,9 @@ export function lightStreet(sun:THREE.DirectionalLight,hemi:THREE.HemisphereLigh
   sun.position.copy(sun.target.position).addScaledVector(lightDir,90);
   const warmth=night?0:Math.max(low,1-Math.min(1,dir.y*1.65));
   sun.color.set(night?0xa5bcff:0xfff3e2).lerp(amber,warmth*.86);
-  sun.intensity=(night?.55:.92+1.65*day)*(1-.76*cloud);
-  hemi.intensity=night?.9:.68+.31*day+.26*cloud;
+  sun.intensity=(night ? .55 : .92+1.65*day)*(1-.76*cloud);
+  hemi.intensity=night ? 1.02 : .93+.43*day+.22*cloud;
   hemi.color.copy(sky);
-  if(!night) hemi.color.lerp(white,.48-.16*cloud);
-  hemi.groundColor.set(night?0x2a2620:0xa58466).multiplyScalar(1-.35*wet);
+  if(!night) hemi.color.lerp(white,.61-.16*cloud);
+  hemi.groundColor.set(night?0x2a2620:0xbca181).multiplyScalar(1-.35*wet);
 }

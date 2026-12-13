@@ -162,3 +162,14 @@ named Senegalese adviser to review before any prominent use. Nothing here is `pr
 | Face maps: skin atlas (head crop), eye, brows, lashes | `skin_m.png` `e3f0dbb6…4d50` (MakeHuman `skins/young_african_male/young_darkskinned_male_diffuse.png`), `eye_brown.png` `4659691c…a424b`, `brows.png` `9940f7d0…7b`, `lashes.png` `4b69c0ff…a35`; seams `face-atlas.json` `866c1cb5…4515` | **CC0** (same MakeHuman pack, headers in RDA `evidence/WEB-004-texture-licenses.txt`), byte-identical to the pack per RDA; here cropped to the head (670×1609 px of 2048²), resized (high 512×1230 / medium 256×615; eye 512 / 256 with RDA's red-iris muting baked in; brows and lashes 256 / 128) | — | TEMP | **research-supported**; the skin tone in game is the wrestler's own (`setSkin`), the atlas adds detail only |
 | Short hair, ngemb cuts A and B on the RDA body | generated from the body's surface (`scripts/wrestlers/rda-finish.mjs`: RDA `character-finish.ts` `shortHair`, WEB-003; `scripts/wrestlers/rda-ngemb.mjs`: RDA's study-shorts method + Dakar's ngemb UVs) | Own code / RDA original code (owner's project) | hair 736, ngemb A 924, B 1 136 | TEMP | **Unverified** (generic haircut, generic ngemb shape; colours and patterns are Dakar's `src/lamb/look.ts`) |
 | **Accessory pieces**: arm sets (band, two cords, pouch each arm), waist set (band, cord, three pouches), **chest X without a neck loop** (front and back cords over the shoulders, lower cord, central pouch) — per physique | generated on the body by `scripts/wrestlers/rda-accessories.mjs` (RDA `accessories.ts`, WEB-007 / WEB-008, ported, logic unchanged) | Original geometry of the owner's RDA project (no download, no scan, no photo texture; arrangement guided by photographs the owner supplied, not copied); no inscription, no contents, no claimed effect | arm 1 960 each, waist 1 784, chest 5 600 (per physique; six pouches) | TEMP, **off by default** (`?rdaparts=arms,chest`) | **Unverified** — RDA CULT-ASSET-005 (arm/waist) and CULT-ASSET-006 (chest X); WEB-008's independent review still pending at RDA; unrewarded, never on posters or as a default look until a Senegalese adviser has reviewed them |
+
+### Sillage workshop v1
+
+Original procedural geometry and PBR colours created for Dakar Rek. The metre-scale source is `assets-src/coast/atelier-v1.blend`. In Blender 4.3.2 regenerate both GLBs and the source into a scratch directory with `blender -b -t 2 -P assets-src/coast/garage.py -- /absolute/output`. Copy the GLBs into `public/assets/coast` and the compressed source into `assets-src/coast`. Ground-centred pivot, local +Z front. Runtime sign uses system type. No external textures.
+
+| File | Triangles | Bytes | Use |
+| --- | ---: | ---: | --- |
+| atelier0.glb | 1,004 | 77,520 | Medium and high |
+| atelier1.glb | 148 | 15,328 | Low |
+
+Five material primitives each. Collision is a shared 6 × 4 m box. Placement and cultural review pending.

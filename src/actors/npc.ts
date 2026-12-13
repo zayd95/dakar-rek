@@ -183,7 +183,7 @@ export class DecorativeTraffic {
       c.g.position.set(c.ax + (c.bx - c.ax) * c.t - dz * c.lane, 0.08, c.az + (c.bz - c.az) * c.t + dx * c.lane);
       c.g.rotation.y = Math.atan2(dx, dz);
       const bike=c.kind==='moto',large=c.kind==='carRapide'||c.kind==='bus';
-      this.shade.put(c.g,bike?.86:large?2.8:2.35,bike?2.3:large?6.5:5);
+      this.shade.put(c.g,bike ? .86 : large ? 2.8 : 2.35,bike?2.3:large?6.5:5);
       animateVehicle(c.g, c.speed, 0, dt);                                       // wheels turn (near models only)
     }
     this.shade.end();

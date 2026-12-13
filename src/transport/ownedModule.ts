@@ -303,6 +303,14 @@ export class OwnedVehicleModule implements GameModule, FloorOwner {
     return this.contract && this.vehicle && this.hub ? {id:this.contract,hub:this.hub.id,x:this.st.x,z:this.st.z,
       yaw:this.st.yaw,speed:this.st.speed,driving:this.driving} : null;
   }
+  boardContract(){
+    if(!this.contract || !this.vehicle || this.driving || this.entry || this.exit ||
+       this.ctx.player.seated() || this.ctx.activities.running) return false;
+    const p=this.ctx.player.pos, door=this.stepPoint();
+    if(Math.hypot(door.x-p.x,door.z-p.z)>this.def.reach) return false;
+    this.getOn();
+    return true;
+  }
   recallContract(){
     if(this.contract && !this.driving && !this.entry && !this.exit) this.endTrial();
   }

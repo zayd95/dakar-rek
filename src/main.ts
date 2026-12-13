@@ -1499,6 +1499,7 @@ let needTarget: { name: string; x: number; z: number } | null = null;
  * otherwise it waits in the Carnet.
  */
 function goalLine(hour: number): string | null {
+  if (coast) return missionTarget()?.hint ?? null;
   if (!world) return null;
   const here = suggestionHere(rel, state, world.id, hour, id => !!npcLife.where(id)?.here);
   const ev = eveningLine(ctx, false), fighter = arenaFighter.pending();   // tonight's gala before any lead, the welcome too

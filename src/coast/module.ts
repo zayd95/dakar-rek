@@ -1,3 +1,4 @@
+import { greetingAt } from '../i18n/wolof';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Humanoid, humanoidReady, randomLook } from '../actors/humanoid';
@@ -24,6 +25,7 @@ function nearby(ctx:GameCtx){
 function interact(ctx:GameCtx){
   if(ctx.mode()!=='play') return;
   const s=ctx.state,c=s.data.counters,run=current(s),car=berline.contractCar();
+  if(run && car && !car.driving && berline.boardContract()) return;
   if(run?.point.pickup && car?.driving && atPoint(car,run.point)){
     const msg=tick(s,car,Date.now(),0,true);
     if(msg) ctx.toast(msg);
@@ -45,7 +47,7 @@ function interact(ctx:GameCtx){
       {label:'Fermer',onPick:close}
     ]);return;
   }
-  ctx.menu('Nafi · Atelier Sillage',c[K.trust]<0?'Tu vas devoir regagner ma confiance.':c[K.trust]>0?'Je savais que je pouvais compter sur toi.':'Nanga def ? Tu prends le volant ?',jobs.map((job,id)=>({
+  ctx.menu('Nafi · Atelier Sillage',c[K.trust]<0?'Tu vas devoir regagner ma confiance.':c[K.trust]>0?'Je savais que je pouvais compter sur toi.':greetingAt(ctx.hour()).wo+' Tu prends le volant ?',jobs.map((job,id)=>({
     label:job.name,detail:job.line,right:c[paid(id)]?'Entraînement':job.fee+' F',
     onPick:()=>{
       close();
@@ -103,6 +105,15 @@ export const coastModule:GameModule={
       if(ctx.world()!==hub) return;
       scene.position.set(-50,.14,78);scene.rotation.y=-Math.PI/2;
       scene.traverse(o=>{if(o instanceof T.Mesh) o.castShadow=o.receiveShadow=true;});
+      const sign=document.createElement('canvas');
+      sign.width=512;sign.height=64;
+      const paint=sign.getContext('2d')!;
+      paint.fillStyle='#064d50'; paint.fillRect(0,0,512,64);
+      paint.fillStyle='#ffdc92'; paint.font='bold 38px sans-serif';paint.textAlign='center';
+      paint.fillText('ATELIER   SILLAGE',256,46);
+      const map=new T.CanvasTexture(sign);map.colorSpace=T.SRGBColorSpace;
+      const fascia=new T.Mesh(new T.PlaneGeometry(5.2,.59),new T.MeshBasicMaterial({map}));
+      fascia.position.set(0,2.94,1.765);scene.add(fascia);
       ctx.extra.add(scene);
       hub.colliders.push({x0:-52,x1:-48,z0:75,z1:81,h:3.8});
     });
@@ -122,7 +133,7 @@ export const coastModule:GameModule={
     const p=run?.point;
     ring.visible=!!p && p.hub===ctx.world()?.id && !!car?.driving;
     if(p) ring.position.set(p.x,.115,p.z);
-    button.hidden=ctx.mode()!=='play'||!!ctx.inside();
+    button.hidden=ctx.mode()!=='play'||!!ctx.inside()||(!run && !!ctx.player.seated());
     const heat=Math.ceil(c[K.heat]||0);
     const label=run?(!car?'Retour à l’atelier':!car.driving?(run.id===2?'Voler la berline · Monter':'Monter · berline'):
       p?.pickup && atPoint(car,p)?'Saisir la mallette':(heat?'Patrouille '+heat+' · ':'')+

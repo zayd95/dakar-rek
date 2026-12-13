@@ -1,30 +1,63 @@
-import {chromium} from 'playwright'
-import assert from 'node:assert/strict'
-const base=process.argv[2]||'http://127.0.0.1:5173/', before=process.argv.includes('before'), dir=before?'before':'after'
-const b=await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']})
+// Run against a local, offline build. With "before", point to the original checkout.
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { realTouch } from './lib/realTouch.mjs';
+const base = process.argv[2] || 'http://127.0.0.1:5173/';
+const before = process.argv.includes('before'), prefix = before ? 'before' : 'after';
+const browser = await chromium.launch({executablePath:process.env.CHROME, args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
 try {
-const p=await b.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true})
-p.setDefaultTimeout(150000)
-const errors=[]
-p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)})
-await p.addInitScript(()=>localStorage.setItem('dakarrek.quality','medium'))
-await p.goto(base+'?debug&touch&heure=17&money=99999999'+(before?'':'&coast'),{waitUntil:'domcontentloaded'})
-await p.waitForFunction(()=>window.__dakar?.pos?.().hub)
-if(before) await p.evaluate(()=>{let d=window.__dakar; d.teleport('almadies');d.berline.own();d.teleport('almadies',-55,70,0);d.berline.place(-57,70,0)})
-const shot=async name=>{await p.waitForTimeout(1700);await p.screenshot({path:dir+'-'+name+'.jpg',quality:88})}
-const info=()=>p.evaluate(()=>[__dakar.pos(),__dakar.berline.at(),__dakar.focus()?.id,document.querySelector('#coast')?.textContent])
-await shot('walk')
-console.log(await info())
-if(!before){
- await p.locator('#coast').tap()
- await shot('offers')
- await p.getByText('Le dernier colis',{exact:true}).first().tap()
-}
-await p.waitForTimeout(1800)
-console.log(await info())
-await p.locator('#act').tap({timeout:8000})
-await p.waitForFunction(()=>__dakar.berline.at()?.driving,null,{timeout:30000})
-await shot('drive')
-console.log(await p.evaluate(async()=>{let t=performance.now();for(let i=0;i<10;i++)await new Promise(requestAnimationFrame);let {render,memory}=__dakar.rda();return [render,memory,(performance.now()-t)/10,performance.memory?.usedJSHeapSize]}))
-assert.deepEqual(errors,[])
-}finally{await b.close()}
+  const page = await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(420000);
+  const errors = [];
+  page.on('pageerror',e=>{ console.error(e.message); errors.push(e.message); });
+  await page.addInitScript(()=>{
+    localStorage.setItem('dakarrek.quality','medium');
+    const raf=window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame=fn=>raf(t=>{window.__dakar?.pause?.(true);fn(t);});
+  });
+  await page.goto(base+'?debug&touch&heure=17&meteo=soleil'+(before?'&argent=99999999':'&coast'),{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__dakar?.pos?.().hub,null,{polling:250});
+  const step=n=>page.evaluate(n=>window.__dakar.step(.05,n),n);
+  const car=()=>page.evaluate(()=>window.__dakar.berline.at());
+  const touch=await realTouch(page);
+  async function shot(name) {
+    console.log(name,await page.evaluate(()=>{
+      const d=window.__dakar; d.render();
+      const {render,memory}=d.rda();
+      return [d.pos(),d.focus()?.id,render,memory,performance.memory?.usedJSHeapSize];
+    }));
+    await page.screenshot({path:prefix+'-'+name+'.jpg',quality:90});
+  }
+  if(before) await page.evaluate(()=>{
+    const d=window.__dakar;
+    d.teleport('almadies',-55,70,0);d.berline.own();d.berline.place(-57,70,0);
+  });
+  await step(4);
+  await shot('walk');
+  if(!before){
+    await page.locator('#coast').tap();
+    await step(1);
+    await page.waitForTimeout(400);
+    await page.screenshot({path:'after-offers.jpg',quality:90});
+    await page.getByText('Le dernier colis',{exact:true}).first().tap();
+    await step(6);
+    await shot('pickup');
+  }
+  assert.equal(await page.evaluate(()=>window.__dakar.focus()?.id),'berline:parked');
+  await touch.tap('#act');
+  await step(40);
+  assert.ok((await car()).driving);
+  await shot('drive');
+  const gas=await touch.centre('#ridepad .rp-gas');
+  await touch.down(1,gas.x,gas.y);
+  const start=await car();
+  for(let i=0;i<6;i++){
+    await step(7);
+    console.log(await car());
+    if(i===2||i===5) await shot('move-'+i);
+  }
+  await touch.up(1);
+  assert.ok((await car()).z>start.z+2);
+  if(!before) assert.equal(await page.evaluate(()=>window.__dakar.berline.info().owned),false);
+  assert.deepEqual(errors,[]);
+} finally {await browser.close();}
