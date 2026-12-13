@@ -18,7 +18,7 @@ import { entrance, glassBalcony, type FrontKit } from './modernFront';
 import { NGOR_BEACH_KEEP_CLEAR, buildNgorBeach, ngorBeachSeats } from './ngorBeach';
 import { NIGHT_KEEP_CLEAR, buildNightStreet, inNightStreet } from './nightStreet';
 import { buildShopInterior, type ShopDetail } from './shopKit';
-import { buildNgorIsland, buildNgorQuay, rooftopFloors } from './ngor';
+import { buildNgorIsland, buildNgorQuay, palmFrond, rooftopFloors } from './ngor';
 import { WET_SAND_TOP, buildBeachPalms, buildNgorLaunches, buildNgorShallows, wetSand } from './ngorBay';
 import { TRAVERSEE_HUB, TRAVERSEE_SITE } from '../sea/traverseeSite';
 import { isComposed, type Site } from './sites';
@@ -437,12 +437,12 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
     const h = 6.2 * s;
     for (let k = 0; k < 2; k++) trunks.cyl(0.2 * s + (1 - k) * 0.06, 0.26 * s + (1 - k) * 0.06, h / 2 + 0.05, x, 0.1 + (k * h) / 2, z, k % 2 ? 0x9a7b55 : whitewash ? 0xf1eee6 : 0x8a6d4a, 5);
     const top = 0.1 + h;
-    canopies.push({ x, z, r: 3.3 * s, y0: top - 0.7 * s, y1: top + 0.3 * s });
+    canopies.push({ x, z, r: 3.4 * s, y0: top - 1.35 * s, y1: top + 1.25 * s });
+    // Keep the eight original random draws so dressing, traffic and collision positions stay stable.
     for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + R() * 0.5;
-      const len = 3.4 * s;
-      // each frond: two boxes drooping outward
-      leaves.box(0.75 * s, 0.1 * s, len, x + Math.sin(a) * len * 0.45, top - 0.3 * s, z + Math.cos(a) * len * 0.45, k % 2 ? 0x2f7f3e : 0x3d9450, a);
+      const variation = R(), a = k * Math.PI / 4 + variation * 0.46;
+      palmFrond(leaves, x, top, z, a, s * (0.85 + variation * 0.15), k % 2 ? 0x487638 : 0x37643b, variation * 0.4);
+      if (!lite && k % 2 === 0) palmFrond(leaves, x, top, z, a + 0.55, s * 0.67, 0x709643, 1.08);
     }
     leaves.blob(0.45 * s, x, top - 0.1, z, 0x6b5a2a, 1, 0);
   };
