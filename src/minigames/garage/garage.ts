@@ -37,9 +37,9 @@ export function garage(env: StageEnv): StageGame {
   const dust = new Bits(S.scene, 90, 0xd9b782, 0.09, 1.5, 0.8), spark = new Bits(S.scene, 40, 0xffd35a, 0.022, 4);
 
   // ---- the screen
-  const ui = env.ui; ui.insertAdjacentHTML('beforeend', `<div class="ga-pad"></div><div class="mg-hud"><div data-clock><b data-t>${TIME}</b><small>secondes</small></div><div><b data-n>0/5</b><small data-nl>écrous</small></div></div><div class="ga-arrow" hidden>${ARROW}</div><div class="ga-ring" hidden></div><div class="ga-dot" hidden></div><div class="ga-swipe" hidden></div><div class="mg-say" data-say></div>`);
+  const ui = env.ui; ui.insertAdjacentHTML('beforeend', `<div class="ga-pad"></div><div class="mg-hud"><div data-clock><b data-t>${TIME}</b><small>secondes</small></div><div><b data-n>0/5</b><small data-nl>écrous</small></div></div><div class="ga-arrow" hidden>${ARROW}</div><div class="ga-ring" hidden></div><div class="ga-dot" hidden></div><div class="ga-swipe" hidden></div><div class="mg-say" data-say data-announce></div>`);
   const q = <E2 extends HTMLElement>(s: string) => ui.querySelector<E2>(s)!, pad = q('.ga-pad'), eT = q('[data-t]'), eN = q('[data-n]'), eNl = q('[data-nl]'), ring = q('.ga-ring'), arrow = q('.ga-arrow'), dot = q('.ga-dot'), swipe = q('.ga-swipe'), eSay = q('[data-say]'), clock = q('[data-clock]');
-  let W = 844, H = 390, sayT = 0; const tell = (s: string, t = 2) => { eSay.textContent = ''; void eSay.offsetWidth; eSay.textContent = s; sayT = t; };
+  let W = 844, H = 390, sayT = 0; const tell = (s: string, t = 2) => { eSay.textContent = ''; void eSay.offsetWidth; eSay.textContent = s.replace(/ ([!?:;»])/g, '\u00a0$1'); sayT = t; };
   const P = new THREE.Vector3(), at = (v: THREE.Vector3): [number, number] => { P.copy(v).project(S.camera); return [(P.x * 0.5 + 0.5) * W, (0.5 - P.y * 0.5) * H]; }, move = (e: HTMLElement, v: THREE.Vector3) => { const [x, y] = at(v); e.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`; };
   const pops: { el: HTMLElement; t: number }[] = [], pop = (s: string, v: THREE.Vector3) => { const [x, y] = at(v), el = document.createElement('div'); el.className = 'mg-pop'; el.textContent = s; el.style.left = `${x}px`; el.style.top = `${y - 60}px`; ui.appendChild(el); pops.push({ el, t: 0.9 }); };
 

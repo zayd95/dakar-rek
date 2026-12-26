@@ -20,7 +20,7 @@ import { loadFolk } from './folk';
  */
 const STAGES: Partial<Record<GameId, (low: boolean) => Promise<StageMaker>>> = {
   peche: low => import('./peche/peche').then(async m => { soundsFor('peche', m.SOUNDS); await m.loadPeche(low); return m.peche; }),
-  sandaga: low => Promise.all([import('./sandaga/sandaga'), loadFolk(low)]).then(([m]) => { soundsFor('sandaga', m.SOUNDS); return m.sandaga; }),
+  sandaga: low => import('./sandaga/sandaga').then(m => m.loadSandaga(low).then(() => m.sandaga)),
   garage: low => Promise.all([import('./garage/garage'), loadFolk(low)]).then(([m]) => { soundsFor('garage', m.SOUNDS); return m.garage; }),
 };
 for (const [id, e] of Object.entries(ENTRIES)) STAGES[id] = e.load;

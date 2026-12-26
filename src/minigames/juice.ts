@@ -22,10 +22,15 @@ export class Juice {
   zoom(deg: number) { this.fovV += deg * 12; }
   /** A buzz in the hand: Android vibrates; an iPhone has only the tick of a switch, so one tick whatever the strength. */
   buzz(kind: 'tick' | 'hit' | 'big' = 'tick') { haptic(kind); }
+  private said: { x: number; y: number; w: number; h: number; till: number }[] = [];
   /** A word jumping out at a point of the screen (px), or in its upper middle: « Parfait ! », « +120 ». `cls`: good, bad, big. */
   word(text: string, o: { x?: number; y?: number; cls?: string } = {}) {
-    const ui = this.ui(); if (!ui) return; const e = document.createElement('b'); e.className = `mg-word ${o.cls ?? ''}`; e.textContent = text;
-    e.style.left = `${Math.round(o.x ?? innerWidth / 2)}px`; e.style.top = `${Math.round(o.y ?? innerHeight * 0.3)}px`; ui.appendChild(e); setTimeout(() => e.remove(), 900);
+    const ui = this.ui(); if (!ui) return; const e = document.createElement('b'); e.className = `mg-word ${o.cls ?? ''}`; e.textContent = text; ui.appendChild(e);
+    // whole on the screen, and never over another word or an announcement
+    const w = e.offsetWidth * 0.56 + 8, h = e.offsetHeight, x = Math.max(w, Math.min(innerWidth - w, o.x ?? innerWidth / 2)), now = performance.now(); let y = o.y ?? innerHeight * 0.3; this.said = this.said.filter(q => q.till > now);
+    const busy = [...this.said]; for (const q of ui.querySelectorAll<HTMLElement>('[data-announce]:not([hidden])')) { const r = q.getBoundingClientRect(); if (r.width && q.textContent) busy.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width / 2, h: r.height, till: 0 }); }
+    for (let n = 0; n < 5; n++) { const q = busy.find(q => Math.abs(q.x - x) < q.w + w - 8 && Math.abs(q.y - y) < (q.h + h) / 2); if (!q) break; y = q.y + (q.h + h) / 2 + 3; }
+    if (y > innerHeight - h) y = innerHeight - h; this.said.push({ x, y, w, h, till: now + 620 }); e.style.left = `${Math.round(x)}px`; e.style.top = `${Math.round(y)}px`; setTimeout(() => e.remove(), 900);
   }
   /** The whole screen lit for an instant (a colour with its alpha): a hit taken, a record. */
   flash(color: string) { const ui = this.ui(); if (!ui) return; const e = document.createElement('i'); e.className = 'mg-flash'; e.style.background = color; ui.appendChild(e); setTimeout(() => e.remove(), 260); }

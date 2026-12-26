@@ -1,10 +1,12 @@
-/* L'étal de Sandaga: an order is a torn piece of the market's wrapping paper beside a face. */
-.sa-order { position: absolute; left: 0; top: 0; display: flex; gap: 5px; padding: 6px 9px 11px; border-radius: 8px 8px 8px 2px; background: var(--paper); box-shadow: 0 3px 10px rgba(32, 22, 15, .35); will-change: transform; pointer-events: none; animation: sa-in .28s cubic-bezier(.2, 1.4, .4, 1); }
-@keyframes sa-in { from { opacity: 0; scale: .5; } }
-.sa-order.out { opacity: 0; transition: opacity .2s; }
-.sa-order span { position: relative; width: 40px; height: 40px; } .sa-order img { width: 100%; height: 100%; display: block; }
-.sa-order b { position: absolute; right: -4px; bottom: -4px; min-width: 19px; padding: 1px 4px 2px; border-radius: 5px; background: var(--night); color: #fff6df; font: 400 14px/1.1 var(--head); text-align: center; }
-.sa-order .ok { opacity: .3; } .sa-order .ok b { background: #1f7a4d; opacity: 1; }
-.sa-order i { position: absolute; left: 9px; right: 9px; bottom: 5px; height: 4px; border-radius: 2px; background: #2c8a4e; transform-origin: left; } .sa-order.late i { background: #d7301f; } .sa-order.late { animation: sa-late .3s linear infinite; }
-@keyframes sa-late { 50% { rotate: 1.5deg; } }
+/* À la volée: what someone wants is a tag over the basin; the rest is read on the street. */
 .sa-pad { position: absolute; inset: 0; touch-action: none; }
+.sa-want { position: absolute; left: 0; top: 0; width: 48px; height: 46px; padding: 3px 5px 5px; border-radius: 12px; background: var(--paper); box-shadow: 0 3px 9px rgba(32, 22, 15, .35); pointer-events: none; will-change: translate; transform-origin: 50% 100%; animation: sa-in .28s cubic-bezier(.2, 1.4, .4, 1); }
+.sa-want::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); z-index: -1; }
+@keyframes sa-in { from { opacity: 0; transform: scale(.4); } }
+.sa-want.same { background: #ffd95e; } .sa-want.out { opacity: 0; transition: opacity .16s; }
+.sa-want img { width: 38px; height: 38px; display: block; }
+.sa-want b { position: absolute; right: -6px; top: -7px; min-width: 21px; padding: 2px 5px 3px; border-radius: 6px; background: var(--night); color: #fff6df; font: 400 16px/1 var(--head); text-align: center; }
+.sa-combo { position: absolute; right: calc(var(--r) + 62px); top: calc(var(--t) + 4px); font: 400 34px/1 var(--head); color: #ffd95e; -webkit-text-stroke: 5px var(--night); paint-order: stroke fill; pointer-events: none; } .sa-combo.up { animation: sa-up .25s cubic-bezier(.2, 1.6, .4, 1); } @keyframes sa-up { from { transform: scale(1.6); } }
+.sa-splat { position: absolute; width: min(80vw, 96vh); translate: -50% -50%; pointer-events: none; animation: sa-splat 1.5s ease-in both; } @keyframes sa-splat { 0% { opacity: 0; transform: scale(.3); } 6% { opacity: 1; transform: scale(1.06); } 12% { transform: scale(1); } 55% { opacity: 1; } 100% { opacity: 0; transform: scale(1.02, 1.12) translateY(9%); } }
+.mg-ui.sa-rush::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 5px #ffd23a; }
+@media (prefers-reduced-motion: reduce) { .sa-want, .sa-combo, .sa-splat { animation-duration: .01s; } .sa-splat { opacity: 0; } }

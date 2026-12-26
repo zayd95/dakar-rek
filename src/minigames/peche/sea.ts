@@ -9,12 +9,12 @@ export class Sea {
   /** The swell: how far it still is from the boat along its way (m, > 0 before it), and how tall. */
   swellAt = -999; swellH = 0;
   readonly way = new THREE.Vector2(0.62, 0.78).normalize();
-  constructor(L: ShowLook, sunDir: THREE.Vector3, low: boolean, hull: { half: number; len: number }, across = false) {
+  constructor(L: ShowLook, sunDir: THREE.Vector3, low: boolean, hull: { half: number; len: number }, across = false, clear = false) {
     const n = low ? 84 : 150, g = new THREE.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) { const f = (v: number) => Math.sign(v) * (Math.abs(v) * 9 + Math.pow(Math.abs(v), 4) * 230); p.setXYZ(i, f(p.getX(i)), 0, f(p.getZ(i))); }
     this.u = { t: { value: 0 }, sw: { value: new THREE.Vector4(999, 0, this.way.x, this.way.y) }, sunDir: { value: sunDir.clone().normalize() }, sunCol: { value: new THREE.Color(L.glow) }, zen: { value: new THREE.Color(L.zenith) }, hor: { value: new THREE.Color(L.horizon) }, haze: { value: new THREE.Color(L.haze) },
       deep: { value: new THREE.Color(0x0b4454) }, shallow: { value: new THREE.Color(0x2f9c94) }, hull: { value: new THREE.Vector2(hull.half, hull.len) }, fog: { value: new THREE.Vector2(...L.fog) } };
-    const m = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: `
+    const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: clear, vertexShader: `
       uniform float t; uniform vec4 sw; varying vec3 vp; varying float crest; varying vec3 vn; varying float ridge;
       ${`float h(vec2 p, out float r) { float y = 0.; ${W.map(([x, z, a, l, s]) => `y += ${a.toFixed(4)} * sin(dot(p, vec2(${x.toFixed(3)}, ${z.toFixed(3)})) * ${(6.2832 / l).toFixed(4)} - t * ${s.toFixed(3)});`).join(' ')}
         float d = dot(p, sw.zw) + sw.x; r = exp(-d * d / 9.) * step(-900., d); return y + sw.y * r; }`}
@@ -42,11 +42,12 @@ export class Sea {
         foam += smoothstep(.72, .9, fo) * smoothstep(.12, .24, crest) * .5;
         c = mix(c, mix(vec3(1.), hor, .35), clamp(foam, 0., 1.) * .85);
         c = mix(c, mix(hor, haze, .4), smoothstep(fog.x * .6, fog.y * .8, dist));
-        gl_FragColor = vec4(c, 1.);
+        ${clear ? '// looking straight down one sees into it; far off it is a mirror\n float a = max(clamp(.36 + fr * 1.15 + foam, 0., 1.), smoothstep(18., 34., dist)); gl_FragColor = vec4(c, a);' : 'gl_FragColor = vec4(c, 1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false;
+    if (clear) { this.mesh.renderOrder = -5; const bed = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1b6d74, fog: false })); bed.position.y = -1.9; this.mesh.add(bed); }
   }
   height(x: number, z: number): number {
     let y = 0; for (const [dx, dz, a, l, s] of W) y += a * Math.sin((x * dx + z * dz) * (6.2832 / l) - this.t * s);
