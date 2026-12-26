@@ -1,5 +1,6 @@
 import { cue, type CueOpts } from './cues';
 import { Lasting, soundGone, soundWoke } from './sounds';
+import { output } from './sound/index';
 import { isMuted, onMuteChange } from '../core/audioSettings';
 
 /**
@@ -12,7 +13,7 @@ export class Sfx {
   private bed: { stop(): void } | null = null; private wait = 0;
   /** Call from a tap: a phone only lets sound start there. */
   wake() {
-    if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = this.ac.createGain(); this.out.gain.value = isMuted() ? 0 : 0.5; const c = this.ac.createDynamicsCompressor(); this.out.connect(c).connect(this.ac.destination); soundWoke(this.ac); }
+    if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = output(this.ac, isMuted() ? 0 : 0.5); soundWoke(this.ac); }
     if (this.ac.state === 'suspended') void this.ac.resume();
   }
   /** The context and the output, for a game that plays its own files through them (null until the first tap, or with no sound). */
