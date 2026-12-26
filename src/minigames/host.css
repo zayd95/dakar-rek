@@ -68,7 +68,7 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
 .mg .mg-tile:active { transform: scale(.97); }
 .mg-tile::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--c) 92%, #000)); }
 .mg-tile > * { position: relative; } .mg-tile b { font: 400 23px/1 var(--head); text-transform: uppercase; } .mg-tile small { margin-top: 3px; font-size: 12.5px; font-weight: 600; opacity: .95; } .mg-tile .mg-shells { position: absolute; top: 8px; right: 10px; } .mg-tile .mg-shells svg { width: 14px; height: 18px; }
-.mg .mg-tile.big { grid-column: span 5; aspect-ratio: 5 / 2; } .mg-tile:is([data-id=camp], [data-id=lamb]) { background-position: 50% 12% !important; } .mg-tile.big b { font-size: 34px; }
+.mg .mg-tile.big { grid-column: span 5; aspect-ratio: 5 / 2; } .mg-tile:is([data-id=camp], [data-id=lamb]) { background-position: 50% 12% !important; } .mg-tile[data-id=dibi] { background-position: 50% 22% !important; } .mg-tile[data-id=simb] { background-position: 50% 8% !important; } .mg-tile[data-id=peche] { background-position: 50% 14% !important; } .mg-tile.big b { font-size: 34px; }
 
 @media (orientation: portrait) {
   .mg-paper { grid-template-columns: 1fr; width: min(460px, 100%); } .mg-pic { height: min(30vh, 240px); }
