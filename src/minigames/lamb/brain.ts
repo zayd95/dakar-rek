@@ -49,12 +49,12 @@ export class Brain {
     // ---- your throw is coming: he sinks, or gives his weight the other way
     if (o.grip === 'throw') { const key = `t${Math.round((f.t - o.gt) * 20)}`; if (key !== this.seen) { this.seen = key; const h: Habit = Math.abs(o.dir.y) > Math.abs(o.dir.x) ? 'side' : o.dir.x > 0 ? 'push' : 'pull'; if (r() < C.anchor * (0.6 + this.n.learn * this.freq(h) * 1.6)) this.anchorT = 0.4; } }
     // ---- his push and pull: he leans on you one way, then takes you the other
-    if (this.pullT <= 0) { this.pullT = 0.55 + r() * 0.8; const u = r(); const weak = Math.hypot(o.bal.x, o.bal.y) > 0.3 && r() < 0.12 + 0.85 * this.n.read ? { x: -o.bal.x, y: o.bal.y } : null; if (weak) { const l = Math.hypot(weak.x, weak.y); this.pull = { x: weak.x / l, y: weak.y / l }; } else if (u < C.push) this.pull = { x: 1, y: (r() - 0.5) * 0.6 }; else if (u < C.push + C.side) this.pull = { x: 0.2, y: r() < 0.5 ? 1 : -1 }; else if (u < C.push + C.side + C.bait) this.pull = { x: -1, y: 0 }; else this.pull = { x: 0, y: 0 }; }
+    if (this.pullT <= 0) { this.pullT = 0.55 + r() * 0.8; const u = r(); const weak = Math.hypot(o.bal.x, o.bal.y) > 0.3 && r() < 0.12 + 0.85 * this.n.read ? { x: -o.bal.x, y: o.bal.y } : null; if (weak) { const l = Math.hypot(weak.x, weak.y); this.pull = { x: weak.x / l, y: weak.y / l }; } else if (u < C.push) this.pull = { x: 1, y: (r() - 0.5) * 0.6 }; else if (u < C.push + C.side) this.pull = { x: 0.2, y: r() < 0.5 ? 1 : -1 }; else if (u < C.push + C.side + C.bait) this.pull = { x: -1, y: 0 }; else this.pull = r() < 0.6 ? { x: 0.6, y: r() < 0.5 ? 0.8 : -0.8 } : { x: 0, y: 0 }; }
     let mx = this.pull.x, my = this.pull.y; const k = Math.hypot(me.bal.x, me.bal.y); if (k > 0.55 + 0.25 * (1 - this.n.read)) { mx = -me.bal.x / k; my = -me.bal.y / k; } const tired = me.breath < 20 ? 0.35 : 0.86; i.x = mx * tired; i.y = my * tired;
     if (me.grip || me.exposed > 0 || f.pt < 0.55 || f.t < this.next) return i;
     // ---- the throw, where you lean
     let best = -9, dir: V2 = { x: 0, y: 0 }; for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }, { x: 0, y: 0 }]) { const s = throwScore(me, o, d) + (d.x === 0 && d.y === 0 && me.hold < 0.66 ? -1 : 0); if (s > best) { best = s; dir = d; } }
-    if (best > C.throwAt + (o.exposed > 0 ? -0.1 : 0) && me.breath > 18) { i.x = dir.x; i.y = dir.y; i.grab = true; i.guard = false; this.next = f.t + 0.9 + r() * this.n.wait; return i; }
+    if (best > C.throwAt + (o.exposed > 0 ? -0.1 : 0) - 0.05 * Math.max(0, f.pt - 2) && me.breath > 18) { i.x = dir.x; i.y = dir.y; i.grab = true; i.guard = false; this.next = f.t + 0.9 + r() * this.n.wait; return i; }
     const u = r(); if (u < dt * 1.5 * C.punch) { i.strike = true; this.next = f.t + 0.3; } else if (u < dt * (1.5 * C.punch + 1.5 * C.regrip) && me.hold < 0.95) { i.slip = true; this.next = f.t + 0.35; } return i;
   }
 }

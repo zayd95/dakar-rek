@@ -171,3 +171,5 @@ named Senegalese adviser to review before any prominent use. Nothing here is `pr
 | Sea, pirogue, net, fish, market goods, car rapide, tools, signs of the three stages | own code (geometry and canvas painting in `src/minigames/`) | in use |
 | Sounds of the stages (`src/minigames/sfx.ts`) | own code (synthesised) | in use |
 | Footballers' colour textures and garment masks | same files as before, seams repainted by `scripts/camp/pad-kits.mjs` | in use |
+
+| `public/assets/minigames/foule.webp` | The crowd of the mini games: 14 people in 5 moments, photographed from the city's own avatars (`people_v7.glb`) by `scripts/minigames/crowd-capture.ts` | Ours | Dec 26, 2026 |

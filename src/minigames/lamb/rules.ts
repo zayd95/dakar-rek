@@ -47,7 +47,7 @@ export type Ev =
 export const T = {
   jab: { wind: 0.13, rec: 0.17, dmg: 4.2, cost: 5, reach: 1.42 }, hook: { wind: 0.2, rec: 0.34, dmg: 8, cost: 8, reach: 1.38 },
   heavy: { cock: 0.3, full: 0.85, wind: 0.11, rec: 0.5, dmg: 13, more: 9, cost: 14, reach: 1.55 }, grab: { wind: 0.28, rec: 0.55, cost: 10, reach: 1.5 }, slip: { dur: 0.36, safe: [0.02, 0.27] as const, cost: 8 },
-  parry: 0.17, perfect: 0.15, gap: 1.18, near: 0.92, far: 3.4, clinch: 0.56, ring: 5.2, bout: 100, walk: 1.75, body: { wind: 0.15, rec: 0.28, dmg: 3, cost: 6 }, throwWind: 0.26, throwCost: 13, regrip: 0.36, regripCost: 5, stall: 9, teeter: 0.72,
+  parry: 0.17, perfect: 0.15, gap: 1.18, near: 0.92, far: 3.4, clinch: 0.56, ring: 5.2, bout: 100, walk: 1.75, body: { wind: 0.15, rec: 0.28, dmg: 3, cost: 6 }, throwWind: 0.26, throwCost: 13, regrip: 0.36, regripCost: 5, stall: 6.5, teeter: 0.72,
 } as const;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), len = (v: V2) => Math.hypot(v.x, v.y);
 export const man = (id: 0 | 1, o: Partial<Man> = {}): Man => ({ id, vit0: o.vit ?? 100, vit: 100, breath: 100, guard: 100, hold: 0.2, bal: { x: 0, y: 0 }, bv: { x: 0, y: 0 }, act: 'free', t: 0, dur: 0, hand: 1, power: 0, hit: false, chain: 0, queued: 0, slipTo: { x: 0, y: 0 }, guarding: false, guardT: 9, open: 0, stun: 0, idle: 0,
@@ -67,7 +67,7 @@ export function throwScore(a: Man, d: Man, dir: V2, late = 0): number {
 }
 
 export class Fight {
-  readonly m: [Man, Man]; phase: Phase = 'walk'; clock = T.bout; t = 0; pt = 0; dist = 3; ang = 0; cx = 0; cz = 0; readonly ev: Ev[] = [];
+  readonly m: [Man, Man]; phase: Phase = 'walk'; clock: number = T.bout; t = 0; pt = 0; dist = 3; ang = 0; cx = 0; cz = 0; readonly ev: Ev[] = [];
   bpm = 100; beat = 0; winner: 0 | 1 | null = null; how: ThrowId | 'time' | null = null; tee: { who: 0 | 1; id: ThrowId; dir: V2; need: number; got: number } | null = null; slowEye = 0;
   readonly r: () => number;
   constructor(a: Partial<Man>, b: Partial<Man>, seed = 1) { this.m = [man(0, a), man(1, b)]; this.r = rng(seed); }
@@ -204,7 +204,7 @@ export class Fight {
       else if (i.strike && !L.strike) { m.grip = 'body'; m.gt = 0; m.gdur = T.body.wind * (0.6 + 0.4 * m.tell); m.hand = -m.hand as Side; m.hit = false; }
       else if (i.slip && !L.slip) { m.grip = 'regrip'; m.gt = 0; m.gdur = T.regrip * (0.7 + 0.3 * m.tell); }
     }
-    this.ang += -turn * 0.42 * dt; const c = Math.cos(this.ang), s = Math.sin(this.ang), v = drive * 0.95; this.cx += c * v * dt; this.cz += s * v * dt;
+    this.ang += -turn * 0.6 * dt; const c = Math.cos(this.ang), s = Math.sin(this.ang), v = drive * 1.25; this.cx += c * v * dt; this.cz += s * v * dt;
     // backed onto the sandbags: no more ground to give
     const r = Math.hypot(this.cx, this.cz); if (r > T.ring - 1.2) { const out = (this.cx * c + this.cz * s) / r, k = (T.ring - 1.2) / r; this.cx *= k; this.cz *= k; const back = out > 0.35 ? this.m[1] : out < -0.35 ? this.m[0] : null; if (back && Math.abs(v) > 0.2) { back.bal.x = Math.max(-1, back.bal.x - dt * 0.9); if (back.down <= 0) { back.down = 2; this.e({ k: 'wall', who: back.id }); } } } for (const m of this.m) m.down = Math.max(0, m.down - dt);
     if (this.pt > T.stall && len(this.m[0].bal) < 0.6 && len(this.m[1].bal) < 0.6 && !this.m[0].grip && !this.m[1].grip) this.split('long', null);
