@@ -63,12 +63,12 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
 /* the playground: every game of the city on one wall */
 .mg-list { width: min(940px, 100%); max-height: 100%; overflow: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: var(--paper); border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: mg-paste .42s cubic-bezier(.2, 1.2, .3, 1) both; }
 .mg-list header { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 14px 20px 10px; } .mg-list h2 { margin: 0; font: 400 clamp(30px, 9vmin, 46px)/.95 var(--head); text-transform: uppercase; color: var(--ink); } .mg-list header p { margin: 4px 0 0; font-weight: 600; font-size: 14px; }
-.mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; padding: 4px 20px 20px; }
-.mg .mg-tile { position: relative; display: flex; flex-direction: column; justify-content: end; aspect-ratio: 4 / 3; padding: 10px 12px; border-radius: 4px; overflow: hidden; text-align: left; color: #fff6df; background: var(--c) center / cover no-repeat; transition: transform .1s; }
+.mg-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; padding: 4px 20px 20px; }
+.mg .mg-tile { position: relative; display: flex; flex-direction: column; justify-content: end; aspect-ratio: 4 / 3; padding: 10px 12px; border-radius: 4px; overflow: hidden; text-align: left; color: #fff6df; grid-column: span 2; background: var(--c) center / cover no-repeat; transition: transform .1s; }
 .mg .mg-tile:active { transform: scale(.97); }
 .mg-tile::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--c) 92%, #000)); }
 .mg-tile > * { position: relative; } .mg-tile b { font: 400 23px/1 var(--head); text-transform: uppercase; } .mg-tile small { margin-top: 3px; font-size: 12.5px; font-weight: 600; opacity: .95; } .mg-tile .mg-shells { position: absolute; top: 8px; right: 10px; } .mg-tile .mg-shells svg { width: 14px; height: 18px; }
-.mg-tile.big { grid-column: span 2; aspect-ratio: auto; min-height: 126px; } .mg-tile.big b { font-size: 34px; }
+.mg .mg-tile.big { grid-column: span 5; aspect-ratio: 5 / 2; } .mg-tile[data-id=camp] { background-position: 50% 12% !important; } .mg-tile.big b { font-size: 34px; }
 
 @media (orientation: portrait) {
   .mg-paper { grid-template-columns: 1fr; width: min(460px, 100%); } .mg-pic { height: min(30vh, 240px); }
@@ -81,3 +81,7 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
   .mg-res .mg-line { margin: 4px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mg *, .mg { animation-duration: .01s !important; } }
+
+.mg-list header .mg-no { flex: none; white-space: nowrap; }
+@media (max-width: 640px) { .mg .mg-tile { grid-column: span 5; } .mg .mg-tile.big, .mg .mg-tile:last-child { grid-column: span 10; aspect-ratio: 5 / 2; } }
+@media (min-width: 641px) { .mg-tile b { font-size: 20px; } .mg-tile small { font-size: 12px; } }

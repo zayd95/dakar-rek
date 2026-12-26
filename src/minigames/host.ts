@@ -93,7 +93,7 @@ class MiniGames implements GameModule {
   }
   private act(a: string, id?: GameId) {
     const s = this.s; this.sfx ??= new Sfx(); this.sfx.wake();
-    if (a === 'open' && id) { this.wall(false); this.open(id); return; }
+    if (a === 'open' && id) { this.wall(false); this.open(id); if (this.s) this.wallAfter = true; return; }
     if (a === 'leave') { if (s) this.close(null); else this.wall(false); return; }
     if (!s) return;
     if (a === 'go') { if (s.stage) this.begin(); else { s.wantStart = true; } }

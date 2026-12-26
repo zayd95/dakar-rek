@@ -118,6 +118,11 @@ class CampTitle implements GameModule {
   spot(hub: HubId) { const sp = hubLayout(hub).specials.find(s => s.kind === 'pitch'); return sp ? { x: sp.x - 6, z: sp.z, yaw: Math.PI / 2 } : undefined; }
 
   // ------------------------------------------------------------------ in the city
+  /** The game saves while Camp is on (or the page is closed in the middle of a match): the save keeps the player in the street, never on the stadium's ground. */
+  safePlace(ctx: GameCtx) {
+    const w = ctx.world(); if (STANDALONE || !w || !this.from) return null;
+    return this.from.hub === w.id ? { x: this.from.x, z: this.from.z, yaw: this.from.yaw } : this.spot(w.id) ?? null;
+  }
   /** Where the player stood in the city when Camp opened: they come back there. */
   private from: { hub: HubId; x: number; z: number; yaw: number } | null = null;
   /** From the city into Camp: its start screen, on this district's pitch (or the last one played). */

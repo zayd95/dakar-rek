@@ -4,6 +4,7 @@ import type { StageEnv, StageGame } from '../types';
 import { LOOKS, type ShowLook } from '../showLight';
 import { Bits, Set3, clamp01, ease, lerp, mat, paint, pick, put, spring } from '../stage';
 import { Folk } from '../folk';
+import { fcfaText } from '../../economy/format';
 import { buildVehicle, animateVehicle } from '../../actors/vehicleKit';
 import { HAIRS_FOR } from '../../actors/appearance';
 import { GOODS, iconOf, type GoodId } from './goods';
@@ -93,7 +94,7 @@ export function sandaga(env: StageEnv): StageGame {
   const key = (e: KeyboardEvent) => { const m = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (m && on && !e.repeat) { e.preventDefault(); e.stopPropagation(); give(Number(m[2]) - 1); } }; addEventListener('keydown', key, true);
   const finish = () => {
     if (over) return; over = true; for (const c of clients) c.el?.remove(); const score = clamp01(money / PAR);
-    env.end({ score, points: money, line: score >= 0.88 ? 'Adja te laisse l’étal les yeux fermés.' : score >= 0.65 ? 'Belle journée : il ne reste que des queues d’oignon.' : score >= 0.35 ? 'Ça va, mais la voisine a pris des clientes.' : 'Doucement… Regarde le papier avant de tendre la main.', rows: [['Clientes servies', `${served}`], ['Parties en face', `${gone}`], ['Pourboires', `${tips} F`]] });
+    env.end({ score, points: money, line: score >= 0.88 ? 'Adja te laisse l’étal les yeux fermés.' : score >= 0.65 ? 'Belle journée : il ne reste que des queues d’oignon.' : score >= 0.35 ? 'Ça va, mais la voisine a pris des clientes.' : 'Doucement… Regarde le papier avant de tendre la main.', rows: [['Clientes servies', `${served}`], ['Parties en face', `${gone}`], ["Pourboires", fcfaText(tips)]] });
   };
   const update = (dt: number) => {
     t += dt; if (on && !over) clockT += dt;

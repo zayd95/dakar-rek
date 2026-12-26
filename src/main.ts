@@ -223,6 +223,8 @@ const saved = loadSave(store);
 /** A save written by an older client lost the debts, the rides' record, the player's days or the streak: they were taken back from the extras backup (said once, below). */
 const restored = [...restoredExtras];
 const isNewGame = !saved;
+/** The mini games' private preview (VITE_GAMES_PREVIEW=1 at build time, docs/minigames/README.md; never the public game): straight onto the playground's wall, the city behind it. */
+const GAMES_PREVIEW = import.meta.env.VITE_GAMES_PREVIEW === '1';
 const state = new GameState(saved ?? newSave());
 if (TEST.money !== null && state.wallet < TEST.money) state.addMoney(TEST.money - state.wallet, 'Test');
 const presence = new PresenceClient(loadProfile(store, state.data.guestId), import.meta.env.VITE_MULTIPLAYER === 'true', import.meta.env.VITE_PRESENCE_URL);
@@ -325,7 +327,7 @@ async function loadRdaBodies() {
   rdaLoad = { level, ok, ms: Math.round(performance.now() - t0) };
 }
 /** New Game (no save, not a ?debug run): the character studio (src/ui/characterStudio.ts) opens at once, before the assets finish loading. Test links can force the body (src/core/testParams.ts). */
-const creating = isNewGame && !STANDALONE && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
+const creating = isNewGame && !STANDALONE && !GAMES_PREVIEW && TEST.avatar !== 'homme' && TEST.avatar !== 'femme' && TEST.avatar !== 'v4' && (TEST.avatar === 'choose' || !DEBUG);
 function settleAvatar(made: StudioResult | null) {
   if (TEST.avatar === 'homme' || TEST.avatar === 'femme') state.data.avatar = TEST.avatar;
   else if (made) { applyCharacter(made); reportWrite(writeSave(store, state.data)); }   // saved at once (the world is not built yet): leaving before the first autosave keeps the character
@@ -1276,7 +1278,7 @@ function startDuel(boutMode: BoutMode = 'amical', styleId?: StyleId, after?: () 
 miniGames.world.lamb = () => {
   if (!world || lambScene) return;
   const from = { hub: world.id, x: pos.x, z: pos.z, yaw: facing }, n = state.data.counters.lamb_amical_v ?? 0, style = (['costaud', 'rapide', 'technique'] as StyleId[]).find((_, i) => i === n % 3 && STYLES[(['costaud', 'rapide', 'technique'] as StyleId[])[i]]) ?? 'costaud';
-  const back = () => { if (world && from.hub !== world.id) ctx.travel(from.hub, from); else ctx.player.place(from.x, from.z, from.yaw); };
+  const back = () => { if (world && from.hub !== world.id) ctx.travel(from.hub, from); else ctx.player.place(from.x, from.z, from.yaw); setTimeout(() => { if (mode === 'play') miniGames.wall(true); }, 1100); };
   const fight = () => startDuel('amical', style, back);
   if (world.arena) return fight();
   ctx.travel('pikine');
@@ -2016,7 +2018,7 @@ const whenStarted = new Promise<void>(r => { markStarted = r; });
 // on the last pitch played. The preview build (VITE_CAMP_PREVIEW=1) is the same game, with its models packed for the Claude host.
 // The preview on the Claude host, which serves no .glb: its models are packed as JSON beside the page (base64, `<name>.glb.json`) and unpacked here as
 // they are fetched — when the plain .glb is not there (a static host such as Vercel serves it as it is).
-if (import.meta.env.VITE_CAMP_PREVIEW === '1' || STANDALONE) {
+if (import.meta.env.VITE_CAMP_PREVIEW === '1' || GAMES_PREVIEW || STANDALONE) {
   const plain = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -2058,6 +2060,7 @@ async function start() {
   };
   // 1.0.1: the first launch on this device flies in over Pikine once the character is made (src/game/opening.ts); the welcome comes with the HUD, when it lands
   if (STANDALONE) { campTitle.show('splash'); installRotateHint(on => grandCamp.holdForRotate(on)); }
+  else if (GAMES_PREVIEW) setTimeout(() => miniGames.wall(true), 600);
   else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
   installPadNav();
