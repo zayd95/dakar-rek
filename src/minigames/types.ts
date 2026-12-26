@@ -55,6 +55,17 @@ export interface StageEnv {
   memory: { get(key: string): number; set(key: string, v: number): void };
   /** The best points so far. */
   best: number;
+  /** Làmb against a person (src/party/lamb.ts); absent: against the ladder. */
+  live?: LiveBout;
+}
+/** A live bout, as whoever holds the rooms lends it: who stands there, the room's clock, the fight kept in step with the other phone's. */
+export interface LiveBout {
+  name: string; foe: string; /** Which of the men of the ladder he looks like. */ body: number;
+  /** ms since « go »; negative before it. */ clock(): number;
+  /** The fight the picture reads: kept by the netcode from here on. */ take(view: object): void;
+  /** One picture; true when a tap was taken. */ tick(wish: object): boolean;
+  /** The other one left for good. */ alone(): boolean;
+  /** The end has been seen on this phone. */ over(): void;
 }
 export interface StageGame {
   readonly scene: THREE.Scene; readonly camera: THREE.PerspectiveCamera;
