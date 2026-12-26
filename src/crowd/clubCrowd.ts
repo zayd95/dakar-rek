@@ -114,10 +114,10 @@ export class VagueCrowd {
     if (!n.visible) return null;                                            // far away: nothing moves, nothing is drawn
 
     this.players = n.players;
-    // a player dancing: the camera's line to them is kept clear (points along it, stepped aside from like players)
+    // a player dancing: the camera's view of them is kept clear (points along it, wider toward the camera, stepped aside from like players)
     const avoid: { x: number; z: number }[] = [...n.players];
     const sa = this.stageAt, sc = this.stageCam;
-    if (sa && sc) { const L = Math.hypot(sc.x - sa.x, sc.z - sa.z); for (let d = 0.9; d < L - 0.3; d += 0.55) avoid.push({ x: sa.x + (sc.x - sa.x) * d / L, z: sa.z + (sc.z - sa.z) * d / L }); }
+    if (sa && sc) { const L = Math.hypot(sc.x - sa.x, sc.z - sa.z); const ux = (sc.x - sa.x) / L, uz = (sc.z - sa.z) / L; for (let d = 0.9; d < L + 0.6; d += 0.55) for (let s = 0, n = d < 1.4 ? 0 : d < 2.4 ? 1 : 2; s <= n; s++) for (const k of s ? [-1, 1] : [1]) avoid.push({ x: sa.x + ux * d - uz * k * s * 0.95, z: sa.z + uz * d + ux * k * s * 0.95 }); }
     this.watching = 0;
     const ringOn = this.ringOn = n.open && contestOn(n.contest, n.hour);
     // the soloist in the middle of the ring, in turn (not while a player is there)

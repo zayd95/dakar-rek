@@ -55,7 +55,7 @@ export class Juice {
 }
 
 let sw: HTMLLabelElement | null = null;
-function haptic(kind: 'tick' | 'hit' | 'big') {
+export function haptic(kind: 'tick' | 'hit' | 'big') {
   try {
     if (navigator.vibrate) { navigator.vibrate(kind === 'tick' ? 8 : kind === 'hit' ? 22 : [30, 30, 60]); return; }
     // Safari on iPhone has no vibrate(): flipping a switch control gives the system's own tick (iOS 17.4 and later; nothing happens elsewhere)

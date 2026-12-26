@@ -42,6 +42,8 @@ class MiniGames implements GameModule {
   private s: Session | null = null; private sfx: Sfx | null = null;
   readonly juice = new Juice(() => this.ui, () => this.sfx);
   private w = 0; private h = 0; private prev: ReturnType<GameCtx['mode']> = 'play';
+  /** The private preview's ways to the moments of the city (src/main.ts): at the grill, on the beach, on the floor. Empty in the game. */
+  ways: { label: string; go: () => void }[] = [];
   /** Games that own their ground (Camp, the bout…): what opens them from the wall. */
   readonly world: Partial<Record<GameId, () => void>> = {};
 
@@ -99,6 +101,7 @@ class MiniGames implements GameModule {
   private act(a: string, id?: GameId) {
     const s = this.s; this.sfx ??= new Sfx(); this.sfx.wake();
     if (a === 'open' && id) { this.wall(false); this.open(id); if (this.s) this.wallAfter = true; return; }
+    if (a === 'way') { this.wall(false); this.ways[Number(id)]?.go(); return; }
     if (a === 'leave') { if (s) this.close(null); else this.wall(false); return; }
     if (!s) return;
     if (a === 'go') { if (s.stage) this.begin(); else { s.wantStart = true; } }
@@ -168,7 +171,7 @@ class MiniGames implements GameModule {
     if (!on) { if (!this.s && this.el) { this.el.querySelector('.mg-wall')?.remove(); this.el.hidden = true; document.documentElement.classList.remove('mg-on'); this.ctx.setMode('play'); } return; }
     this.prev = 'play'; this.ctx.setMode('busy'); this.root(); this.el!.style.setProperty('--ink', '#b3321f'); this.el!.style.setProperty('--paper', '#f7e3b4');
     const c = this.ctx.state.data.counters, tile = (id: GameId) => { const g = GAMES[id], r = recordOf(c, id); return `<button type="button" class="mg-tile${g.big ? ' big' : ''}" data-mg="open" data-id="${id}" style="--c:${g.ink};background-image:url('${posterUrl(id)}')">${r.shells ? shells(r.shells) : ''}<b>${esc(g.title)}</b><small>${esc(g.place)}</small></button>`; };
-    this.over(`<section class="mg-list" role="dialog" aria-label="Terrain de jeu"><div class="mg-band"></div><header><div><h2>Terrain de jeu</h2><p>Les jeux de Dakar, un lieu pour chacun.</p></div><button type="button" class="mg-no" data-mg="leave">La ville</button></header><div class="mg-grid">${GAME_IDS.filter(id => STAGES[id] || this.world[id]).map(tile).join('')}</div></section>`);
+    this.over(`<section class="mg-list" role="dialog" aria-label="Terrain de jeu"><div class="mg-band"></div><header><div><h2>Terrain de jeu</h2><p>Les jeux de Dakar, un lieu pour chacun.</p></div><button type="button" class="mg-no" data-mg="leave">La ville</button></header><div class="mg-grid">${GAME_IDS.filter(id => STAGES[id] || this.world[id]).map(tile).join('')}</div>${this.ways.length ? `<footer class="mg-ways"><span>Dans la ville</span>${this.ways.map((w, i) => `<button type="button" class="mg-no" data-mg="way" data-id="${i}">${esc(w.label)}</button>`).join('')}</footer>` : ''}</section>`);
   }
 
   // ------------------------------------------------------------------ the frame

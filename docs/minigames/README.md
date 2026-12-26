@@ -7,11 +7,11 @@ result card, and the player is back in the street where they stood, with the pay
 | --- | --- | --- | --- | --- |
 | Camp (Petit Camp 3v3, 5v5 · Grand Camp 7v7, 11v11) | the district's pitch or its stadium | world | pitch, wall | prize 1 000 / 2 000 / 4 000 F by level (×1.5 Grand Camp), three a day |
 | Làmb | Le géew, Pikine | stage | wall, arena (« Combat amical ») | `lamb/` (docs/minigames/LAMB.md): 1 to 3 cowries, the purse, a ladder of eight |
-| Le grand filet | Soumbédioune | stage | the fishing trip, wall | the trip's step |
-| L'étal de Sandaga | Plateau | stage | « Tenir l'étal », wall | the job's pay |
-| Garage Modou | Pikine | stage | the garage's jobs, wall | the job's pay |
-| Dibiterie | Chez Pathé | world | the grill; the wall marks the way | the job's pay |
-| La Vague | Ngor | world | the dance floor; the wall marks the way | the dance's own effects |
+| La ligne | Soumbédioune | moment (`quick`) | the fishing trip | the trip's step |
+| À la volée | Sandaga, Plateau | moment (`quick`) | « Tenir l'étal » | the job's pay |
+| Garage Modou | Pikine | moment (`quick`) | the garage's jobs | the job's pay |
+| Dibiterie | Chez Pathé | moment (`quick`) | the grill | the job's pay |
+| La Vague | Ngor | in the city's scene | the dance floor | the dance's own effects |
 
 Not reworked here: Tiak Tiak and VTC (driving, they belong to the city), the kickabout and the NPC's « Partie de foot », the écurie's drills.
 
@@ -40,4 +40,5 @@ Not reworked here: Tiak Tiak and VTC (driving, they belong to the city), the kic
 | Dibiterie | `dibi/` | six places on the fire, turn when golden, chop, serve; flare-ups, a cat, a rush | `dibi/rules.ts` | `tests/dibiFire.test.ts` |
 | La ligne (pêche) | `peche/` | a hand line from a pirogue: shadows, bite, a fight on both sides; a sailfish at the end | `peche/rules.ts` | `tests/pecheLine.test.ts` |
 
-La Vague's dance floor stays a night out in the city (`src/activity`); it is no longer on the wall.
+The wall shows only what is played for itself (Camp, làmb). A card with `quick: true` is a moment of its place: it opens at once, without a poster, ends on a strip (« Repartir »), and has no
+entry on the wall. `pace.ts` keeps the pictures coming: sharpness goes down in steps, comes back when it did not help, shadows are drawn less often.

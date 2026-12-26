@@ -2049,7 +2049,18 @@ async function start() {
   };
   // 1.0.1: the first launch on this device flies in over Pikine once the character is made (src/game/opening.ts); the welcome comes with the HUD, when it lands
   if (STANDALONE) { campTitle.show('splash'); installRotateHint(on => grandCamp.holdForRotate(on)); }
-  else if (GAMES_PREVIEW) setTimeout(() => miniGames.wall(true), 600);
+  else if (GAMES_PREVIEW) {
+    // the moments of the city, a step away: the right hour, and the player beside the place, which offers the rest by itself
+    type Seen = { type: string; id: string; yaw: number; night?: number; floor?: { x: number; z: number }; anchors?: { id: string; x: number; z: number }[] };
+    const way = (label: string, hub: HubId, hour: number, type: string, at: (v: Seen) => { x: number; z: number } | undefined) => ({ label, go: () => {
+      hourOverride = hour; loadHub(hub); let n = 0; const wait = setInterval(() => { const v = ((MODULES.find(m => m.name === 'venues')!.debug!(ctx) as { venues: () => Seen[] }).venues()).find(q => q.type === type), p = v && at(v); if (p) { clearInterval(wait); ctx.player.place(p.x, p.z, v.yaw); } else if (++n > 80) clearInterval(wait); }, 250);
+    } });
+    miniGames.ways = [
+      way('La Dibiterie', 'pikine', 20, 'dibi', v => v.anchors?.find(a => a.id === 'grill')), way('La ligne', 'corniche', 8, 'beach', v => v.anchors?.find(a => a.id === 'pirogue')),
+      way('La Vague', 'almadies', 23, 'club', v => { if (v.night !== undefined) state.data.counters[`club:${v.id}:nuit`] = v.night + 1; return v.floor; }),
+    ];
+    setTimeout(() => miniGames.wall(true), 600);
+  }
   else if (openingWanted({ made: !!made, debug: DEBUG, forced: TEST.intro, seen: openingSeen() })) opening.play(ctx, { done: welcome });
   else welcome();
   installPadNav();

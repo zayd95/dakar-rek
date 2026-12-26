@@ -13,6 +13,7 @@ import { DanceBody } from '../actors/danceMoves';
 import { crowdCheer } from '../lamb/audio';
 import { VAGUE_TRACK } from './vagueTrack';
 import type { MusicTrack, VagueMusic } from './vagueMusic';
+import { haptic } from '../minigames/juice';
 import { FrameCam, Layer, esc } from './inWorldKit';
 
 /**
@@ -59,6 +60,8 @@ interface Run {
 const COL: Record<CueKind, number> = { L: 0x2fd8e8, R: 0xff5fc8, up: 0xffc83a, spin: 0xffffff };
 const WORD: Record<Grade, [string, string]> = { parfait: ['Parfait !', 'parfait'], bien: ['Bien !', 'bien'], ok: ['Ok', 'ok'], 'à côté': ['À côté', 'cote'], raté: ['Raté', 'rate'] };
 const LEAD_BEATS = 1.6;
+/** What the floor shouts at a run of steps without a fault. */
+const CALLS: Record<number, string> = { 6: 'Waaw !', 12: 'Ça chauffe !', 20: 'La piste est à toi !', 30: 'Yaa ngi ci kaw !' };
 
 export class DancePlay implements InWorldPlayer {
   readonly kind = 'dance' as const;
@@ -72,6 +75,8 @@ export class DancePlay implements InWorldPlayer {
   private approach: THREE.Mesh[] = [];
   private linger = 0;
   private padHit = 0;
+  /** The camera's answer to a good step (it comes in, and lets go), and how hot the floor is (0–1, from the steps without a fault). */
+  private kick = 0; private heat = 0;
   /** The game's one spot light (src/city/night.ts: the arena's, idle in a hub without an arena), borrowed as the floor's stage light. */
   private stageLight: { light: THREE.SpotLight; was: { x: number; y: number; z: number; angle: number; color: number } } | null = null;
   private spotNow = { x: 0, z: 0, yaw: 0 };
@@ -235,6 +240,8 @@ export class DancePlay implements InWorldPlayer {
       gr = grade(m.dt, m.cue.kind === kind);
       r.judged.add(m.cue.i); r.scores.set(m.cue.i, GRADE_SCORE[gr]); r.grades.set(m.cue.i, gr);
       r.streak = gr === 'parfait' || gr === 'bien' ? r.streak + 1 : 0; r.best = Math.max(r.best, r.streak);
+      if (gr === 'parfait' || gr === 'bien') { this.kick = gr === 'parfait' ? 1 : 0.6; haptic(gr === 'parfait' ? 'hit' : 'tick'); }
+      const call = CALLS[r.streak]; if (call) { this.layer?.word(call, 'big', innerWidth / 2, innerHeight * 0.56); this.kick = 1.8; haptic('big'); crowdCheer(1.2, 0.12); this.env.crowd.react(this.spotNow, 12, 'celebrate'); }
       const at = this.spotNow;
       if (GRADE_SCORE[gr] >= 0.55) {
         if (kind === 'up') this.env.crowd.react(at, 5, 'celebrate');
@@ -327,10 +334,12 @@ export class DancePlay implements InWorldPlayer {
   camera(dt: number): boolean {
     if (!this.layer) return false;
     const s = this.spotNow, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw), y = this.env.ctx.player.pos.y;
-    const sway = Math.sin(this.beat() * Math.PI / 8) * 0.25;
-    const pos = new THREE.Vector3(s.x + fx * 3.5 + rx * sway, y + 1.62, s.z + fz * 3.5 + rz * sway);
-    const look = new THREE.Vector3(s.x, y + 1.05, s.z);
-    this.cam.frame(this.env.ctx.camera, pos, look, dt);
+    this.kick *= Math.exp(-dt * 5); this.heat += (Math.min(1, (this.run?.streak ?? 0) / 16) - this.heat) * Math.min(1, dt * 1.2);
+    // the hotter the floor, the closer and lower the camera, and the wider it swings round the dancer; upright there is less room at the sides
+    const tall = innerHeight > innerWidth, a = Math.sin(this.beat() * Math.PI / 16) * (0.16 + 0.34 * this.heat), d = (tall ? 4.1 : 3.3) - 0.65 * this.heat - 0.16 * this.kick, ca = Math.cos(a), sa = Math.sin(a), dx = fx * ca + rx * sa, dz = fz * ca + rz * sa;
+    const pos = new THREE.Vector3(s.x + dx * d, y + 1.5 - 0.65 * this.heat, s.z + dz * d);
+    const look = new THREE.Vector3(s.x, y + (tall ? 0.85 : 1.0) + 0.06 * this.heat, s.z);
+    this.cam.frame(this.env.ctx.camera, pos, look, dt, 5);
     // the stage light swells with the dancer's energy, a little on the beat
     if (this.stageLight) this.stageLight.light.intensity = 1.4 + 1.4 * this.body.energy + 0.3 * (0.5 + 0.5 * Math.cos(Math.PI * 2 * this.beat()));
     this.env.crowd.stage({ x: s.x, z: s.z }, { x: pos.x, z: pos.z });

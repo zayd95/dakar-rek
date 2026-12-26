@@ -49,7 +49,8 @@ export class DanceBody {
       const x = this.hits[i], len = x.step === 'up' ? 2 : x.step === 'spin' ? 1.1 : x.style === 'sabar' ? 0.5 : 0.9, p = (beat - x.at) / len;
       if (p >= 0 && p < 1) { cur = x; k = p; break; }
     }
-    const env = cur ? Math.sin(Math.PI * k) : 0;
+    // a move goes out fast and comes back with weight, a little past where it started
+    const env = cur ? (k < 0.26 ? 1 - (1 - k / 0.26) ** 3 : Math.cos((k - 0.26) / 0.74 * Math.PI * 0.62) * (1 - (k - 0.26) / 0.74) ** 0.7) : 0, hot = Math.max(0, (A - 0.7) / 0.3);
     // the turn: the whole body round the spot (the group itself: the clip and the IK below work in the turned frame)
     const spin = cur?.step === 'spin' ? Math.PI * 2 * (k * k * (3 - 2 * k)) : 0;
     h.group.rotation.y = this.facing + spin;
@@ -63,12 +64,12 @@ export class DanceBody {
     // ---------------------------------------------------------------- hips: bounce on the beat, sway, a drop into the move
     const bounce = 0.5 + 0.5 * Math.cos(Math.PI * 2 * beat);
     const groove = cur ? 0.6 : 1;                                             // without a touch, the body still grooves (smaller)
-    let down = 0.035 + 0.045 * A * bounce * groove;
-    let sway = 0.05 * A * Math.sin(Math.PI * beat) * groove;
+    let down = 0.04 + 0.075 * A * bounce * groove + 0.02 * A * Math.max(0, Math.cos(Math.PI * 4 * beat)) - 0.05 * hot * Math.max(0, Math.sin(Math.PI * 2 * beat));
+    let sway = 0.095 * A * Math.sin(Math.PI * beat) * groove;
     let out = 0, lift = 0, fwdKnee = 0;
     if (side) {
-      if (style === 'sabar') { lift = 0.34 * env * (0.6 + 0.4 * cur!.strength); fwdKnee = 0.16 * env; down += 0.05 * env; sway += side * 0.05 * env; }
-      else { out = 0.24 * env * (0.6 + 0.4 * cur!.strength); sway += side * 0.08 * env; down += 0.02 * env; }
+      if (style === 'sabar') { lift = 0.4 * Math.max(0, env) * (0.6 + 0.4 * cur!.strength); fwdKnee = 0.16 * env; down += 0.05 * env; sway += side * 0.07 * env; }
+      else { out = 0.34 * env * (0.6 + 0.4 * cur!.strength); sway += side * 0.13 * env; down += 0.05 * Math.max(0, env); }
     }
     if (cur?.step === 'up') down += 0.03 * Math.sin(Math.PI * 2 * k * 2);
     const hips = h.bone('hips'), fl = h.bone('foot.L'), fr = h.bone('foot.R');
@@ -89,7 +90,7 @@ export class DanceBody {
     // the hips turn a little toward the stepping foot
     if (side || sway) {
       hips.getWorldQuaternion(QP);
-      const q = new THREE.Quaternion().setFromAxisAngle(UP, -(side * 0.22 * env + sway * 1.2));
+      const q = new THREE.Quaternion().setFromAxisAngle(UP, -(side * 0.42 * env + sway * 2.4));
       const parent = new THREE.Quaternion(); hips.parent.getWorldQuaternion(parent);
       hips.quaternion.copy(parent.invert().multiply(q).multiply(QP));
     }
@@ -102,7 +103,7 @@ export class DanceBody {
     }
     // ---------------------------------------------------------------- the torso: a lean into the move, the head with the beat
     bend(h, 0.06 + (style === 'sabar' && side ? 0.22 * env : 0) + 0.03 * bounce);
-    nod(h, -0.05 + 0.08 * bounce);
+    nod(h, -0.06 + (0.1 + 0.1 * hot) * bounce);
     // ---------------------------------------------------------------- the arms
     const arm = (s: 1 | -1, fwd: number, up: number, right: number, pole: THREE.Vector3) =>
       reach(h, s > 0 ? 'R' : 'L', bodyPoint(h, fwd, up, s * right, P), pole, 1);
@@ -110,8 +111,8 @@ export class DanceBody {
     let arms = 0;
     for (const s of [-1, 1] as const) {
       if (cur?.step === 'up') {                                                // both arms up, waving
-        const wave = Math.sin(Math.PI * 2 * beat) * 0.12 * s;
-        arm(s, 0.08, 1.55 + 0.42 * env, 0.24 + wave, pole(s, -0.2, 0.2, 1)); arms = 1;
+        const wave = Math.sin(Math.PI * 2 * beat) * 0.2 * s;
+        arm(s, 0.08, 1.6 + 0.4 * Math.max(0, env) + 0.08 * bounce, 0.24 + wave, pole(s, -0.2, 0.2, 1)); arms = 1;
       } else if (cur?.step === 'spin') {                                       // arms out for the turn
         arm(s, 0.1, 1.3 + 0.1 * env, 0.55, pole(s, 0.6, 0.6, 0.2)); arms = 2;
       } else if (side && style === 'sabar' && s === -side) {                   // the arm opposite the knee thrown up and out
@@ -119,8 +120,8 @@ export class DanceBody {
       } else {
         // the groove: bent arms swinging with the hips; the arm across from a step swings forward
         const across = side && s === -side ? env : 0, same = side && s === side ? env : 0;
-        const swing = Math.sin(Math.PI * beat + (s > 0 ? 0 : Math.PI)) * 0.06 * A;
-        arm(s, 0.24 + swing + 0.12 * across - 0.06 * same, 1.0 + 0.06 * bounce + 0.16 * across, 0.2 - 0.06 * across, pole(s));
+        const swing = Math.sin(Math.PI * beat + (s > 0 ? 0 : Math.PI)) * 0.17 * A;
+        arm(s, 0.26 + swing + 0.2 * across - 0.24 * same, 1.02 + 0.09 * bounce + 0.3 * across + 0.1 * Math.abs(swing) - 0.06 * same + 0.16 * hot * bounce, 0.24 - 0.2 * across + 0.26 * same, pole(s, 0.8, 0.4, 0.9));
       }
     }
     this.last = { step: cur?.step ?? '', style: cur ? style : '', spin: +spin.toFixed(2), lift: +lift.toFixed(3), out: +out.toFixed(3), arms };
