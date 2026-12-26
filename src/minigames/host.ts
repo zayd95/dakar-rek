@@ -1,0 +1,163 @@
+import './host.css';
+import type * as THREE from 'three';
+import type { GameCtx, GameModule } from '../game/modules';
+import type { Gesture } from '../activity/types';
+import { registerInWorld, type InWorldPlayer } from '../activity/inWorld';
+import { GAMES, GAME_IDS, cowries, recordOf, writeRecord } from './catalog';
+import { Sfx } from './sfx';
+import type { GameId, GameResult, StageGame, StageMaker } from './types';
+import { clamp01 } from './stage';
+
+/**
+ * The host of the mini games (docs/minigames/README.md): the one way in and out. It shows a game's poster, runs its stage in place of the city (the frame is
+ * the stage's: `frame`, called first by src/main.ts), shows the result, keeps the record in the save, and gives the score back to whoever opened it — an activity
+ * of the city (a stall, a garage, a fishing trip: through the shared gestures of src/activity, so what a job pays, costs and counts is unchanged) or the
+ * playground's wall (`openWall`), where a game is played for its own sake.
+ */
+const STAGES: Partial<Record<GameId, () => Promise<StageMaker>>> = {
+  peche: () => import('./peche/peche').then(m => m.peche),
+  sandaga: () => import('./sandaga/sandaga').then(m => m.sandaga),
+  garage: () => import('./garage/garage').then(m => m.garage),
+};
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const nb = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const SHELL = (on: boolean, i: number) => `<svg class="${on ? '' : 'off'}" style="--i:${i}" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2C31 2 38 13 38 27S31 50 20 50 2 41 2 27 9 2 20 2z" fill="#fff6e2" stroke="#6b4a2a" stroke-width="2.4"/><path d="M20 7c4 8 4 30 0 38-4-8-4-30 0-38z" fill="#6b4a2a"/><path d="M15.500 13l4 1.500M14 20l5 1M13.500 27h5.500M14 34l5-1M15.500 41l4-1.500M24.500 13l-4 1.500M26 20l-5 1M26.500 27H21M26 34l-5-1M24.500 41l-4-1.500" stroke="#fff6e2" stroke-width="2"/><path d="M8 16c2-5 5-8 8-9" stroke="#e8c793" stroke-width="2.600" fill="none" stroke-linecap="round"/></svg>`;
+export const shells = (n: number) => `<span class="mg-shells" role="img" aria-label="${n} cauris sur 3">${[0, 1, 2].map(i => SHELL(i < n, i)).join('')}</span>`;
+const posterUrl = (id: GameId) => `${import.meta.env.BASE_URL}assets/minigames/${id}.jpg`;
+
+interface Session {
+  id: GameId; stage: StageGame | null; phase: 'card' | 'load' | 'play' | 'result';
+  /** The score given back once (0–1); null when it was left. */
+  done: (score: number | null) => void; job: boolean; loading: boolean; wantStart: boolean;
+}
+
+class MiniGames implements GameModule {
+  readonly name = 'minigames';
+  private ctx: GameCtx | null = null;
+  private el: HTMLElement | null = null; private ui: HTMLElement | null = null;
+  private s: Session | null = null; private sfx: Sfx | null = null;
+  private w = 0; private h = 0; private prev: ReturnType<GameCtx['mode']> = 'play';
+  /** Games that own their ground (Camp, the bout…): what opens them from the wall. */
+  readonly world: Partial<Record<GameId, () => void>> = {};
+
+  init(ctx: GameCtx) {
+    this.ctx = ctx;
+    // the city's trades: their hands-on moment is a game of its own (a job's steps, pay and effects stay the runner's)
+    const player = (kind: InWorldPlayer['kind']): InWorldPlayer => ({
+      kind, accepts: g => !!stageOf(g) && !this.s, play: (g, _label, done) => { const id = stageOf(g)!; let live = true; this.open(id, { job: true, done: sc => { if (live) { live = false; done(sc ?? 0.12); } } }); return () => { if (live) { live = false; this.close(null); } }; },
+      info: () => this.info(), finishNow: score => this.finishNow(score),
+    });
+    registerInWorld(player('stage'));
+  }
+  get open_() { return this.s !== null; }
+
+  // ------------------------------------------------------------------ the way in
+  /** Opens a game: its poster first. `job`: played for a job of the city (its score is what the job pays on). */
+  open(id: GameId, o: { job?: boolean; done?: (score: number | null) => void } = {}): boolean {
+    if (this.s || !this.ctx) return false;
+    const make = STAGES[id]; if (!make) { this.world[id]?.(); return !!this.world[id]; }
+    this.prev = this.ctx.mode(); this.ctx.setMode('busy');
+    this.root(); this.s = { id, stage: null, phase: 'card', done: o.done ?? (() => {}), job: !!o.job, loading: true, wantStart: false };
+    this.poster(id);
+    const s = this.s;
+    void make().then(m => {
+      if (this.s !== s) return;
+      s.loading = false; this.ui!.innerHTML = ''; this.sfx ??= new Sfx();
+      s.stage = m({ ui: this.ui!, quality: this.ctx!.quality(), sfx: this.sfx, rnd: Math.random, end: r => this.result(r), played: recordOf(this.ctx!.state.data.counters, id).played });
+      this.w = this.h = 0;
+      if (s.wantStart) this.begin();
+    });
+    return true;
+  }
+  private root() {
+    if (!this.el) {
+      const el = this.el = document.createElement('div'); el.className = 'mg'; this.ui = document.createElement('div'); this.ui.className = 'mg-ui'; el.appendChild(this.ui); document.body.appendChild(el);
+      el.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mg]'); if (b) this.act(b.dataset.mg!, b.dataset.id as GameId | undefined); });
+      addEventListener('keydown', e => { if (!this.el || this.el.hidden) return; if (e.code === 'Escape') { e.stopPropagation(); this.act(this.s?.phase === 'play' ? 'pause' : 'leave'); } else if ((e.code === 'Enter' || e.code === 'Space') && this.s?.phase === 'card') { e.preventDefault(); e.stopPropagation(); this.act('go'); } }, true);
+    }
+    this.el.hidden = false; document.documentElement.classList.add('mg-on');
+  }
+  private over(html: string, cls = '') { this.el!.querySelector('.mg-wall')?.remove(); const d = document.createElement('div'); d.className = `mg-wall ${cls}`; d.innerHTML = html; this.el!.appendChild(d); }
+  private ink(id: GameId) { const g = GAMES[id]; this.el!.style.setProperty('--ink', g.ink); this.el!.style.setProperty('--paper', g.paper); }
+  private poster(id: GameId) {
+    const g = GAMES[id], r = recordOf(this.ctx!.state.data.counters, id); this.ink(id);
+    this.over(`<section class="mg-paper" role="dialog" aria-label="${esc(g.title)}"><div class="mg-band"></div><div class="mg-pic" style="background-image:url('${posterUrl(id)}')"></div>
+      <div class="mg-tx"><span class="mg-k">${esc(g.place)}</span><h2>${esc(g.title)}</h2><p class="mg-line">${esc(g.line)}</p>
+      <ol class="mg-how">${g.how.map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>
+      <div class="mg-best">${shells(r.shells)}<span>${r.played ? `Ton record : <b>${nb(r.best)}</b> ${g.unit}` : 'Trois cauris à gagner'}</span></div>
+      <div class="mg-acts"><button type="button" class="mg-no" data-mg="leave">Retour</button><button type="button" class="mg-go" data-mg="go">Jouer</button></div></div></section>`);
+  }
+  private act(a: string, id?: GameId) {
+    const s = this.s; this.sfx ??= new Sfx(); this.sfx.wake();
+    if (a === 'open' && id) { this.wall(false); this.open(id); return; }
+    if (a === 'leave') { if (s) this.close(null); else this.wall(false); return; }
+    if (!s) return;
+    if (a === 'go') { if (s.stage) this.begin(); else { s.wantStart = true; } }
+    else if (a === 'pause') { if (s.phase !== 'play') return; this.paused = true; this.over(`<section class="mg-paper" style="grid-template-columns:1fr;width:min(360px,100%)"><div class="mg-band"></div><div class="mg-tx"><h2>Pause</h2><p class="mg-line">${s.job ? 'Si tu pars maintenant, tu ne touches presque rien.' : 'La partie en cours ne sera pas gardée.'}</p><div class="mg-acts"><button type="button" class="mg-no" data-mg="leave">Quitter</button><button type="button" class="mg-go" data-mg="resume">Reprendre</button></div></div></section>`); }
+    else if (a === 'resume') { this.paused = false; this.el!.querySelector('.mg-wall')?.remove(); }
+    else if (a === 'again') { const id2 = s.id; this.close(null, true); this.open(id2); }
+    else if (a === 'done') this.close(this.last);
+  }
+  private paused = false; private last: number | null = null;
+  private begin() {
+    const s = this.s; if (!s?.stage || s.phase !== 'card') return;
+    s.phase = 'play'; this.paused = false; this.el!.querySelector('.mg-wall')?.remove();
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mg-stop'; b.dataset.mg = 'pause'; b.setAttribute('aria-label', 'Pause'); b.textContent = '❚❚'; this.ui!.appendChild(b);
+    this.sfx?.roll(); s.stage.start();
+  }
+
+  // ------------------------------------------------------------------ the way out
+  private result(r: GameResult) {
+    const s = this.s; if (!s || s.phase !== 'play') return;
+    s.phase = 'result'; this.last = clamp01(r.score);
+    const g = GAMES[s.id], n = cowries(r.score), beat = writeRecord(this.ctx!.state.data.counters, s.id, r.points, r.score); this.ctx!.save();
+    this.ui!.querySelector('.mg-stop')?.remove(); this.sfx?.quiet(); this.sfx?.fanfare(n);
+    this.over(`<section class="mg-paper mg-res" role="dialog" aria-label="Résultat"><div class="mg-band"></div><div class="mg-pic" style="background-image:url('${posterUrl(s.id)}')"></div>
+      <div class="mg-tx"><span class="mg-k">${esc(g.title)}</span>${shells(n)}<div class="mg-pts">${nb(r.points)}<small>${g.unit}</small></div>${beat ? '<span class="mg-new">Nouveau record</span>' : ''}<p class="mg-line">${esc(r.line)}</p>
+      <ul class="mg-rows">${r.rows.map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('')}</ul>
+      <div class="mg-acts" style="margin-top:auto">${s.job ? '' : '<button type="button" class="mg-no" data-mg="again">Rejouer</button>'}<button type="button" class="mg-go" data-mg="done">${s.job ? 'Toucher ma paie' : 'Continuer'}</button></div></div></section>`);
+  }
+  /** Back to the city, exactly where the player stood (the city never moved). */
+  private close(score: number | null, replay = false) {
+    const s = this.s; if (!s) return;
+    this.s = null; this.paused = false; this.last = null;
+    this.sfx?.quiet(); s.stage?.dispose(); if (this.ui) this.ui.innerHTML = ''; this.el?.querySelector('.mg-wall')?.remove();
+    if (this.el) this.el.hidden = true; document.documentElement.classList.remove('mg-on');
+    this.ctx?.setMode(this.prev === 'menu' ? 'play' : this.prev);
+    s.done(score);
+    if (!s.job && !replay && this.wallAfter) this.wall(true);
+  }
+
+  // ------------------------------------------------------------------ the playground's wall
+  private wallAfter = false;
+  /** Every game of the city on one wall (the phone's « Jeux » app, and what a preview opens on). */
+  wall(on: boolean) {
+    if (!this.ctx) return;
+    this.wallAfter = on;
+    if (!on) { if (!this.s && this.el) { this.el.querySelector('.mg-wall')?.remove(); this.el.hidden = true; document.documentElement.classList.remove('mg-on'); this.ctx.setMode('play'); } return; }
+    this.prev = 'play'; this.ctx.setMode('busy'); this.root(); this.el!.style.setProperty('--ink', '#b3321f'); this.el!.style.setProperty('--paper', '#f7e3b4');
+    const c = this.ctx.state.data.counters, tile = (id: GameId) => { const g = GAMES[id], r = recordOf(c, id); return `<button type="button" class="mg-tile${id === 'camp' || id === 'lamb' ? ' big' : ''}" data-mg="open" data-id="${id}" style="--c:${g.ink};background-image:url('${posterUrl(id)}')">${r.shells ? shells(r.shells) : ''}<b>${esc(g.title)}</b><small>${esc(g.place)}</small></button>`; };
+    this.over(`<section class="mg-list" role="dialog" aria-label="Terrain de jeu"><div class="mg-band"></div><header><div><h2>Terrain de jeu</h2><p>Les jeux de Dakar, un lieu pour chacun.</p></div><button type="button" class="mg-no" data-mg="leave">La ville</button></header><div class="mg-grid">${GAME_IDS.filter(id => STAGES[id] || this.world[id]).map(tile).join('')}</div></section>`);
+  }
+
+  // ------------------------------------------------------------------ the frame
+  /** The stage's frame, instead of the city's (src/main.ts frameStep, first thing). False: nothing here, the city goes on. */
+  frame(dt: number, r: THREE.WebGLRenderer, draw: boolean): boolean {
+    const g = this.s?.stage; if (!g) return false;
+    if (innerWidth !== this.w || innerHeight !== this.h) { this.w = innerWidth; this.h = innerHeight; g.layout(this.w, this.h); }
+    if (!this.paused) g.update(Math.min(dt, 0.05));
+    if (draw) { r.toneMappingExposure = g.exposure; r.render(g.scene, g.camera); }
+    return true;
+  }
+  private info() { return this.s ? { id: this.s.id, phase: this.s.phase, ...(this.s.stage?.info() ?? {}) } : null; }
+  private finishNow(score: number) { const s = this.s; if (!s) return false; this.close(score); return true; }
+  debug() {
+    return { mg: {
+      open: (id: GameId, job = false) => this.open(id, { job }), go: () => this.act('go'), info: () => this.info(), auto: () => this.s?.stage?.auto?.(), wall: () => this.wall(true), end: (score: number) => this.finishNow(score),
+      act: (a: string) => this.act(a), render: (r?: THREE.WebGLRenderer) => { void r; },
+    } };
+  }
+}
+/** The stage a trade's gesture is played on, if it has one. */
+const stageOf = (g: Gesture): GameId | null => ('stage' in g && g.stage && STAGES[g.stage as GameId] ? g.stage as GameId : null);
+export const miniGames = new MiniGames();

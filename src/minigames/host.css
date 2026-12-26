@@ -1,0 +1,83 @@
+/* The mini games' way in and out (src/minigames/host.ts): a poster pasted on a wall of Dakar — cream paper, one deep ink, the painted border of a car rapide — then the
+   game's own screen, then the result on the same paper. Anton (OFL, bundled) for names and numbers, the system's sans for the rest. */
+@font-face { font-family: 'CT Anton'; src: url('../assets/fonts/anton-latin.woff2') format('woff2'); font-display: swap; }
+html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
+.mg { --ink: #b3321f; --paper: #f7e3b4; --night: #20160f; --sun: #ffc52e; --head: 'CT Anton', 'AvenirNextCondensed-Bold', 'Arial Narrow', Impact, sans-serif;
+  --t: max(12px, env(safe-area-inset-top)); --r: max(16px, env(safe-area-inset-right)); --b: max(12px, env(safe-area-inset-bottom)); --l: max(16px, env(safe-area-inset-left));
+  position: fixed; inset: 0; z-index: 80; color: var(--night); font: 500 15px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; overflow: hidden; -webkit-font-smoothing: antialiased; }
+.mg[hidden] { display: none; }
+.mg *, .mg *::before, .mg *::after { box-sizing: border-box; }
+.mg button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.mg button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.mg-ui { position: absolute; inset: 0; }
+
+/* the paper */
+.mg-wall { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--t) var(--r) var(--b) var(--l); background: radial-gradient(ellipse at 50% 40%, rgba(32, 22, 15, .18), rgba(32, 22, 15, .72)); animation: mg-fade .25s ease-out; }
+@keyframes mg-fade { from { opacity: 0; } }
+.mg-paper { position: relative; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); width: min(760px, 100%); max-height: 100%; overflow: hidden; background: var(--paper); border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: mg-paste .42s cubic-bezier(.2, 1.2, .3, 1) both; }
+@keyframes mg-paste { from { opacity: 0; transform: translateY(22px) rotate(-1.6deg) scale(.96); } }
+.mg-paper::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: .5; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .32 0 0 0 0 .18 0 0 0 .28 -.05'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)'/%3E%3C/svg%3E"); }
+/* the border a car rapide wears: lozenges and teeth */
+.mg-band { grid-column: 1 / -1; height: 16px; background-color: var(--ink); background-size: 48px 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='16'%3E%3Cpath d='M0 0h12L6 8zM24 0h12l-6 8z' fill='%23ffc52e'/%3E%3Cpath d='M12 16h12l-6-8zM36 16h12l-6-8z' fill='%23fff3d6'/%3E%3Ccircle cx='18' cy='4' r='2' fill='%23fff3d6'/%3E%3Ccircle cx='42' cy='4' r='2' fill='%23fff3d6'/%3E%3C/svg%3E"); }
+.mg-pic { position: relative; min-height: 0; background: var(--ink) center / cover no-repeat; }
+.mg-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--ink) 70%, transparent)); }
+.mg-tx { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 20px 16px; }
+.mg-k { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.mg-tx h2 { margin: 3px 0 6px; font: 400 clamp(34px, 11vmin, 54px)/.94 var(--head); text-transform: uppercase; color: var(--ink); text-wrap: balance; }
+.mg-line { margin: 0 0 10px; font-size: 15px; font-weight: 600; text-wrap: pretty; }
+.mg-how { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.mg-how li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.mg-how li::before { counter-increment: h; content: counter(h); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 400 13px/1 var(--head); }
+.mg-how { counter-reset: h; }
+.mg-best { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-bottom: 10px; font-size: 13px; font-weight: 600; }
+.mg-best b { font: 400 18px/1 var(--head); }
+.mg-acts { display: flex; gap: 10px; }
+.mg .mg-go { flex: 1; min-height: 52px; padding: 0 18px 2px; border-radius: 6px; background: var(--sun); box-shadow: inset 0 -4px 0 rgba(120, 60, 0, .28); font: 400 24px/1 var(--head); text-transform: uppercase; color: var(--night); transition: transform .08s, box-shadow .08s; }
+.mg .mg-go:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(120, 60, 0, .28); }
+.mg .mg-no { min-height: 52px; padding: 0 14px; border-radius: 6px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 45%, transparent); font-weight: 700; font-size: 14px; }
+
+/* cowries, not stars */
+.mg-shells { display: inline-flex; gap: 3px; vertical-align: middle; }
+.mg-shells svg { width: 20px; height: 26px; }
+.mg-shells .off { opacity: .28; filter: grayscale(1); }
+.mg-res .mg-shells { gap: 8px; margin: 4px 0 8px; } .mg-res .mg-shells svg { width: 42px; height: 54px; }
+.mg-res .mg-shells svg:not(.off) { animation: mg-pop .5s cubic-bezier(.2, 1.7, .4, 1) both; animation-delay: calc(.25s + var(--i) * .16s); }
+@keyframes mg-pop { from { opacity: 0; transform: scale(.2) rotate(-40deg); } }
+.mg-pts { display: flex; align-items: baseline; gap: 8px; font: 400 clamp(44px, 15vmin, 72px)/.9 var(--head); color: var(--ink); } .mg-pts small { font-size: .4em; }
+.mg-new { display: inline-block; margin: 6px 0 0; padding: 3px 9px 4px; border-radius: 4px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 700; transform: rotate(-2deg); align-self: flex-start; }
+.mg-rows { margin: 10px 0 12px; padding: 0; list-style: none; font-size: 14px; } .mg-rows li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); } .mg-rows b { font-variant-numeric: tabular-nums; }
+
+/* over the game: one round button to stop, the clock, the score — big, few, never over the hands */
+.mg-stop { position: absolute; top: var(--t); right: var(--r); width: 46px; height: 46px; border-radius: 50%; background: rgba(32, 22, 15, .62) !important; color: #fff !important; font-size: 17px !important; z-index: 5; }
+.mg-hud { position: absolute; top: var(--t); left: var(--l); display: flex; align-items: center; gap: 14px; padding: 7px 16px 8px 12px; border-radius: 8px; background: rgba(32, 22, 15, .62); color: #fff6df; pointer-events: none; }
+.mg-hud b { font: 400 28px/1 var(--head); font-variant-numeric: tabular-nums; } .mg-hud small { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 600; opacity: .85; }
+.mg-hud .late b { color: #ff8b6b; }
+.mg-say { position: absolute; left: 50%; top: calc(var(--t) + 4px); transform: translateX(-50%); max-width: min(46vw, 420px); padding: 8px 16px 9px; border-radius: 8px; background: var(--paper); color: var(--night); font-size: 15px; font-weight: 700; text-align: center; text-wrap: balance; pointer-events: none; animation: mg-paste .3s cubic-bezier(.2, 1.2, .3, 1) both; animation-name: mg-drop; }
+@keyframes mg-drop { from { opacity: 0; transform: translate(-50%, -14px); } }
+.mg-say:empty { display: none; }
+.mg-pop { position: absolute; transform: translate(-50%, -50%); font: 400 30px/1 var(--head); color: #fff6df; -webkit-text-stroke: 5px var(--night); paint-order: stroke fill; pointer-events: none; white-space: nowrap; animation: mg-up .9s ease-out both; }
+@keyframes mg-up { 0% { opacity: 0; transform: translate(-50%, 0) scale(.5); } 18% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+
+/* the playground: every game of the city on one wall */
+.mg-list { width: min(940px, 100%); max-height: 100%; overflow: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: var(--paper); border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); animation: mg-paste .42s cubic-bezier(.2, 1.2, .3, 1) both; }
+.mg-list header { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 14px 20px 10px; } .mg-list h2 { margin: 0; font: 400 clamp(30px, 9vmin, 46px)/.95 var(--head); text-transform: uppercase; color: var(--ink); } .mg-list header p { margin: 4px 0 0; font-weight: 600; font-size: 14px; }
+.mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; padding: 4px 20px 20px; }
+.mg .mg-tile { position: relative; display: flex; flex-direction: column; justify-content: end; aspect-ratio: 4 / 3; padding: 10px 12px; border-radius: 4px; overflow: hidden; text-align: left; color: #fff6df; background: var(--c) center / cover no-repeat; transition: transform .1s; }
+.mg .mg-tile:active { transform: scale(.97); }
+.mg-tile::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--c) 92%, #000)); }
+.mg-tile > * { position: relative; } .mg-tile b { font: 400 23px/1 var(--head); text-transform: uppercase; } .mg-tile small { margin-top: 3px; font-size: 12.5px; font-weight: 600; opacity: .95; } .mg-tile .mg-shells { position: absolute; top: 8px; right: 10px; } .mg-tile .mg-shells svg { width: 14px; height: 18px; }
+.mg-tile.big { grid-column: span 2; aspect-ratio: auto; min-height: 126px; } .mg-tile.big b { font-size: 34px; }
+
+@media (orientation: portrait) {
+  .mg-paper { grid-template-columns: 1fr; width: min(460px, 100%); } .mg-pic { height: min(30vh, 240px); }
+  .mg-how { font-size: 15px; } .mg-say { top: calc(var(--t) + 62px); max-width: 82vw; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .mg-band { height: 12px; background-size: 36px 12px; }
+  .mg-tx { padding: 8px 18px 12px; } .mg-tx h2 { font-size: 34px; margin: 1px 0 4px; } .mg-line { margin-bottom: 7px; font-size: 14px; } .mg-how { gap: 4px; margin-bottom: 8px; font-size: 13.5px; } .mg-best { padding-bottom: 7px; }
+  .mg .mg-go, .mg .mg-no { min-height: 46px; } .mg-res .mg-shells svg { width: 32px; height: 41px; } .mg-rows { margin: 6px 0 8px; font-size: 13px; } .mg-rows li { padding: 3px 0; } .mg-pts { font-size: 46px; }
+  .mg-res .mg-line { margin: 4px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mg *, .mg { animation-duration: .01s !important; } }

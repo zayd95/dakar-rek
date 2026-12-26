@@ -53,12 +53,13 @@ export interface GestureOption { id: string; label: string; icon: string; /** Wh
  * - timing: press when the moving cursor is in the zone (tighten a bolt, turn the skewers, pull the net);
  * - choose: hand over what the person asks for, before they lose patience (serve a customer, pass the right tool);
  * - sequence: do the steps in the right order (change a wheel, cook a dish);
+ * `stage`: the mini game that plays it, on a scene of its own (src/minigames/host.ts); without it (or where it cannot run) the card does.
  * - grill / dance: played in the world itself when the place can (src/activity/inWorld.ts), else as a timing gesture.
  */
 export type Gesture =
-  | { kind: 'timing'; prompt: string; rounds: number; verb?: string; icon?: string; speed?: number; zone?: number }
-  | { kind: 'choose'; prompt: string; rounds: number; who?: string; options: GestureOption[]; patience?: number }
-  | { kind: 'sequence'; prompt: string; steps: GestureOption[] }
+  | { kind: 'timing'; prompt: string; rounds: number; verb?: string; icon?: string; speed?: number; zone?: number; stage?: string }
+  | { kind: 'choose'; prompt: string; rounds: number; who?: string; options: GestureOption[]; patience?: number; stage?: string }
+  | { kind: 'sequence'; prompt: string; steps: GestureOption[]; stage?: string }
   /** At a Dibi's grill, in the world (src/venues/grillPlay.ts): `skewers` brochettes to brown on both sides and serve; `heat` > 1 cooks faster. */
   | { kind: 'grill'; prompt: string; skewers: number; heat?: number }
   /** On La Vague's floor, in the world (src/venues/dancePlay.ts): `rounds` two-bar phrases on the music's beat; `speed` picks harder moves. */

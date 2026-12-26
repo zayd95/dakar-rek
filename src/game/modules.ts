@@ -80,6 +80,7 @@ import { VISIT_MODULE } from '../online/visit';
 import { MEETUPS_MODULE } from '../online/meetups';
 import { villaModule } from '../villa/module';
 import { opening } from './opening';
+import { miniGames } from '../minigames/host';
 
 export type GameMode = 'play' | 'menu' | 'busy' | 'scene';
 
@@ -271,6 +272,7 @@ const clock: GameModule = { name: 'clock', init: ctx => { ctx.state.hour = ctx.h
 export const MODULES: GameModule[] = [
   clock,                // the city hour for content actions' opening hours (src/world/content.ts `during`)
   opening,              // 1.0.1: the first launch's fly-in over Pikine; first in the list: its camera wins while it flies (src/game/opening.ts)
+  miniGames,            // the mini games' host: posters, stages, results, the playground's wall (src/minigames/host.ts, docs/minigames/README.md)
   campTitle,            // Grand Camp's own start screen in its standalone build (src/game/campTitle.ts): its camera films the pitch behind the menu
   wolofModule,
   ESTATE_MODULE,        // before the parked cars (assetKit): the homes' gates and directory entries are places they keep clear of

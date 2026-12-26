@@ -1,0 +1,29 @@
+import type { GameCard, GameId } from './types';
+
+/** The posters: what each game says of itself before it starts (short: read standing up, on a phone). */
+export const GAMES: Record<GameId, GameCard> = {
+  camp: { id: 'camp', kind: 'world', title: 'Camp', place: 'Le terrain du quartier', hub: 'corniche', line: 'Le foot de rue, puis les Navétanes.', how: [], ink: '#1f7a4d', paper: '#f6e3b4', unit: 'pts' },
+  lamb: { id: 'lamb', kind: 'world', title: 'Làmb', place: 'Arène de Pikine', hub: 'pikine', line: 'Le sable, le sabar, et un seul debout.', how: ['Saisis-le quand il s’ouvre.', 'Choisis ta prise, tiens FORCE.', 'Mets-le au sol : c’est gagné.'], ink: '#b3321f', paper: '#f7dfa8', unit: 'V' },
+  peche: { id: 'peche', kind: 'stage', title: 'Le grand filet', place: 'Plage de Soumbédioune', hub: 'corniche', line: 'Remonte le filet avant que la mer ne le reprenne.', how: ['Garde le doigt appuyé : tu tires.', 'Une grosse vague arrive ? Lâche.', 'Le filet craque dans le rouge.'], ink: '#155e75', paper: '#fbe2b0', unit: 'kg' },
+  sandaga: { id: 'sandaga', kind: 'stage', title: 'L’étal de Sandaga', place: 'Marché Sandaga', hub: 'plateau', line: 'Sers tout le monde avant qu’on aille voir en face.', how: ['Touche ce que la cliente demande.', 'Panier rempli : elle paie et s’en va.', 'Vite et sans erreur, les pourboires montent.'], ink: '#a5371c', paper: '#ffe6a6', unit: 'F' },
+  garage: { id: 'garage', kind: 'stage', title: 'Garage Modou', place: 'Garage Modou', hub: 'pikine', line: 'Le car rapide repart dans deux minutes.', how: ['Tourne la clé en rond pour dévisser.', 'Glisse la roue, pose la neuve.', 'Serre en croix, jamais en rond.'], ink: '#1d4e89', paper: '#ffdc7c', unit: 'pts' },
+  dibi: { id: 'dibi', kind: 'world', title: 'Dibiterie', place: 'Chez Pathé', hub: 'pikine', line: 'Le feu, la viande, et la file qui s’allonge.', how: ['Pose, retourne quand c’est doré.', 'Sers avant que ça brûle.'], ink: '#8a2b12', paper: '#ffd79a', unit: '%' },
+  danse: { id: 'danse', kind: 'world', title: 'La Vague', place: 'La Vague, Ngor', hub: 'almadies', line: 'Le mbalax monte, la piste est à toi.', how: ['Touche et glisse sur le temps.', 'Enchaîne : la foule te suit.'], ink: '#6b2a83', paper: '#ffd2b8', unit: '%' },
+};
+export const GAME_IDS = Object.keys(GAMES) as GameId[];
+
+/** Cowries for a score (0–3): the shells that were money here before money, instead of stars. */
+export const cowries = (score: number): 0 | 1 | 2 | 3 => (score >= 0.88 ? 3 : score >= 0.65 ? 2 : score >= 0.35 ? 1 : 0);
+
+/** A game's record lives in the save's counters (no migration): best points, best cowries, times played. */
+export const recordKeys = (id: GameId) => ({ best: `mg_${id}_best`, shells: `mg_${id}_cauris`, played: `mg_${id}_n` });
+export interface GameRecord { best: number; shells: number; played: number }
+export function recordOf(c: Record<string, number>, id: GameId): GameRecord { const k = recordKeys(id); return { best: c[k.best] ?? 0, shells: c[k.shells] ?? 0, played: c[k.played] ?? 0 }; }
+/** Writes a finished game into the counters; true when the points beat the record. */
+export function writeRecord(c: Record<string, number>, id: GameId, points: number, score: number): boolean {
+  const k = recordKeys(id), was = c[k.best] ?? 0, beat = points > was;
+  c[k.played] = (c[k.played] ?? 0) + 1;
+  if (beat) c[k.best] = Math.round(points);
+  c[k.shells] = Math.max(c[k.shells] ?? 0, cowries(score));
+  return beat && was > 0;
+}

@@ -1,3 +1,4 @@
+import { miniGames } from './minigames/host';
 import { showLight } from './minigames/showLight';
 import './ui/style.css';
 import * as THREE from 'three';
@@ -1834,6 +1835,7 @@ const DEBUG_SLOW = new URLSearchParams(location.search).has('debug');
 function frameStep(now: number, dt: number, draw = true) {
   const tFrame0 = performance.now();
   if (document.hidden || !world) return;
+  if (miniGames.frame(dt, renderer, draw)) return;         // a mini game on its own stage: the city stands still (src/minigames/host.ts)
   const tFrame = profOn ? performance.now() : 0;
   setHumanoidView(camera);                                 // far, unseen and hidden bodies get less animation work (ANIM_LOD)
   if (pendingCross) {                                      // a car crossing the border road: the district changes around it, no fade

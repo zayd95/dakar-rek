@@ -7,7 +7,8 @@ import type { Gesture } from './types';
  * place can play the gesture right now — the activity, its pay and its hooks are the same either way (src/activity/runner.ts).
  */
 export interface InWorldPlayer {
-  readonly kind: 'grill' | 'dance';
+  /** `stage`: the mini games' host (src/minigames/host.ts), for any gesture that names a stage. */
+  readonly kind: 'grill' | 'dance' | 'stage';
   /** Whether this place can play the gesture now (the player is at this grill, on this floor). */
   accepts(g: Gesture): boolean;
   /**
@@ -31,6 +32,7 @@ export function registerInWorld(p: InWorldPlayer): () => void {
 
 /** The player that can play this gesture now, or null (then the card plays it). */
 export function inWorldFor(g: Gesture): InWorldPlayer | null {
+  if ('stage' in g && g.stage) for (const p of players) if (p.kind === 'stage' && p.accepts(g)) return p;
   if (g.kind !== 'grill' && g.kind !== 'dance') return null;
   for (const p of players) if (p.kind === g.kind && p.accepts(g)) return p;
   return null;
