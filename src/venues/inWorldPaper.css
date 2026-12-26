@@ -1,0 +1,19 @@
+/* The grill and the dance floor on the playground's paper (src/minigames/host.css): same poster card, same type, over the city's own scene. */
+.iw { --ink: #8a2b12; --paper: #f7e3b4; --night: #20160f; } .iw.iw-dance { --ink: #6b2a83; --paper: #ffe0cc; }
+.iw-head, .iw-card { background: var(--paper); color: var(--night); border: 0; border-radius: 4px; box-shadow: 0 8px 26px rgba(0, 0, 0, .38); }
+.iw-head { top: calc(env(safe-area-inset-top, 0px) + 12px); padding: 15px 18px 9px; font: 400 24px/1 'CT Anton', Impact, sans-serif; color: var(--ink); overflow: hidden; }
+.iw-head small { margin-top: 5px; font: 600 14px/1.15 system-ui, sans-serif; color: var(--night); opacity: 1; }
+.iw-head::before, .iw-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 8px; border-radius: 4px 4px 0 0; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='16'%3E%3Cpath d='M0 0h12L6 8zM24 0h12l-6 8z' fill='%23ffc52e'/%3E%3Cpath d='M12 16h12l-6-8zM36 16h12l-6-8z' fill='%23fff3d6'/%3E%3C/svg%3E") 0 0 / 24px 8px; }
+.iw-card { top: calc(env(safe-area-inset-top, 0px) + 12px); padding: 20px 18px 14px; width: min(340px, calc(100vw - 24px)); }
+.iw-card .t { align-items: baseline; font: 400 25px/1 'CT Anton', Impact, sans-serif; color: var(--ink); } .iw-card .q { color: var(--night); }
+.iw-card .s { margin: 8px 0 2px; } .iw-card .mg-shells { display: inline-flex; gap: 6px; } .iw-card .s svg { width: 26px; height: 34px; } .iw-card .s .off { opacity: .28; filter: grayscale(1); }
+.iw-card .l { font: 600 15px/1.3 system-ui, sans-serif; opacity: 1; } .iw-card .m i { height: 7px; background: rgba(32, 22, 15, .16); } .iw-card .m i.on { background: #1f7a4d; }
+.iw-say { border-radius: 5px; background: #fffaf0; color: var(--night); font-size: 15px; padding: 9px 12px; } .iw-say b { color: var(--ink); }
+.iw-chip { font: 400 20px/1 'CT Anton', Impact, sans-serif; border: 0; } .iw-chip.turn { background: #ffc52e; color: var(--night); } .iw-chip.done { background: #1f7a4d; } .iw-chip.wait { width: 30px; height: 30px; border: 3px solid var(--paper); }
+.iw-btn { border-radius: 6px; background: #1f7a4d; font: 400 24px/1 'CT Anton', Impact, sans-serif; box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .22), 0 8px 22px rgba(0, 0, 0, .4); }
+.iw-pad { width: 88px; height: 88px; background: rgba(255, 224, 204, .2); border: 3px solid rgba(255, 240, 224, .75); } .iw-pad.cue { background: #ffc52e; color: var(--night); border-color: #fff3d6; } .iw-pad.hit { background: #1f7a4d; }
+.iw-count { left: 24%; top: 36%; color: #fff3d6; font: 400 clamp(72px, 22vmin, 120px)/1 'CT Anton', Impact, sans-serif; } .iw-word { font: 400 28px/1 'CT Anton', Impact, sans-serif; } .iw-word.rate { font-size: 22px; }
+/* the city's own chips leave the picture while a game is on */
+body[data-focus="activity"]:has(.iw) :is(#stats, #place, #menuBtn, #phoneBtn, #joy, .joy, #actMore, #temp) { display: none !important; }
+body[data-focus="activity"]:has(.iw) #act { background: #f7e3b4; color: #20160f; box-shadow: 0 8px 22px rgba(0, 0, 0, .4); opacity: 1; border-radius: 6px; min-width: 0; } body[data-focus="activity"]:has(.iw) #act :is(small, .a-ic, kbd) { display: none; } body[data-focus="activity"]:has(.iw) #act * { color: #20160f; }
+@media (orientation: landscape) { .iw-grill :is(.iw-head, .iw-card) { left: auto; right: calc(env(safe-area-inset-right, 0px) + 16px); transform: none; } }

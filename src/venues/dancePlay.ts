@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { writeRecord } from '../minigames/catalog';
+import { danceLook, showLight } from '../minigames/showLight';
 import type { GameCtx } from '../game/modules';
 import type { Gesture } from '../activity/types';
 import type { Humanoid } from '../actors/humanoid';
@@ -117,7 +119,7 @@ export class DancePlay implements InWorldPlayer {
       ctx.player.place(s.x, s.z, s.yaw);
       this.body.facing = s.yaw; this.body.energy = 0.45;
       this.build();
-      focusActivity(true);
+      focusActivity(true); showLight.set('danse', danceLook(this.env.spot().yaw), { radius: 9 });
       addEventListener('keydown', this.onKey, true);
     }
     if (this.layer) this.layer.el.style.pointerEvents = '';             // (a next performance on the same layer takes the touches again)
@@ -156,6 +158,7 @@ export class DancePlay implements InWorldPlayer {
     else if (score >= 0.5) this.env.crowd.react(at, 5, 'applause');
     this.linger = 2.2;
     if (this.run === r) this.run = null;
+    writeRecord(this.env.ctx.state.data.counters, 'danse', Math.round(score * 100), score);
     r.done(score);                                    // the runner may start the next step's performance right away (play again)
     // The dance is over and its card lingers a moment: the layer must not keep the screen. It covers the whole page (the pads), the joystick included: a thumb put
     // back on the stick while the card was still up landed on the layer, and the player stood still until the thumb was lifted and put down again.
@@ -172,7 +175,7 @@ export class DancePlay implements InWorldPlayer {
     this.cam.release(); this.env.crowd.stage(null, null);
     if (this.stageLight) { const { light, was } = this.stageLight; light.intensity = 0; light.position.set(was.x, was.y, was.z); light.angle = was.angle; light.color.setHex(was.color); this.stageLight = null; }
     this.touches.clear(); this.linger = 0;
-    focusActivity(false);
+    focusActivity(false); showLight.clear('danse');
   }
 
   // ------------------------------------------------------------------------------------------------ the view: rings on the floor, pads, the head line

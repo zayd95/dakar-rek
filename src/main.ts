@@ -1,4 +1,5 @@
 import { miniGames } from './minigames/host';
+import { boutScore, writeRecord } from './minigames/catalog';
 import { LAMB_LOOK, showLight } from './minigames/showLight';
 import './ui/style.css';
 import * as THREE from 'three';
@@ -1254,6 +1255,7 @@ function startDuel(boutMode: BoutMode = 'amical', styleId?: StyleId, after?: () 
     for (const [k, v] of Object.entries(recordIncrements(r, discipline))) state.count(k, v);
     if (r.rewards.coach) rel.change(PLAYER, 'ablaye', r.rewards.coach);
     const n = state.data.counters;
+    if (r.mode !== 'entrainement' && r.outcome !== 'abandon') writeRecord(n, 'lamb', n.victoires ?? 0, boutScore(r));       // the playground's wall: his victories, his best cowries
     // the career (src/career) keeps the record, pays the purse and moves the rank: its lines join the result toast
     const notes = MODULES.flatMap(m => m.lamb?.(ctx, { kind: 'bout', mode: r.mode, outcome: r.outcome, winner: r.winner, opponent: { name: style.name, style: style.id, label: style.label }, level, discipline }) ?? []);
     if (discipline === 'avec_frappe') notes.unshift('Lutte avec frappe');

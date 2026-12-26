@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import type { GameCtx, GameModule } from '../game/modules';
 import type { Gesture } from '../activity/types';
 import { registerInWorld, type InWorldPlayer } from '../activity/inWorld';
-import { GAMES, GAME_IDS, cowries, recordOf, writeRecord } from './catalog';
+import { GAMES, GAME_IDS, cowries, recordOf, shells, writeRecord } from './catalog';
 import { Sfx } from './sfx';
 import type { GameId, GameResult, StageGame, StageMaker } from './types';
 import { clamp01 } from './stage';
@@ -23,8 +23,6 @@ const STAGES: Partial<Record<GameId, (low: boolean) => Promise<StageMaker>>> = {
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const nb = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const SHELL = (on: boolean, i: number) => `<svg class="${on ? '' : 'off'}" style="--i:${i}" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2C31 2 38 13 38 27S31 50 20 50 2 41 2 27 9 2 20 2z" fill="#fff6e2" stroke="#6b4a2a" stroke-width="2.4"/><path d="M20 7c4 8 4 30 0 38-4-8-4-30 0-38z" fill="#6b4a2a"/><path d="M15.500 13l4 1.500M14 20l5 1M13.500 27h5.500M14 34l5-1M15.500 41l4-1.500M24.500 13l-4 1.500M26 20l-5 1M26.500 27H21M26 34l-5-1M24.500 41l-4-1.500" stroke="#fff6e2" stroke-width="2"/><path d="M8 16c2-5 5-8 8-9" stroke="#e8c793" stroke-width="2.600" fill="none" stroke-linecap="round"/></svg>`;
-export const shells = (n: number) => `<span class="mg-shells" role="img" aria-label="${n} cauris sur 3">${[0, 1, 2].map(i => SHELL(i < n, i)).join('')}</span>`;
 const posterUrl = (id: GameId) => `${import.meta.env.BASE_URL}assets/minigames/${id}.jpg`;
 
 interface Session {

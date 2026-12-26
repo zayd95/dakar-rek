@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { writeRecord } from '../minigames/catalog';
+import { grillLook, showLight } from '../minigames/showLight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameCtx } from '../game/modules';
 import type { Gesture } from '../activity/types';
@@ -99,7 +101,7 @@ export class GrillPlay implements InWorldPlayer {
     this.run = r;
     const body = ctx.player.body(); if (body) body.overlay = this.overlay;
     this.env.reserve(true);
-    focusActivity(true);
+    focusActivity(true); showLight.set('dibi', grillLook(kit.yaw), { radius: 9 });
     this.say(`<b>Client</b> « ${esc(orderLine(n))} »`, 3.4);
     this.startSizzle();
     return () => { if (this.run === r) { this.run = null; this.teardown(); } };
@@ -124,6 +126,7 @@ export class GrillPlay implements InWorldPlayer {
     this.linger = 3.2;
     if (this.run === r) this.run = null;
     this.stopSizzle();
+    if (!r.auto) writeRecord(this.env.ctx.state.data.counters, 'dibi', Math.round(score * 100), score);
     r.done(score);
   }
 
@@ -140,7 +143,7 @@ export class GrillPlay implements InWorldPlayer {
     if (this.customer) { this.customer.dispose(); this.customer = null; }
     this.cam.release(); this.env.reserve(false); this.stopSizzle();
     this.linger = 0; this.holding = false;
-    focusActivity(false);
+    focusActivity(false); showLight.clear('dibi');
   }
 
   // ------------------------------------------------------------------------------------------------ the scene: brochettes, plate, fan, smoke, the customer
@@ -459,7 +462,10 @@ export class GrillPlay implements InWorldPlayer {
     // high over the street side of the grill, looking down across it: the brochettes long and big on a phone held upright,
     // the helper behind them, the plate and the customer at the side table on the right
     const { stand, grill } = this.env;
-    const pos = this.w(stand.x + 0.66, grill.top + 2.2, grill.z + 1.1, A).clone(), look = this.w(stand.x + 0.56, grill.top - 0.04, grill.z - 0.42, B).clone();
+    // (a phone on its side has the width: lower and closer, so the cooks' faces are in the picture with their fire)
+    const lying = innerWidth > innerHeight;
+    const pos = (lying ? this.w(stand.x + 0.42, grill.top + 1.3, grill.z + 1.75, A) : this.w(stand.x + 0.5, grill.top + 2.0, grill.z + 1.75, A)).clone();
+    const look = (lying ? this.w(stand.x + 0.3, grill.top + 0.16, grill.z - 0.3, B) : this.w(stand.x + 0.42, grill.top + 0.05, grill.z - 0.35, B)).clone();
     this.cam.frame(this.env.ctx.camera, pos, look, dt);
     // chips over the brochettes, the order's bubble over the customer, « Servir » over the plate
     const cam = this.env.ctx.camera, r = this.run;

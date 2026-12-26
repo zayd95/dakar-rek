@@ -2,6 +2,7 @@ import './duelPaper.css';
 import * as THREE from 'three';
 import { Wrestler, Humanoid, randomLook, lookFromOutfit, wrestlerReady, type Clip } from '../actors/humanoid';
 import type { Input } from '../core/input';
+import { boutScore, cowries, shells } from '../minigames/catalog';
 import type { WrestlerLook } from '../core/types';
 import { rng } from '../core/rng';
 import { castById } from '../social/cast';
@@ -927,7 +928,7 @@ export class LambDuel {
     box.classList.toggle('rc-lost', lost);
     box.innerHTML = `<div class="rc-card">
       <small class="rc-kick"></small>
-      <h2 class="rc-verdict"></h2>
+      <h2 class="rc-verdict"></h2>${r.mode === 'entrainement' || r.outcome === 'abandon' ? '' : `<div class="rc-shells">${shells(cowries(boutScore(r)))}</div>`}
       <div class="rc-names"><span class="${won ? 'w' : ''}">Toi</span><i>vs</i><span class="${lost ? 'w' : ''}" data-r="opp"></span></div>
       <div class="rc-method"><strong></strong><small></small></div>
       <div class="rc-stats">${bar('Prises', c.stats.player.throws, c.stats.opponent.throws)}${bar('Contres', c.stats.player.counters, c.stats.opponent.counters)}${bar('Endurance', Math.round(c.stamina.player), Math.round(c.stamina.opponent))}</div>

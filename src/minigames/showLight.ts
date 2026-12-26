@@ -40,6 +40,17 @@ export const LOOKS: Record<Moment, ShowLook> = {
 export const LAMB_LOOK: ShowLook = { sun: [-0.55, 0.62, -0.72], sunColor: 0xffc27e, sunPower: 3.3, sky: 0xc4beff, ground: 0xe0924e, fill: 1.55,
   zenith: 0x3b62b4, horizon: 0xffbd7c, haze: 0xffd9a0, glow: 0xffa050, fog: [40, 260], exposure: 1.06, rim: 0xffc890, rimPower: 1.15 };
 
+/**
+ * The dibi after dark: the street in blue, the fire giving the light back from below, a lamp on the cook's side. `yaw` turns the lamp with the place (the camera films
+ * from the street side, so the lamp stands behind it).
+ */
+export const grillLook = (yaw: number): ShowLook => ({ sun: turned(0.45, 0.9, 0.75, yaw), sunColor: 0xffd3a0, sunPower: 1.9, sky: 0x8fa4ff, ground: 0xff7a2e, fill: 1.35,
+  zenith: 0x0b1436, horizon: 0x54406e, haze: 0x8a5a5e, glow: 0x000000, fog: [16, 110], exposure: 1.12, rim: 0xffa25c, rimPower: 1.1 });
+/** The dance floor at its best hour: a key light on the dancer's face from the camera's side, violet from above, the floor's pink from below. */
+export const danceLook = (yaw: number): ShowLook => ({ sun: turned(0.5, 0.8, 1, yaw), sunColor: 0xffe0c4, sunPower: 1.7, sky: 0x9a7cff, ground: 0xff5fa0, fill: 1.15,
+  zenith: 0x0a0a2a, horizon: 0x2c1f56, haze: 0x4a2a62, glow: 0x000000, fog: [12, 80], exposure: 1.1, rim: 0xff8ad0, rimPower: 1.2 });
+const turned = (x: number, y: number, z: number, yaw: number): [number, number, number] => [x * Math.cos(yaw) + z * Math.sin(yaw), y, z * Math.cos(yaw) - x * Math.sin(yaw)];
+
 /** Shared with the footballers' and the wrestlers' materials (`rimLight`): one uniform for everybody. */
 export const RIM = { color: { value: new THREE.Color(0xffffff) }, power: { value: 0 } };
 

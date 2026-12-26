@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import '../ui/inworld.css';
 import { glossed } from '../i18n/wolof';
+import { cowries, shells } from '../minigames/catalog';
+import './inWorldPaper.css';
 
 /**
  * What the in-world activities share (src/venues/grillPlay.ts, src/venues/dancePlay.ts): a transparent touch layer under
@@ -53,7 +55,7 @@ export class Layer {
   showCard(o: { title: string; pct: number; line: string; marks?: boolean[]; top?: boolean }, seconds = 3.6) {
     this.card?.remove();
     const marks = o.marks?.length ? `<div class="m">${o.marks.map(m => `<i class="${m ? 'on' : ''}"></i>`).join('')}</div>` : '';
-    this.card = this.add(`iw-card${o.top ? ' top' : ''}`, `<div class="t"><span>${esc(o.title)}</span><span class="q">${Math.round(o.pct * 100)} %</span></div><div class="l">${esc(o.line)}</div>${marks}`);
+    this.card = this.add(`iw-card${o.top ? ' top' : ''}`, `<div class="t"><span>${esc(o.title)}</span><span class="q">${Math.round(o.pct * 100)} %</span></div><div class="s">${shells(cowries(o.pct))}</div><div class="l">${esc(o.line)}</div>${marks}`);
     this.cardT = seconds;
   }
   get cardShown() { return !!this.card; }

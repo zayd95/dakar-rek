@@ -3,7 +3,7 @@ import type { GameCard, GameId } from './types';
 /** The posters: what each game says of itself before it starts (short: read standing up, on a phone). */
 export const GAMES: Record<GameId, GameCard> = {
   camp: { id: 'camp', kind: 'world', title: 'Camp', place: 'Le terrain du quartier', hub: 'corniche', line: 'Le foot de rue, puis les Navétanes.', how: [], ink: '#1f7a4d', paper: '#f6e3b4', unit: 'buts' },
-  lamb: { id: 'lamb', kind: 'world', title: 'Làmb', place: 'Arène de Pikine', hub: 'pikine', line: 'Le sable, le sabar, et un seul debout.', how: ['Saisis-le quand il s’ouvre.', 'Choisis ta prise, tiens FORCE.', 'Mets-le au sol : c’est gagné.'], ink: '#b3321f', paper: '#f7dfa8', unit: 'V' },
+  lamb: { id: 'lamb', kind: 'world', title: 'Làmb', place: 'Arène de Pikine', hub: 'pikine', line: 'Le sable, le sabar, et un seul debout.', how: ['Saisis-le quand il s’ouvre.', 'Choisis ta prise, tiens FORCE.', 'Mets-le au sol : c’est gagné.'], ink: '#b3321f', paper: '#f7dfa8', unit: 'victoires' },
   peche: { id: 'peche', kind: 'stage', title: 'Le grand filet', place: 'Plage de Soumbédioune', hub: 'corniche', line: 'Remonte le filet avant que la mer ne le reprenne.', how: ['Garde le doigt appuyé : tu tires.', 'Une grosse vague arrive ? Lâche.', 'Le filet craque dans le rouge.'], ink: '#155e75', paper: '#fbe2b0', unit: 'kg' },
   sandaga: { id: 'sandaga', kind: 'stage', title: 'L’étal de Sandaga', place: 'Marché Sandaga', hub: 'plateau', line: 'Sers tout le monde avant qu’on aille voir en face.', how: ['Touche ce que la cliente demande.', 'Panier rempli : elle paie et s’en va.', 'Vite et sans erreur, les pourboires montent.'], ink: '#a5371c', paper: '#ffe6a6', unit: 'F' },
   garage: { id: 'garage', kind: 'stage', title: 'Garage Modou', place: 'Garage Modou', hub: 'pikine', line: 'Le car rapide repart dans deux minutes.', how: ['Tourne la clé en rond pour dévisser.', 'Glisse la roue, pose la neuve.', 'Serre en croix, jamais en rond.'], ink: '#1d4e89', paper: '#ffdc7c', unit: 'pts' },
@@ -27,3 +27,10 @@ export function writeRecord(c: Record<string, number>, id: GameId, points: numbe
   c[k.shells] = Math.max(c[k.shells] ?? 0, cowries(score));
   return beat && was > 0;
 }
+
+/** The cowries drawn (host.css sizes them). */
+const SHELL = (on: boolean, i: number) => `<svg class="${on ? '' : 'off'}" style="--i:${i}" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 2C31 2 38 13 38 27S31 50 20 50 2 41 2 27 9 2 20 2z" fill="#fff6e2" stroke="#6b4a2a" stroke-width="2.4"/><path d="M20 7c4 8 4 30 0 38-4-8-4-30 0-38z" fill="#6b4a2a"/><path d="M15.500 13l4 1.500M14 20l5 1M13.500 27h5.500M14 34l5-1M15.500 41l4-1.500M24.500 13l-4 1.500M26 20l-5 1M26.500 27H21M26 34l-5-1M24.500 41l-4-1.500" stroke="#fff6e2" stroke-width="2"/><path d="M8 16c2-5 5-8 8-9" stroke="#e8c793" stroke-width="2.600" fill="none" stroke-linecap="round"/></svg>`;
+export const shells = (n: number) => `<span class="mg-shells" role="img" aria-label="${n} cauris sur 3">${[0, 1, 2].map(i => SHELL(i < n, i)).join('')}</span>`;
+
+/** A bout's worth in cowries: on his back three, on points or by the edge two, a draw one. */
+export const boutScore = (r: { winner: string | null; outcome: string }) => (r.winner === 'player' ? (r.outcome === 'projection' ? 0.95 : 0.7) : r.winner === null ? 0.4 : 0.1);
