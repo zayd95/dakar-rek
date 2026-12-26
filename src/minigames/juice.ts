@@ -30,8 +30,11 @@ export class Juice {
   /** The whole screen lit for an instant (a colour with its alpha): a hit taken, a record. */
   flash(color: string) { const ui = this.ui(); if (!ui) return; const e = document.createElement('i'); e.className = 'mg-flash'; e.style.background = color; ui.appendChild(e); setTimeout(() => e.remove(), 260); }
 
+  /** How fast the game's time runs now (1 as usual), and the real dt of this frame: for a sound or a camera that must not stop with the blow. */
+  rate = 1; real = 1 / 60;
   /** Host: the game's own dt out of the real one. */
-  tick(dt: number): number {
+  tick(dt: number): number { const d = this.run(dt); this.real = dt; this.rate = dt > 0 ? d / dt : 1; return d; }
+  private run(dt: number): number {
     this.t += dt; this.trauma = Math.max(0, this.trauma - dt * 1.7);
     const k = 170, c = 19; this.vx += (-k * this.px - c * this.vx) * dt; this.vz += (-k * this.pz - c * this.vz) * dt; this.px += this.vx * dt; this.pz += this.vz * dt; this.fovV += (-150 * this.fovK - 17 * this.fovV) * dt; this.fovK += this.fovV * dt;
     if (this.stop > 0) { this.stop -= dt; return dt * 0.02; }

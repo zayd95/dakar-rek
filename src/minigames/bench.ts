@@ -9,7 +9,7 @@ const q = new URLSearchParams(location.search), canvas = document.querySelector<
 const r = new THREE.WebGLRenderer({ canvas, antialias: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
 const size = () => { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight, false); }; size(); addEventListener('resize', size);
 const counters: Record<string, number> = {}; let mode = 'play';
-const ctx = { state: { data: { counters } }, mode: () => mode, setMode: (m: string) => { mode = m; }, quality: () => (q.get('q') ?? 'medium'), save() {}, toast() {} } as unknown as GameCtx;
+const ctx = { state: { data: { counters }, addMoney() {} }, mode: () => mode, setMode: (m: string) => { mode = m; }, quality: () => (q.get('q') ?? 'medium'), save() {}, toast() {} } as unknown as GameCtx;
 let held = q.has('hold'), last = performance.now();
 void preloadHumanoid().then(() => {
   miniGames.init(ctx); const id = q.get('g') as GameId | null; if (id) miniGames.open(id, { job: q.has('job'), done: s => console.log('score', s) }); else miniGames.wall(true);

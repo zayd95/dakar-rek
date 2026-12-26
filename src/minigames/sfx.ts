@@ -13,6 +13,8 @@ export class Sfx {
     if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = this.ac.createGain(); this.out.gain.value = isMuted() ? 0 : 0.5; const c = this.ac.createDynamicsCompressor(); this.out.connect(c).connect(this.ac.destination); }
     if (this.ac.state === 'suspended') void this.ac.resume();
   }
+  /** The context and the output, for a game that plays its own files through them (null until the first tap, or with no sound). */
+  out3(): { ac: AudioContext; out: GainNode } | null { return this.ac && this.out && this.ac.state === 'running' ? { ac: this.ac, out: this.out } : null; }
   private noise() { const a = this.ac!; if (!this.noiseBuf) { this.noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = a.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; return s; }
   private env(g: GainNode, t: number, peak: number, dur: number, atk = 0.004) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
   /** A tone that falls from f0 to f1. */
