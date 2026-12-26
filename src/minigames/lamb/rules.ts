@@ -139,7 +139,7 @@ export class Fight {
       if (m.act === 'recover' && i.strike && m.t > 0.05 && L.strike && this.t - m.queued > 0.2 && m.breath > T.heavy.cost) { this.set(m, 'cock', 9); m.hand = 1; m.power = 0; this.e({ k: 'cock', by: m.id }); }
       if (m.act === 'grab') go += 2.6; if (m.act === 'heavy') go += 1.9; else if (m.act === 'jab' || m.act === 'hook') go += 0.8; if (m.act === 'slip' && m.t < 0.25) { go -= m.slipTo.x < 0 ? 4.2 : 0.3; round += m.slipTo.y * 2.9 * (m.id === 0 ? 1 : -1); } if (m.act === 'hurt') go -= (0.35 + m.power) * 3.4 * Math.max(0, 1 - m.t / 0.25);
     }
-    this.dist = clamp(this.dist - go * dt, T.near, T.far); this.ang += round * dt / Math.max(1, this.dist); this.keepIn(dt);
+    this.dist = clamp(this.dist - go * dt, T.near, T.far); this.ang += round * dt / Math.max(1, this.dist); this.keepIn(dt); this.circle(dt);
   }
   /** The ring: the pair drifts back when one man comes near the sandbags. */
   private keepIn(dt: number) { const r = Math.hypot(this.cx, this.cz); if (r > 0.01) { const k = dt * (r > 2.4 ? 1.4 : 0.25); this.cx -= this.cx * k; this.cz -= this.cz * k; } }
@@ -205,10 +205,13 @@ export class Fight {
       else if (i.slip && !L.slip) { m.grip = 'regrip'; m.gt = 0; m.gdur = T.regrip * (0.7 + 0.3 * m.tell); }
     }
     this.ang += -turn * 0.95 * dt; const c = Math.cos(this.ang), s = Math.sin(this.ang), v = drive * 1.9; this.cx += c * v * dt; this.cz += s * v * dt;
+    this.circle(dt);
     // backed onto the sandbags: no more ground to give
     const r = Math.hypot(this.cx, this.cz); if (r > T.ring - 1.2) { const out = (this.cx * c + this.cz * s) / r, k = (T.ring - 1.2) / r; this.cx *= k; this.cz *= k; const back = out > 0.35 ? this.m[1] : out < -0.35 ? this.m[0] : null; if (back && Math.abs(v) > 0.2) { back.bal.x = Math.max(-1, back.bal.x - dt * 0.9); if (back.down <= 0) { back.down = 2; this.e({ k: 'wall', who: back.id }); } } } for (const m of this.m) m.down = Math.max(0, m.down - dt);
     if (!this.m[0].grip && !this.m[1].grip && (this.pt > T.hold || (this.pt > T.stall && len(this.m[0].bal) < 0.6 && len(this.m[1].bal) < 0.6))) this.split('long', null);
   }
+  /** Near the edge they turn round each other until the open sand is on the side they are seen from (the camera never has to stand in the crowd). */
+  private circle(dt: number) { const r = Math.hypot(this.cx, this.cz); if (r < 1.1) return; const to = Math.atan2(this.cx, -this.cz); let d = to - this.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const w = Math.min(1.5, (r - 1.1) * 0.9); this.ang += Math.max(-w, Math.min(w, d * 1.6)) * dt; }
   private split(why: 'long' | 'out', by: Man | null) { this.phase = 'break'; this.pt = 0; for (const m of this.m) { m.grip = null; m.anchor = false; m.bal = { x: 0, y: 0 }; if (m.act !== 'groggy') this.set(m, 'free', 0); } if (by) by.points++; this.e({ k: 'break', why }); }
   private gripDone(m: Man, o: Man) {
     const g = m.grip; m.grip = null; m.gt = 0;

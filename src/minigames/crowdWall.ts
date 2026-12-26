@@ -30,10 +30,10 @@ export class CrowdWall {
         .replace('#include <begin_vertex>', `
         vec3 at = instanceMatrix[3].xyz; vec2 to = normalize((inverse(modelMatrix) * vec4(cameraPosition, 1.)).xz - at.xz); float hop = abs(sin((beat + aP.z * .25) * 3.14159)) * (.03 * step(1., row) + .15 * step(3., row) * min(1., loud)), sway = sin(time * (1.1 + aP.z) + aP.z * 40.) * .025;
         vec3 transformed = vec3(position.x + sway * (position.y - .3), position.y * (.94 + .1 * aP.z) + hop, 0.); transformed = vec3(to.y * transformed.x, transformed.y, -to.x * transformed.x);`)
-        .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;');
+        .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition; if (mvPosition.z > -1.9) gl_Position = vec4(2., 2., 2., 1.);');
       // the light on a card is the light on a person: from the side it comes from, softer
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), diffuseColor.rgb, .62) * 1.2;   // a step back from the two men: less colour, less fuss');
-    }; m.customProgramCacheKey = () => 'crowd-wall-3';
+    }; m.customProgramCacheKey = () => 'crowd-wall-4';
     this.mesh = new THREE.InstancedMesh(g, m, n); spots.forEach((s, i) => { M.makeTranslation(s.x, s.y, s.z); this.mesh.setMatrixAt(i, M); a.set([Math.floor(R() * N), R() < 0.5 ? 1 : 0, R(), s.side], i * 4); }); this.mesh.frustumCulled = false; this.mesh.visible = !!o.map; this.mesh.castShadow = this.mesh.receiveShadow = false;
   }
   mood(k: number, side?: 0 | 1) { if (side === undefined) this.to[0] = this.to[1] = k; else this.to[side] = k; }
