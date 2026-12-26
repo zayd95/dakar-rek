@@ -37,6 +37,7 @@ import { CampHud } from './campHud';
 import { CampFx } from './campFx';
 import { CampCommentary } from './campVoices';
 import { CampCrowd } from './campCrowd';
+import { miniGames } from '../minigames/host';
 import { STADIUMS, buildStadium, type Stadium } from './campStadium';
 import { buildBoards, buildCourt, type Court } from './campCourt';
 import { CampPause } from './campPause';
@@ -379,6 +380,8 @@ class GrandCamp implements GameModule {
     if (away) { if (this.stadium) this.stadium.group.visible = false; if (this.cityPitch && this.ctx) this.ctx.player.place(this.cityPitch.x - 6, this.cityPitch.z + PITCH.ez + 2, Math.PI); }
     this.pitch = this.cityPitch;
   }
+  /** Camp's start screen closed in the city: its ground and its light go. */
+  leaveGround() { this.backHome(); }
   /** In the street of this district, within `m` metres of its pitch's grass (a server's match: the district it was organized in). */
   atPitch(m: number): boolean {
     const ctx = this.ctx;
@@ -398,13 +401,17 @@ class GrandCamp implements GameModule {
     // only on the pitch itself (its grass and run-off), and after anything else in reach: a bus stop or a stall beside the pitch keeps its own prompt
     if (this.live || !this.pitch || space !== 'street' || this.ctx.player.seated() || this.edgeDist(x, z) > 0.3) return;
     const t = this.pitchT ?? (this.pitchT = { id: 'grandcamp:pitch', name: 'Grand Camp', kind: 'spot', space: 'street', x: 0, y: 1.1, z: 0, radius: 3, bias: 2.5,
-      affordances: () => [{ id: 'play', verb: 'use' as const, label: 'Jouer un match', icon: '⚽', detail: 'Grand Camp · foot de quartier', run: () => this.offer() }] });
+      affordances: () => [{ id: 'play', verb: 'use' as const, label: 'Jouer un match', icon: '⚽', detail: 'Camp · le foot du quartier', run: () => { if (!this.enter?.()) this.offer(); } }] });
     t.x = x; t.z = z; out.push(t);
   }
   /** The preview build: the match offered as soon as the player stands at the pitch. */
   previewOffer() { if (!this.live && this.pitch && this.ctx.mode() === 'play') this.offer(); }
   /** The standalone game's start screen (src/game/campTitle.ts): back to it after a match (null: the city's way — stay at the pitch). */
   home: (() => void) | null = null;
+  /** The city's way in: Camp's own start screen (src/game/campTitle.ts `visit`), from any pitch; false when it cannot open (the sheet then). */
+  enter: (() => boolean) | null = null;
+  /** What a solo match won in the city: called once with its result, returns the lines to show (null: the standalone game, nothing to win). */
+  prize: ((r: { won: boolean; draw: boolean; level: 0 | 1 | 2; goals: number; against: number; grand: boolean; practice: boolean }) => [string, string][]) | null = null;
   /** The solo match's settings and the passing settings, as the start screen shows and changes them (kept on the device). */
   soloPrefs() { return { ...this.prefs }; }
   setSoloPrefs(p: Partial<GrandCamp['prefs']>) {
@@ -728,7 +735,7 @@ class GrandCamp implements GameModule {
     // an online Grand Camp match: to the stadium (a solo one is already there: startSolo)
     if (feed.kind === 'online') { const f = campSession.client?.state.format; if (isCampFormat(f)) this.venue(ctx, f); }
     if (this.demo) { if (this.hub) this.sound.ambience(this.hub); return; }
-    document.body.classList.add('camp-play');
+    document.body.classList.add('camp-play'); document.body.classList.toggle('camp-solo', this.feed?.kind === 'local');
     if (this.hub) { this.sound.surface(this.hub === 'mermoz' ? 'turf' : this.hub === 'plateau' ? 'concrete' : 'sand'); this.sound.ambience(this.hub); }
     if (!this.wasPlay) {
       this.wasPlay = true;
@@ -739,7 +746,7 @@ class GrandCamp implements GameModule {
   }
   private stop(ctx: GameCtx) {
     this.endIntro(false);
-    document.body.classList.remove('camp-play');
+    document.body.classList.remove('camp-play', 'camp-solo');
     if (!this.local) this.backHome();   // (the city gets its big pitch back; the football game keeps the small one)
     this.sound.ambience(null);
     this.letGo(); this.act = null; this.cam.ok = false;
@@ -782,6 +789,15 @@ class GrandCamp implements GameModule {
     const sc = L.match.score, won = L.match.winner === 0, draw = L.match.winner === null;
     const done = () => { ctx.hud.closeModal(); ctx.setMode('play'); };
     this.localOverT = -1e9; this.log.results++;
+    // the shared result card (src/minigames/host.ts): cowries by the level won at, the goals as the record, what the neighbourhood pays
+    if (typeof document !== 'undefined' && ctx.scene) {
+      const me = L.o.team, G = sc[me], A = sc[1 - me], grand = FORMATS[L.o.format ?? 'petit5'].experience === 'grand', practice = !grand && this.prefs.mode === 'practice';
+      const again = (up: boolean) => () => { if (up) this.setSoloPrefs({ level: Math.min(2, L.level + 1) as 1 | 2 }); this.endSolo(); this.stop(ctx); this.live = false; this.startSolo({ rematch: true }); };
+      const rows: [string, string][] = [['Niveau', LEVELS[L.level]], ['Terrain', this.venueName(L.o.format ?? 'petit5')], ...(this.prize?.({ won, draw, level: L.level, goals: G, against: A, grand, practice }) ?? [])];
+      miniGames.card('camp', { score: won ? [0.4, 0.7, 0.95][L.level] : draw ? 0.36 : 0.1, points: G, head: scoreText(['', ''], sc).trim() || `${G} – ${A}`, line: this.headline || (won ? 'Le quartier chante ton nom.' : draw ? 'Personne n’a voulu lâcher.' : 'La revanche est à toi quand tu veux.'), rows },
+        [{ label: 'Quitter', run: () => { this.endSolo(); this.home?.(); } }, won && L.level < 2 ? { label: `En ${LEVELS[L.level + 1].toLowerCase()}`, run: again(true) } : { label: won ? 'Rejouer' : 'Revanche', run: again(false) }]);
+      return;
+    }
     ctx.menu(draw ? 'Match nul' : won ? 'Victoire !' : 'Défaite', `${scoreText(L.teams(), sc)} · niveau ${LEVELS[L.level]}${this.headline ? ` — ${this.headline}` : ''}`, [
       { icon: '🔁', label: won ? 'Rejouer' : 'Revanche', detail: won ? 'Même terrain, un autre adversaire' : 'Même terrain, mêmes règles — un autre match', onPick: () => { done(); this.endSolo(); this.stop(ctx); this.live = false; this.startSolo({ rematch: true }); } },
       ...(won && L.level < 2 ? [{ icon: '🔥', label: `Rejouer en ${LEVELS[L.level + 1]}`, onPick: () => { done(); this.prefs.level = (L.level + 1) as 1 | 2; this.endSolo(); this.stop(ctx); this.live = false; this.startSolo({ rematch: true }); } }] : []),

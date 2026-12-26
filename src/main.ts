@@ -1269,6 +1269,16 @@ function startDuel(boutMode: BoutMode = 'amical', styleId?: StyleId, after?: () 
   npcLife.setVisible(false);
   hud.setScene(boutMode === 'entrainement' ? 'Entraînement · combat' : 'Combat · làmb', `${RULES[discipline].label} · ${RULES_STATUS}`);
 }
+/** Làmb from the playground's wall: to the arena if need be, a friendly, then back where the player was (src/minigames/host.ts). */
+miniGames.world.lamb = () => {
+  if (!world || lambScene) return;
+  const from = { hub: world.id, x: pos.x, z: pos.z, yaw: facing }, n = state.data.counters.lamb_amical_v ?? 0, style = (['costaud', 'rapide', 'technique'] as StyleId[]).find((_, i) => i === n % 3 && STYLES[(['costaud', 'rapide', 'technique'] as StyleId[])[i]]) ?? 'costaud';
+  const back = () => { if (world && from.hub !== world.id) ctx.travel(from.hub, from); else ctx.player.place(from.x, from.z, from.yaw); };
+  const fight = () => startDuel('amical', style, back);
+  if (world.arena) return fight();
+  ctx.travel('pikine');
+  const wait = setInterval(() => { if (world?.arena && mode === 'play') { clearInterval(wait); fight(); } }, 250);
+};
 phoneHooks.arenaProfile = () => arenaProfileRows(state.data.counters, state.data.flags.includes('ecurie_baobab') ? 'Baobab (fictive)' : null);
 
 /** « Frappe 34 → 36 » for each fighter attribute (src/career/career.ts) that differs between two sets of counters. */

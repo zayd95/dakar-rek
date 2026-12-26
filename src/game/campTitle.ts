@@ -7,6 +7,7 @@ import { HUB_NAMES } from '../world/content';
 import { PITCH_GRASS } from './football';
 import type { CampView } from '../online/campClient';
 import { CAMP_KEEPER_SID } from '../multiplayer/campMatch';
+import { miniGames } from '../minigames/host';
 import { grandCamp, SOLO_TEAMS } from './grandCamp';
 import { campSurface } from '../multiplayer/campProtocol';
 import { TEAM_COLORS } from '../ui/phone/apps/campText';
@@ -23,7 +24,13 @@ const SHORT: Record<keyof Attr, string> = { spd: 'Vitesse', acc: 'Accél.', agi:
 /** The footballer's overall (the mean of the nine, as a card shows it). */
 const overall = (a: Attr) => Math.round((Object.keys(SHORT) as (keyof Attr)[]).reduce((t, k) => t + rating(a[k]), 0) / 9);
 const best2 = (a: Attr) => (Object.keys(SHORT) as (keyof Attr)[]).sort((x, y) => a[y] - a[x]).slice(0, 2).map(k => SHORT[k]).join(' · ');
+import { loadFootballers } from './campFootballer';
+import { campSession } from '../online/campSession';
+import { phoneHooks } from '../ui/phoneHooks';
+import { MOMENTS, MOMENT_LABEL } from '../minigames/showLight';
+import { fcfaText as fcfa } from '../economy/format';
 import './campTitle.css';
+import './campPaper.css';
 
 /**
  * The football game on its own (the standalone build: VITE_CAMP_STANDALONE=1): its start screen, as a modern football game has one — clean,
@@ -35,7 +42,8 @@ import './campTitle.css';
  * - The match's setup: the ground (the district's pitch, or its stadium), the system (Grand Camp), the level, the footballer, then JOUER.
  * - A match is the solo match of src/game/grandCamp.ts; its result (or « Quitter ») comes back here.
  *
- * Nothing of the city's interface shows while it is open. Outside the standalone build it is never opened.
+ * Nothing of the city's interface shows while it is open. In the city it opens from any pitch, from the phone's « Jeux » and from « Mini jeux » (`visit`), and gives the
+ * player back exactly where they stood (`leave`): Camp is a game of its own inside Dakar Rek (docs/minigames/README.md).
  */
 export const STANDALONE: boolean = (() => { try { return import.meta.env?.VITE_CAMP_STANDALONE === '1'; } catch { return false; } })();
 
@@ -95,7 +103,12 @@ class CampTitle implements GameModule {
 
   init(ctx: GameCtx) {
     this.ctx = ctx;
-    if (!STANDALONE) return;
+    if (!STANDALONE) {
+      if (typeof document === 'undefined') return;
+      grandCamp.enter = () => this.visit(); miniGames.world.camp = () => { this.visit(); };
+      grandCamp.prize = r => this.prize(r);
+      return;
+    }
     try { const h = localStorage.getItem(LAST) as HubId | null; if (h && PITCHES.includes(h)) this.hub = h; } catch { /* the Corniche */ }
     grandCamp.home = () => { this.wanted = true; };                     // (opened once the match has let go: `update`)
   }
@@ -104,15 +117,45 @@ class CampTitle implements GameModule {
   /** Where to stand at a pitch: beside it, on the touchline's side (the match takes it from there). */
   spot(hub: HubId) { const sp = hubLayout(hub).specials.find(s => s.kind === 'pitch'); return sp ? { x: sp.x - 6, z: sp.z, yaw: Math.PI / 2 } : undefined; }
 
+  // ------------------------------------------------------------------ in the city
+  /** Where the player stood in the city when Camp opened: they come back there. */
+  private from: { hub: HubId; x: number; z: number; yaw: number } | null = null;
+  /** From the city into Camp: its start screen, on this district's pitch (or the last one played). */
+  visit(): boolean {
+    const w = this.ctx?.world(); if (STANDALONE || this.open || !w || grandCamp.busy || this.ctx.space() !== 'street' || campSession.playing?.()) return false;
+    if (this.ctx.player.seated()) this.ctx.player.standUp(true);
+    const p = this.ctx.player.pos; this.from = { hub: w.id, x: p.x, z: p.z, yaw: this.ctx.player.facing() };
+    void loadFootballers(this.ctx.quality() === 'high');
+    grandCamp.home = () => { this.wanted = true; };
+    if (PITCHES.includes(w.id)) this.hub = w.id;
+    this.show('menu'); if (this.hub !== w.id) { this.pick(this.hub); this.render(); }
+    return this.open;
+  }
+  /** Back to the city, where the player was. */
+  private leave() {
+    const f = this.from; this.from = null; grandCamp.home = null; grandCamp.stopDemo(); this.demoAt = null; grandCamp.titleAmbience(null); grandCamp.leaveGround(); this.close();
+    if (!f) return;
+    if (this.ctx.world()?.id === f.hub) this.ctx.player.place(f.x, f.z, f.yaw); else this.ctx.travel(f.hub, f);
+  }
+  /** What a win is worth here: the neighbourhood's envelope, three times a day at most, more against a stronger side; a match is a good afternoon either way. */
+  private prize(r: { won: boolean; draw: boolean; level: 0 | 1 | 2; grand: boolean; practice: boolean }): [string, string][] {
+    const s = this.ctx.state, c = s.data.counters, day = this.ctx.day(); s.count('camp_matchs'); s.adjust({ social: 8, energie: -8, hygiene: -6 });
+    if (r.won) s.count('camp_victoires');
+    if (!r.won || r.practice) return [];
+    if (c.camp_jour !== day) { c.camp_jour = day; c.camp_primes = 0; }
+    if ((c.camp_primes ?? 0) >= 3) return [['Prime du quartier', 'déjà 3 aujourd’hui']];
+    const pay = [1000, 2000, 4000][r.level] * (r.grand ? 1.5 : 1); c.camp_primes = (c.camp_primes ?? 0) + 1; s.addMoney(pay, 'Prime · Camp'); return [['Prime du quartier', `+${fcfa(pay)}`]];
+  }
+
   hubLoaded(_ctx: GameCtx, hub: HubWorld) {
-    if (!STANDALONE) return;
+    if (!STANDALONE && !this.from) return;
     if (this.loading === hub.id) this.loading = null;
     if (this.open) { this.refilm(); grandCamp.titleAmbience(hub.id); this.render(); }
   }
 
   /** Opens the start screen (`splash`: the first time, the name and « Touche pour jouer »). */
   show(screen: Screen = 'menu') {
-    if (!STANDALONE || grandCamp.busy) return;
+    if ((!STANDALONE && !this.from) || grandCamp.busy) return;
     this.open = true; this.screen = screen;
     document.documentElement.classList.add('ct-on');
     noZoom();
@@ -268,8 +311,9 @@ class CampTitle implements GameModule {
           ${forms.length ? step('form', 'Système', esc(form)) : ''}
           ${grand ? step('tac', 'Style', esc(TACTIC_LABEL[P.tactic]), esc(TACTIC_LINE[P.tactic])).replace('class="ct-step"', 'class="ct-step ct-step-tac"') : ''}
           ${grand ? '' : step('mode', 'Match', P.mode === 'timed' ? 'Chronométré · 4 min' : P.mode === 'practice' ? 'Entraînement libre' : 'Premier à 5')}
-          ${grand ? '' : step('rules', 'Terrain fermé', P.walls ? 'Rebonds' : 'Lignes', P.walls ? 'Le ballon revient' : 'Touches et corners')}
+          ${grand ? '' : step('rules', 'Bords', P.walls ? 'Rebonds' : 'Lignes', P.walls ? 'Le ballon revient' : 'Touches et corners')}
           ${step('level', 'Difficulté', LEVEL[P.level])}
+          ${step('moment', 'Moment', MOMENT_LABEL[grandCamp.hourOfPlay()])}
           ${step('cam', 'Caméra', CAM_LABEL[cam.preset])}
           <button type="button" class="ct-step ct-row-btn" data-act="player"><span class="ct-step-l">Joueur</span><span class="ct-step-v"><b>${esc(A.name)}</b><small>${esc(best2(archAttr(P.arch)))}</small></span><span class="ct-chev">›</span></button>
         </div>
@@ -320,7 +364,7 @@ class CampTitle implements GameModule {
           <tr><td><span class="ct-key ct-key-w">L1</span></td><td>—</td><td>Changer</td></tr>
         </table>`;
     }
-    const nav = this.screen === 'menu' ? `<nav class="ct-nav"><button type="button" class="ct-link" data-act="camera">Caméra</button><button type="button" class="ct-link" data-act="settings">Réglages</button><button type="button" class="ct-link" data-act="controls">Commandes</button><button type="button" class="ct-link" data-act="moves">Gestes</button></nav>` : '';
+    const nav = this.screen === 'menu' ? `<nav class="ct-nav">${this.from ? `<button type="button" class="ct-link ct-city" data-act="leave">‹ La ville</button>${campSession.enabled ? '<button type="button" class="ct-link" data-act="friends">Entre amis</button>' : ''}` : ''}<button type="button" class="ct-link" data-act="camera">Caméra</button><button type="button" class="ct-link" data-act="settings">Réglages</button><button type="button" class="ct-link" data-act="controls">Commandes</button><button type="button" class="ct-link" data-act="moves">Gestes</button></nav>` : '';
     const travel = this.loading ? `<div class="ct-travel"><small>Direction</small><b>${esc(place(this.loading))}</b><span class="ct-load" aria-hidden="true"></span></div>` : '';
     const live = this.screen === 'menu' ? `<div class="ct-live"><span class="ct-live-dot"></span><small>En direct</small><b class="ct-live-v">${esc(venue)}</b><span class="ct-live-s"></span></div>` : '';
     el.innerHTML = `<div class="ct-veil"></div><div class="ct-bars-lb" aria-hidden="true"></div>${this.brand(false)}${nav}${aside}${live}<div class="ct-panel">${body}</div>${travel}`;
@@ -359,6 +403,9 @@ class CampTitle implements GameModule {
       case 'exp': if (v === 'petit' || v === 'grand') { if (FORMATS[P.format].experience !== v) this.format(v === 'grand' ? 'grand11' : 'petit5'); } break;
       case 'fmt': { const L = CAMP_FORMATS.filter(f => FORMATS[f].experience === FORMATS[P.format].experience); this.format(cyc(L, P.format)); break; }
       case 'cam': { const exp = FORMATS[P.format].experience; saveCam(exp, { preset: cyc(CAM_PRESETS, loadCam(exp).preset) }); break; }
+      case 'moment': grandCamp.setSoloPrefs({ moment: cyc(MOMENTS, grandCamp.hourOfPlay()) }); this.refilm(); break;
+      case 'leave': return this.leave();
+      case 'friends': this.leave(); phoneHooks.openPhone?.('grandcamp'); return;
       case 'camera': this.camExp = FORMATS[P.format].experience; this.camBack = this.screen === 'settings' ? 'settings' : 'menu'; this.screen = 'camera'; break;
       case 'venue': this.pick(cyc(PITCHES, this.hub)); this.refilm(); break;
       case 'form': { const L = FORMATS[P.format].formations; if (L.length) grandCamp.setSoloPrefs({ formation: cyc(L, L.includes(P.formation) ? P.formation : L[0]) }); break; }
@@ -382,6 +429,7 @@ class CampTitle implements GameModule {
     else if (this.screen === 'setup' && e.code === 'Enter') this.play();
     else if (this.screen === 'player' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { const P = grandCamp.soloPrefs(), i = ARCHETYPES.indexOf(P.arch); grandCamp.setSoloPrefs({ arch: ARCHETYPES[(i + (e.code === 'ArrowRight' ? 1 : ARCHETYPES.length - 1)) % ARCHETYPES.length] }); this.render(); }
     else if (this.screen === 'setup' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { this.pick(PITCHES[(PITCHES.indexOf(this.hub) + (e.code === 'ArrowRight' ? 1 : PITCHES.length - 1)) % PITCHES.length]); this.refilm(); this.render(); }
+    else if (e.code === 'Escape' && this.screen === 'menu' && this.from) this.leave();
     else if (e.code === 'Escape' && this.screen !== 'menu') { this.screen = this.screen === 'player' ? 'setup' : this.screen === 'camera' ? this.camBack : this.screen === 'controls' ? 'settings' : 'menu'; this.render(); }
   }
   /** A format chosen: its ground behind the menu (a cut), its match. */

@@ -3,6 +3,8 @@
 body.camp-play #act, body.camp-play #actMore, body.camp-play .kick-shot, body.camp-play #wprompt, body.camp-play #place, body.camp-play #goal, body.camp-play #hint,
 body.camp-play #stats, body.camp-play #minimap, body.camp-play #streakChip, body.camp-play:not(.chat-open) #chatBtn { display:none !important; }
 
+body.camp-solo #menuBtn, body.camp-play #temp { display:none !important; }   /* a solo match has its own pause: the phone stays in the pocket */
+
 /* the pad: four PlayStation-style symbols that never change (✕ □ ○ △ in a diamond, ✕ and □ the big ones) and three small pills. Translucent. */
 .cp { display:none; position:relative; width:280px; height:216px; pointer-events:none; }
 .cp.on { display:block; }

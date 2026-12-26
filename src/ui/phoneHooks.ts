@@ -54,6 +54,8 @@ export const phoneHooks: {
    */
   tiakOffers?: (hub: HubId) => import('../economy/tiakOffers').TiakOfferInfo[];
   takeTiak?: (id: string) => boolean;
+  /** « Mini jeux »: every game of the city on one wall (src/minigames/host.ts). */
+  openGames?: () => void;
   /** « Courses VTC »: rides asked for with the player's own car (src/transport/vtc.ts). */
   openVtc?: () => void;
   /** « Crédits »: what the player owes and to whom, and repaying it (src/transport/sarrAuto.ts). */

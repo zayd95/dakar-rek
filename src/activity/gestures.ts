@@ -40,21 +40,22 @@ export function asTiming(g: Gesture): CardGesture {
   return g;
 }
 
+/** `stage`: the mini game that plays it (src/minigames/host.ts); the card is what is left where it cannot. */
 export const G = {
   /** Mechanic's helper: hand the tool Modou asks for. */
   tools: (rounds = 4): Gesture => ({ kind: 'choose', prompt: 'Le mécanicien a besoin d’un outil', who: 'Modou', rounds, options: TOOLS, patience: 6 }),
   /** Tighten the wheel nuts: press when the wrench is in the green. */
-  bolts: (rounds = 4): Gesture => ({ kind: 'timing', prompt: 'Serre les écrous au bon moment', verb: 'Serrer', icon: '🔩', rounds, speed: 1, zone: 0.2 }),
+  bolts: (rounds = 4): Gesture => ({ kind: 'timing', prompt: 'Serre les écrous au bon moment', verb: 'Serrer', icon: '🔩', rounds, speed: 1, zone: 0.2, stage: 'garage' }),
   /** Serve customers at a stall: give each the right goods before they leave. */
-  stall: (rounds = 5): Gesture => ({ kind: 'choose', prompt: 'Sers les clients', who: 'Cliente', rounds, options: STALL, patience: 6 }),
+  stall: (rounds = 5): Gesture => ({ kind: 'choose', prompt: 'Sers les clients', who: 'Cliente', rounds, options: STALL, patience: 6, stage: 'sandaga' }),
   /** Pull the net / lift the crates in rhythm with the waves. */
-  haul: (rounds = 4): Gesture => ({ kind: 'timing', prompt: 'Tire au rythme des vagues', verb: 'Tirer', icon: '🪢', rounds, speed: 0.9, zone: 0.22 }),
+  haul: (rounds = 4): Gesture => ({ kind: 'timing', prompt: 'Tire au rythme des vagues', verb: 'Tirer', icon: '🪢', rounds, speed: 0.9, zone: 0.22, stage: 'peche' }),
   /** At the grill: lay `n` brochettes on the coals, turn each one once it is browned underneath, serve the order (src/venues/grillPlay.ts). */
   grill: (n = 4): Gesture => ({ kind: 'grill', prompt: 'Grille la commande et sers-la', skewers: n, heat: 1 + (n - 3) * 0.1 }),
   /** On the floor: `rounds` two-bar phrases on the music (left / right steps, arms up, a turn), harder moves when `speed` is higher (src/venues/dancePlay.ts). */
   dance: (rounds = 6, speed = 1.2): Gesture => ({ kind: 'dance', prompt: 'Danse sur la musique', rounds, speed }),
   /** Change a wheel in the right order. */
-  wheel: (): Gesture => ({ kind: 'sequence', prompt: 'Change la roue dans l’ordre', steps: [
+  wheel: (): Gesture => ({ kind: 'sequence', prompt: 'Change la roue dans l’ordre', stage: 'garage', steps: [
     { id: 'cric', label: 'Lever avec le cric', icon: '🛞' }, { id: 'devisser', label: 'Dévisser les écrous', icon: '🔧' },
     { id: 'roue', label: 'Poser la roue de secours', icon: '⭕' }, { id: 'visser', label: 'Revisser', icon: '🔩' }, { id: 'baisser', label: 'Baisser la voiture', icon: '⬇️' },
   ] }),

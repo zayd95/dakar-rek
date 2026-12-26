@@ -2,7 +2,7 @@ import type { GameCard, GameId } from './types';
 
 /** The posters: what each game says of itself before it starts (short: read standing up, on a phone). */
 export const GAMES: Record<GameId, GameCard> = {
-  camp: { id: 'camp', kind: 'world', title: 'Camp', place: 'Le terrain du quartier', hub: 'corniche', line: 'Le foot de rue, puis les Navétanes.', how: [], ink: '#1f7a4d', paper: '#f6e3b4', unit: 'pts' },
+  camp: { id: 'camp', kind: 'world', title: 'Camp', place: 'Le terrain du quartier', hub: 'corniche', line: 'Le foot de rue, puis les Navétanes.', how: [], ink: '#1f7a4d', paper: '#f6e3b4', unit: 'buts' },
   lamb: { id: 'lamb', kind: 'world', title: 'Làmb', place: 'Arène de Pikine', hub: 'pikine', line: 'Le sable, le sabar, et un seul debout.', how: ['Saisis-le quand il s’ouvre.', 'Choisis ta prise, tiens FORCE.', 'Mets-le au sol : c’est gagné.'], ink: '#b3321f', paper: '#f7dfa8', unit: 'V' },
   peche: { id: 'peche', kind: 'stage', title: 'Le grand filet', place: 'Plage de Soumbédioune', hub: 'corniche', line: 'Remonte le filet avant que la mer ne le reprenne.', how: ['Garde le doigt appuyé : tu tires.', 'Une grosse vague arrive ? Lâche.', 'Le filet craque dans le rouge.'], ink: '#155e75', paper: '#fbe2b0', unit: 'kg' },
   sandaga: { id: 'sandaga', kind: 'stage', title: 'L’étal de Sandaga', place: 'Marché Sandaga', hub: 'plateau', line: 'Sers tout le monde avant qu’on aille voir en face.', how: ['Touche ce que la cliente demande.', 'Panier rempli : elle paie et s’en va.', 'Vite et sans erreur, les pourboires montent.'], ink: '#a5371c', paper: '#ffe6a6', unit: 'F' },

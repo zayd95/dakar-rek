@@ -7,6 +7,7 @@ import { GAMES, GAME_IDS, cowries, recordOf, writeRecord } from './catalog';
 import { Sfx } from './sfx';
 import type { GameId, GameResult, StageGame, StageMaker } from './types';
 import { clamp01 } from './stage';
+import { phoneHooks } from '../ui/phoneHooks';
 import { loadFolk } from './folk';
 
 /**
@@ -49,6 +50,10 @@ class MiniGames implements GameModule {
       info: () => this.info(), finishNow: score => this.finishNow(score),
     });
     registerInWorld(player('stage'));
+    phoneHooks.openGames = () => this.wall(true);
+    // the games of a room of the city: the wall leads there (the marker, then the door: they have their hours)
+    const lead = (id: GameId, place: string, name: string, when: string) => { this.world[id] = () => { phoneHooks.markPlace?.(place, GAMES[id].hub, name); ctx.toast(`${name} : ${when}. Le repère t’y emmène.`); }; };
+    lead('dibi', 'pikine:dibiterie:11', 'Dibiterie Chez Pathé', 'au gril, de 11 h à 2 h'); lead('danse', 'almadies:nightclub:12', 'La Vague', 'la piste ouvre la nuit');
   }
   get open_() { return this.s !== null; }
 
@@ -56,7 +61,7 @@ class MiniGames implements GameModule {
   /** Opens a game: its poster first. `job`: played for a job of the city (its score is what the job pays on). */
   open(id: GameId, o: { job?: boolean; done?: (score: number | null) => void } = {}): boolean {
     if (this.s || !this.ctx) return false;
-    const make = STAGES[id]; if (!make) { this.world[id]?.(); return !!this.world[id]; }
+    const make = STAGES[id]; if (!make) { this.wallAfter = false; this.world[id]?.(); return !!this.world[id]; }
     this.prev = this.ctx.mode(); this.ctx.setMode('busy');
     this.root(); this.s = { id, stage: null, phase: 'card', done: o.done ?? (() => {}), job: !!o.job, loading: true, wantStart: false };
     this.poster(id);
@@ -73,8 +78,8 @@ class MiniGames implements GameModule {
   private root() {
     if (!this.el) {
       const el = this.el = document.createElement('div'); el.className = 'mg'; this.ui = document.createElement('div'); this.ui.className = 'mg-ui'; el.appendChild(this.ui); document.body.appendChild(el);
-      el.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mg]'); if (b) this.act(b.dataset.mg!, b.dataset.id as GameId | undefined); });
-      addEventListener('keydown', e => { if (!this.el || this.el.hidden) return; if (e.code === 'Escape') { e.stopPropagation(); this.act(this.s?.phase === 'play' ? 'pause' : 'leave'); } else if ((e.code === 'Enter' || e.code === 'Space') && this.s?.phase === 'card') { e.preventDefault(); e.stopPropagation(); this.act('go'); } }, true);
+      el.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mg]'); if (!b) return; if (b.dataset.mg === 'pick') this.picked(Number(b.dataset.n)); else this.act(b.dataset.mg!, b.dataset.id as GameId | undefined); });
+      addEventListener('keydown', e => { if (!this.el || this.el.hidden) return; if (e.code === 'Escape') { e.stopPropagation(); if (this.picks) return this.picked(0); this.act(this.s?.phase === 'play' ? 'pause' : 'leave'); } else if ((e.code === 'Enter' || e.code === 'Space') && this.s?.phase === 'card') { e.preventDefault(); e.stopPropagation(); this.act('go'); } }, true);
     }
     this.el.hidden = false; document.documentElement.classList.add('mg-on');
   }
@@ -129,6 +134,25 @@ class MiniGames implements GameModule {
     if (!s.job && !replay && this.wallAfter) this.wall(true);
   }
 
+  /**
+   * The same result for the games that own their ground (Camp, the bout…): their shells, their points against their record, what was won, and what to do next.
+   * The record is kept here; `acts` are the buttons, the last one being the main one.
+   */
+  card(id: GameId, r: GameResult, acts: readonly { label: string; run: () => void }[]) {
+    if (!this.ctx || this.s) return;
+    const g = GAMES[id], n = cowries(r.score), beat = writeRecord(this.ctx.state.data.counters, id, r.points, r.score); this.ctx.save();
+    this.ctx.setMode('busy'); this.root(); this.ink(id); this.sfx ??= new Sfx(); this.sfx.wake(); this.sfx.fanfare(n); this.picks = acts;
+    this.over(`<section class="mg-paper mg-res" role="dialog" aria-label="Résultat"><div class="mg-band"></div><div class="mg-pic" style="background-image:url('${posterUrl(id)}')"></div>
+      <div class="mg-tx"><span class="mg-k">${esc(g.title)}</span>${shells(n)}<div class="mg-pts">${esc(r.head ?? nb(r.points))}${r.head ? '' : `<small>${g.unit}</small>`}</div>${beat ? '<span class="mg-new">Nouveau record</span>' : ''}<p class="mg-line">${esc(r.line)}</p>
+      <ul class="mg-rows">${r.rows.map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('')}</ul>
+      <div class="mg-acts" style="margin-top:auto">${acts.map((a, i) => `<button type="button" class="${i === acts.length - 1 ? 'mg-go' : 'mg-no'}" data-mg="pick" data-n="${i}">${esc(a.label)}</button>`).join('')}</div></div></section>`);
+  }
+  private picks: readonly { label: string; run: () => void }[] | null = null;
+  private picked(i: number) {
+    const a = this.picks?.[i]; if (!a) return; this.picks = null;
+    this.el?.querySelector('.mg-wall')?.remove(); if (this.el) this.el.hidden = true; document.documentElement.classList.remove('mg-on'); this.ctx?.setMode('play'); a.run();
+  }
+
   // ------------------------------------------------------------------ the playground's wall
   private wallAfter = false;
   /** Every game of the city on one wall (the phone's « Jeux » app, and what a preview opens on). */
@@ -154,7 +178,7 @@ class MiniGames implements GameModule {
   private finishNow(score: number) { const s = this.s; if (!s) return false; this.close(score); return true; }
   debug() {
     return { mg: {
-      open: (id: GameId, job = false) => this.open(id, { job }), go: () => this.act('go'), info: () => this.info(), auto: () => this.s?.stage?.auto?.(), wall: () => this.wall(true), end: (score: number) => this.finishNow(score),
+      pick: (i: number) => this.picked(i), open: (id: GameId, job = false) => this.open(id, { job }), go: () => this.act('go'), info: () => this.info(), auto: () => this.s?.stage?.auto?.(), wall: () => this.wall(true), end: (score: number) => this.finishNow(score),
       act: (a: string) => this.act(a), render: (r?: THREE.WebGLRenderer) => { void r; },
     } };
   }
