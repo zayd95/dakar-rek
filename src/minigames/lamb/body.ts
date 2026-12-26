@@ -56,6 +56,8 @@ export const POSES = {
   armsUp: P({ hip: [0, 0.03, 0], pitch: -0.14, twist: 0, nod: -0.3, look: 0, L: [0.34, 0.62, 0.05], R: [-0.34, 0.62, 0.05], elbow: 0.8, fl: [0.2, 0.02], fr: [-0.2, -0.02] }),
 } satisfies Record<string, Pose>;
 export type PoseId = keyof typeof POSES;
+/** How much of him there is round each joint (m): what keeps a lying body on top of the ground. */
+const UPPER: readonly (readonly [Bone, number])[] = [['head', 0.115], ['neck', 0.1], ['chest', 0.15]], LOWER: readonly (readonly [Bone, number])[] = [['hips', 0.14], ['thighL', 0.1], ['thighR', 0.1]], FLESH: readonly (readonly [Bone, number])[] = [...UPPER, ...LOWER, ['spine', 0.13], ['shinL', 0.065], ['shinR', 0.065], ['footL', 0.05], ['footR', 0.05], ['upper_armL', 0.07], ['upper_armR', 0.07]];
 const mir = (v: V3): V3 => [-v[0], v[1], v[2]];
 /** The same pose the other way round: what the right hand did, the left does. */
 export const mirror = (p: Pose): Pose => ({ ...p, hip: mir(p.hip), roll: -p.roll, twist: -p.twist, look: -p.look, L: mir(p.R), R: mir(p.L), fl: [-p.fr[0], p.fr[1]], fr: [-p.fl[0], p.fl[1]] });
@@ -138,7 +140,7 @@ export class Body {
   point(n: Bone, out: THREE.Vector3) { return this.b[n].getWorldPosition(out); }
 
   update(dt: number) {
-    const g = this.g, x = this.x, v = this.v; this.t += dt * (1 + this.effort * 1.6);
+    const g = this.g, x = this.x, v = this.v; if (this.laid) { g.quaternion.copy(this.upright); g.position.y -= this.raised; this.laid = false; this.raised = 0; } this.t += dt * (1 + this.effort * 1.6);
     if (dt > 0 && Number.isFinite(this.lx)) { const a = Math.min(1, dt / 0.08); this.pvx += ((g.position.x - this.lx) / dt - this.pvx) * a; this.pvz += ((g.position.z - this.lz) / dt - this.pvz) * a; } this.lx = g.position.x; this.lz = g.position.z;
     // ---- the springs (sub-stepped: the same at 30 and at 120 frames a second)
     const A = this.add; for (let left = dt; left > 1e-6; left -= 0.008) {
@@ -188,6 +190,22 @@ export class Body {
     for (let i = 0; i < 2; i++) { const k = 8 + i * 3; V[7].set(x[k], x[k + 1] + 0.12 + deep * 0.8 * br, x[k + 2]).multiplyScalar(sc).applyQuaternion(Q[3]).add(V[6]); this.arm(i as 0 | 1, V[7], 1); }
   }
 
+  // ---- lying on the ground, whatever the captured clip says of its own floor
+  private laid = false; private raised = 0; private readonly upright = new THREE.Quaternion();
+  /** After `update`, for a man who is falling or down: the whole of him stays on top of the sand. The trunk is levelled if its shoulders are deeper than its hips, then he is raised by what is still under, then an arm that is under is bent up onto it. */
+  ground(floor = 0) {
+    const g = this.g, y = (n: Bone) => this.b[n].getWorldPosition(V[0]).y - floor; this.upright.copy(g.quaternion); this.laid = true; this.raised = 0;
+    const hips = this.b.hips.getWorldPosition(V[1]), neck = this.b.neck.getWorldPosition(V[2]), len = hips.distanceTo(neck), flat = clamp(1.3 - 2.2 * Math.abs(neck.y - hips.y) / len, 0, 1) * clamp((0.75 - hips.y + floor) / 0.35, 0, 1);
+    if (flat > 0) { const under = (a: readonly (readonly [Bone, number])[]) => a.reduce((m, [n, r]) => Math.max(m, r - y(n)), -9), up = Math.max(0, under(UPPER)), low = Math.max(0, under(LOWER)), ang = clamp((up - low) / len, -0.32, 0.32) * flat;
+      if (Math.abs(ang) > 0.002) { const ax = V[3].subVectors(neck, hips).setY(0).normalize(); V[4].set(-ax.z, 0, ax.x); Q[0].setFromAxisAngle(V[4], ang); const from = V[5].copy(g.position).sub(hips).applyQuaternion(Q[0]).add(hips); this.raised = from.y - g.position.y; g.position.y = from.y; g.quaternion.premultiply(Q[0]); g.updateMatrixWorld(true); } }
+    const d = Math.max(0, ...FLESH.map(([n, r]) => r - y(n))); if (d > 0) { g.position.y += d; this.raised += d; g.updateMatrixWorld(true); }
+    for (const i of [0, 1] as const) { const S = i ? 'R' : 'L', e = 0.055 - y(`forearm${S}`), h = 0.045 - y(`hand${S}`), w = clamp(Math.max(e, h) / 0.03, 0, 1); if (w > 0) { const t = this.b[`hand${S}`].getWorldPosition(new THREE.Vector3()); t.y = Math.max(t.y, floor + 0.05); this.armOver(i, t, w, floor); } }
+  }
+  /** Two bones to a point with the elbow kept off the sand. */
+  private armOver(i: 0 | 1, target: THREE.Vector3, w: number, floor: number) {
+    const S = i ? 'R' : 'L', ua = this.b[`upper_arm${S}`], fa = this.b[`forearm${S}`], ha = this.b[`hand${S}`], sh = ua.getWorldPosition(new THREE.Vector3()), el = fa.getWorldPosition(new THREE.Vector3()), a = sh.distanceTo(el), b = el.distanceTo(ha.getWorldPosition(V[2])); const u = target.clone().sub(sh), d = clamp(u.length(), 0.08, (a + b) * 0.985); u.normalize(); const ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sa = Math.sqrt(1 - ca * ca), pole = el.clone().sub(sh).setY(0).normalize().multiplyScalar(0.7); pole.y = 0.7; pole.addScaledVector(u, -pole.dot(u)).normalize();
+    const e2 = sh.clone().addScaledVector(u, a * ca).addScaledVector(pole, a * sa); e2.y = Math.max(e2.y, floor + 0.055); this.aim(ua, e2.clone().sub(sh), w); const at = fa.getWorldPosition(new THREE.Vector3()), to = target.clone().sub(at); this.aim(fa, to, w); ha.updateMatrixWorld(true);
+  }
   /** Two bones to a point: the elbow goes out and down. */
   private arm(i: 0 | 1, target: THREE.Vector3, w: number, to?: THREE.Vector3) {
     if (w <= 0.001) return; const S = i === 0 ? 'L' : 'R', ua = this.b[`upper_arm${S}`], fa = this.b[`forearm${S}`], ha = this.b[`hand${S}`], side = i === 0 ? 1 : -1;

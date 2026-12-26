@@ -6,7 +6,9 @@ import { loadCombatClips, type ClipId } from '../../lamb/combatClips';
 import { loadWall } from '../crowdWall';
 import { Set3, ease } from '../stage';
 import type { StageEnv, StageGame } from '../types';
+import type { Bone } from './body';
 import { Brain } from './brain';
+import { Contact } from './contact';
 import { Fighter } from './fighter';
 import { CHARM_ICON, Hud, type Btn } from './hud';
 import { Pit, PIT_LOOKS } from './pit';
@@ -18,14 +20,19 @@ import { BLOOD, Mess } from './wounds';
 let WALL: THREE.Texture | null = null;
 export async function loadLamb(low: boolean): Promise<void> { fetchPit(); await Promise.all([loadWall().then(t => { WALL = t; }), loadCombatClips(), bodyReady('rda') ? true : preloadBody('rda', rdaUrl(low ? 'medium' : 'high', import.meta.env.BASE_URL))]); }
 
-const THROW: Record<ThrowId, { name: string; a: ClipId; b: ClipId; gap: number; from: number; impact: number; end: number; /** How much higher than the clip he is carried. */ up?: number }> = {
+const THROW: Record<ThrowId, { name: string; a: ClipId; b: ClipId; gap: number; from: number; impact: number; end: number; /** How much higher than the clip he is carried. */ up?: number; /** He goes down past the winner, not away from him. */ past?: boolean }> = {
   croc: { name: 'Croc-en-jambe', a: 'trip_a', b: 'trip_b', gap: 0.6, from: 0.5, impact: 1.5, end: 2.9 },
   balai: { name: 'Balayage', a: 'trip_a', b: 'trip_b', gap: 0.6, from: 0.5, impact: 1.5, end: 2.9 },
   hanche: { name: 'Coup de hanche', a: 'hip_throw', b: 'hip_b', gap: 0.55, from: 0.45, impact: 1.7, end: 2.9 },
   souleve: { name: 'Soulevé de terre', a: 'hip_throw', b: 'hip_b', gap: 0.5, from: 0.3, impact: 1.7, end: 2.9, up: 0.34 },
-  ramene: { name: 'Ramené au sable', a: 'push_a', b: 'fall_fwd', gap: 0.62, from: 0.3, impact: 1.0, end: 2.2 },
+  ramene: { name: 'Ramené au sable', a: 'push_a', b: 'fall_fwd', gap: 0.62, from: 0.3, impact: 1.0, end: 2.2, past: true },
 };
 const CHARMS: Record<Charm, { name: string; line: string }> = { souffle: { name: 'Safara du souffle', line: 'Une fois : ton souffle revient d’un coup.' }, racine: { name: 'Ceinture des racines', line: 'Une fois : tu tiens debout quand tu devais tomber.' }, oeil: { name: 'L’œil du marabout', line: 'Une fois : le temps ralentit, tu vois tout venir.' } };
+/** The parts of a lying man that take room on the ground, and how much. */
+const LYING: readonly (readonly [Bone, Bone, number])[] = [['hips', 'neck', 0.36], ['thighL', 'footL', 0.22], ['thighR', 'footR', 0.22]];
+const UV = Array.from({ length: 8 }, () => new THREE.Vector2());
+/** What the falling shot must keep in the picture: true is the beaten man. */
+const WHOLE: readonly (readonly [boolean, Bone])[] = [[true, 'head'], [true, 'footL'], [true, 'footR'], [true, 'handL'], [true, 'handR'], [true, 'hips'], [false, 'hips'], [false, 'head']];
 type Mode = 'idle' | 'verdict' | 'card' | 'walk' | 'bakk' | 'face' | 'fight' | 'down' | 'done';
 const V = new THREE.Vector3(), W = new THREE.Vector3(), H = new THREE.Vector3(), clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const F0 = (n: number) => n.toLocaleString('fr-FR').replace(/\u202f/g, ' ');
@@ -34,7 +41,7 @@ export function lamb(env: StageEnv): StageGame {
   const J = env.juice, rung = Math.max(0, env.memory.get('rung')), crown = Math.max(0, rung - RIVALS.length + 1), R: Rival = rung < RIVALS.length ? RIVALS[rung] : RIVALS[(rung * 5) % (RIVALS.length - 1) + 1];
   const me0 = { skin: 0x4a2c1c, heavy: false, cloth: 0xf0e6d2, trim: rung > 4 ? 0xd9a032 : 0x1f6b45, short: 0x16181f, rank: Math.min(4, Math.floor(rung / 2)), seed: 5 };
   const qp = import.meta.env.DEV ? new URLSearchParams(location.search).get('place') : null, PLACE = (qp ? +qp : R.place) as 0 | 1 | 2; const set = new Set3(PIT_LOOKS[PLACE], env.quality, 9.5); set.juice = J; const key = new THREE.DirectionalLight(PLACE === 2 ? 0xffc48a : 0xffd2a0, PLACE === 2 ? 3.4 : 2.9); set.scene.add(key, key.target); const pit = new Pit(set.scene, PLACE, env.quality, 0xe8dcc0, WALL), mess = new Mess(set.scene);
-  const A = new Fighter(set.scene, me0), B = new Fighter(set.scene, R); A.id = 0; B.id = 1; A.foe = B; B.foe = A; const both = [A, B] as const;
+  const A = new Fighter(set.scene, me0), B = new Fighter(set.scene, R); A.id = 0; B.id = 1; A.foe = B; B.foe = A; const both = [A, B] as const, touch = new Contact(set.scene, [A.body, B.body]);
   const f = new Fight({ str: 1 + 0.025 * Math.min(rung, 8), charm: null }, { ...R.man, str: (R.man.str ?? 1) * (1 + 0.05 * crown), vit: (R.man.vit ?? 100) }, Math.floor(env.rnd() * 1e9)); f.bpm = R.bpm;
   const brain = new Brain(f, f.m[1], R.n), snd = new PitSound(env.sfx); let close: { p: [number, number, number]; t: [number, number, number] } | null = null, frozen = false, verdict: 0 | 1 | null = null, mode: Mode = 'idle', mt = 0, acc = 0, hype = 0.1, portrait = false, aspect = 2, evn = 0, seen = 0, dead = false, ended = false;
   const hud = new Hud(env.ui, { name: 'Toi', line: env.memory.get('v') ? `${env.memory.get('v')} V, ${env.memory.get('d')} D` : 'premier combat' }, { name: R.name, nick: R.nick }, () => (rung < 3 ? 1 : 0)); hud.show(false); hud.el.classList.add('pre'); BLOOD.value = env.memory.get('blood') === 1 ? 1 : 0;
@@ -98,7 +105,7 @@ export function lamb(env: StageEnv): StageGame {
   let fl: { id: ThrowId; who: 0 | 1; t: number; hit: boolean } | null = null;
   function fall(id: ThrowId, who: 0 | 1) {
     const T = THROW[id], win = both[1 - who as 0 | 1], los = both[who], sg = win === A ? 1 : -1, c = Math.cos(f.ang) * sg, s = Math.sin(f.ang) * sg; mode = 'down'; mt = 0; fl = { id, who, t: T.from, hit: false }; hud.arrow(0, 0); hud.tip(null); hud.show(false);
-    win.body.g.position.set(f.cx - c * T.gap / 2, 0, f.cz - s * T.gap / 2); los.body.g.position.set(f.cx + c * T.gap / 2, 0, f.cz + s * T.gap / 2); for (const X of both) { X.body.hands.wL = X.body.hands.wR = 0; } win.body.clip(T.a, { from: T.from, to: T.end, fade: 0.16 }); los.body.clip(T.b, { from: T.from, to: T.end, fade: 0.16 }); J.slow(0.5, 0.9); snd.grunt(`throw.voice.${id}`, 1, 0.8, pan(win.id)); orbit = 0;
+    win.body.g.position.set(f.cx - c * T.gap / 2, 0, f.cz - s * T.gap / 2); los.body.g.position.set(f.cx + c * T.gap / 2, 0, f.cz + s * T.gap / 2); for (const X of both) { X.body.hands.wL = X.body.hands.wR = 0; } win.body.clip(T.a, { from: T.from, to: T.end, fade: 0.16 }); los.body.clip(T.b, { from: T.from, to: T.end, fade: 0.16 }); J.slow(0.5, 0.9); snd.grunt(`throw.voice.${id}`, 1, 0.8, pan(win.id)); orbit = 0; los.down = true;
   }
   function downStep(dt: number) {
     mt += J.real; const x = fl!; x.t += dt; const T = THROW[x.id], L = both[x.who], Wn = both[1 - x.who as 0 | 1];
@@ -106,7 +113,12 @@ export function lamb(env: StageEnv): StageGame {
     if (T.up) { const u = clamp((x.t - T.from - 0.25) / (T.impact - T.from - 0.25)); L.body.g.position.y = T.up * Math.sin(u * Math.PI) * (x.hit ? 0 : 1); Wn.body.g.position.y = 0; }
     if (!x.hit && x.t >= T.impact) { x.hit = true; const p = L.body.point('chest', W); snd.fall(`fall.${x.id}`, pan(x.who)); J.hitStop(0.16); J.shake(0.95); J.buzz('big'); J.slow(0.3, 1.2); mess.dust(p.x, 0, p.z, 14, 1.8); mess.dust(p.x, 0, p.z, 5, 0.8); L.skin.sand = Math.min(1, L.skin.sand + 0.45); mess.stain(p.x, p.z, 0.9); if (f.m[x.who].vit < 60) { mess.stain(p.x + 0.1, p.z - 0.1, 0.35, true); mess.spray(L.body.point('head', W), 0, 0, 10, true, 0.7); } snd.drums('fete', 138); snd.shot('fall', 'cheerBig', 1, 0); snd.shot('fall.ululation', 'ululation', 0.8, 0); hype = 1; pit.crowd.burst(3, x.who === 1 ? 0 : 1); pit.crowd.burst(0.8); mt = 0; hud.big(x.who === 1 ? 'Daan na !' : 'À terre…', THROW[x.id].name); }
     if (x.hit && mt > 2.0 && Wn.body.clipLeft < 0.05 && !dead) { dead = true; Wn.body.clip('victory', { from: 0.35, to: 2.3, fade: 0.4, loop: true }); }
-    const p = L.body.point('hips', W); f.cx += (p.x * 0.6 + Wn.body.g.position.x * 0.4 - f.cx) * Math.min(1, J.real * 2); f.cz += (p.z * 0.6 + Wn.body.g.position.z * 0.4 - f.cz) * Math.min(1, J.real * 2); orbit = x.hit ? Math.min(0.9, mt * 0.17) : 0; const st = x.hit ? Math.max(0, mt - 1.6) : 0; shoot((portrait ? 4 : 3.1) + Math.min(1.3, st * 0.5), portrait ? 1 : 0.5, x.hit ? 0.5 + mt * 0.05 : 0.7, x.hit ? 0.5 + Math.min(0.62, st * 0.3) : 0.85, 40, 3.5);
+    // the winner steps clear of the man on the ground instead of standing in him
+    if (x.hit && mt > 0.35) { const g = Wn.body.g.position; for (const S of ['footL', 'footR'] as const) { const q = Wn.body.point(S, W); for (const [a, b, r] of LYING) { L.body.point(a, V); L.body.point(b, H).sub(V).setY(0); const u = clamp(((q.x - V.x) * H.x + (q.z - V.z) * H.z) / Math.max(1e-4, H.x * H.x + H.z * H.z)), ex = q.x - V.x - H.x * u, ez = q.z - V.z - H.z * u, d = Math.hypot(ex, ez), over = r - d; if (over > 0) { const bx = g.x - V.x - H.x * u, bz = g.z - V.z - H.z * u, m = Math.hypot(bx, bz) || 1, w = Math.min(over, J.real * 0.9); g.x += bx / m * w; g.z += bz / m * w; } } } }
+    // the camera swings to the beaten man's side, so he lies toward us with the winner standing behind, and it keeps both whole in the picture whichever way the phone is held
+    orbit += (((x.hit ? Math.min(portrait ? 1.05 : 0.8, 0.12 + mt * (portrait ? 0.55 : 0.2)) : portrait ? 0.3 : 0.06) * (x.who === 1 ? -1 : 1) * (T.past ? -1 : 1)) - orbit) * Math.min(1, J.real * 3); const c = Math.cos(f.ang + orbit), s = Math.sin(f.ang + orbit); let lo = 9, hi = -9, dl = 0; for (const [i, [X, b]] of WHOLE.entries()) { const q = (X ? L : Wn).body.point(b, W), u = UV[i].x = q.x * c + q.z * s; lo = Math.min(lo, u); hi = Math.max(hi, u); dl += UV[i].y = -q.x * s + q.z * c; }
+    const mid = (lo + hi) / 2, dep = dl / WHOLE.length, k = Math.min(1, J.real * 3.2); f.cx += (mid * c - dep * s - f.cx) * k; f.cz += (mid * s + dep * c - f.cz) * k; const fov = portrait ? 46 : 40, tan = Math.tan(fov * Math.PI / 360) * set.camera.aspect, need = UV.reduce((m, q) => Math.max(m, (Math.abs(q.x - mid) + 0.24) / tan + q.y - dep), 0), st = x.hit ? Math.max(0, mt - 1.6) : 0; shoot(Math.max(portrait ? 3.6 : 3.1, need) + Math.min(0.9, st * 0.4), 0, x.hit ? Math.min(portrait ? 1.7 : 1.05, 0.55 + mt * (portrait ? 0.5 : 0.2)) : 0.75, x.hit ? 0.5 + Math.min(0.5, st * 0.3) : 0.85, fov, 3.8);
+    { const b = Math.hypot(cam.wp.x - f.cx, cam.wp.z - f.cz), wide = UV.reduce((m, q) => Math.max(m, (Math.abs(q.x - mid) + 0.22) / Math.max(0.6, b - q.y + dep)), 0) / set.camera.aspect; cam.wf = clamp(2 * Math.atan(wide) * 180 / Math.PI, 36, 76); }
     if (x.hit && mt > 5.2) over(1 - x.who as 0 | 1, x.id);
   }
   function over(w: 0 | 1 | null, how: ThrowId | 'time') {
@@ -161,16 +173,16 @@ export function lamb(env: StageEnv): StageGame {
       if (Math.random() < dt * 1.6) for (const X of both) { const m = f.m[X.id]; if (Math.max(m.eye.L, m.eye.R) > 0.45 && Math.random() < 0.5) { mess.spray(at(X), 0, 0, 1, true, 0.15); } } if (f.phase === 'clinch' && Math.random() < dt * 2.5) mess.dust(f.cx, 0, f.cz, 1, 0.4);
     } else if (mode === 'down' && fl) downStep(dt); else if (mode === 'verdict') { mt += real; f.dist += (1.5 - f.dist) * Math.min(1, real * 3); for (const X of both) { X.pose(f, dt); X.body.hands.wL = X.body.hands.wR = 0; X.body.pose(verdict === X.id ? 'armsUp' : 'tired', 7); X.body.bounce = verdict === X.id ? 1 : 0; } shoot(portrait ? 4.4 : 3.3, 0.4, 1.2, 1.1, 38, 3); if (mt > 3.4) over(verdict, 'time'); }
     else if (mode === 'done') { orbit += real * 0.05; }
-    A.update(dt); B.update(dt); mess.update(dt, set.camera); pit.update(real); frame();
+    A.update(dt); B.update(dt); touch.update(); mess.update(dt, set.camera); pit.update(real); frame();
   };
-  if (import.meta.env.DEV) Object.assign(window, { __lamb: { f, A, B, set, cam, BLOOD, J, snapTo: (ph: 'clinch' | 'stand', o: Record<string, unknown> = {}) => { skip?.remove(); panel?.remove(); mode = 'fight'; hud.show(true); hud.el.classList.remove('pre'); f.phase = 'stand'; if (ph === 'clinch') f.enter(f.m[0]); Object.assign(f, o); evn = f.ev.length; }, hide: () => { hud.el.style.visibility = 'hidden'; }, close: (p: [number, number, number], t: [number, number, number]) => { close = { p, t }; }, freeze: (on: boolean) => { frozen = on; }, idle: () => { auto = () => ({ ...REST, x: 0, y: 0 }); }, doFall: (id: ThrowId, who: 0 | 1) => fall(id, who) } });
+  if (import.meta.env.DEV) Object.assign(window, { __lamb: { f, A, B, set, cam, BLOOD, J, snapTo: (ph: 'clinch' | 'stand', o: Record<string, unknown> = {}) => { skip?.remove(); panel?.remove(); A.down = B.down = false; mode = 'fight'; hud.show(true); hud.el.classList.remove('pre'); f.phase = 'stand'; if (ph === 'clinch') f.enter(f.m[0]); Object.assign(f, o); evn = f.ev.length; }, hide: () => { hud.el.style.visibility = 'hidden'; }, close: (p: [number, number, number], t: [number, number, number]) => { close = { p, t }; }, freeze: (on: boolean) => { frozen = on; }, idle: () => { auto = () => ({ ...REST, x: 0, y: 0 }); }, doFall: (id: ThrowId, who: 0 | 1) => fall(id, who) } });
   return {
     scene: set.scene, camera: set.camera, exposure: set.exposure,
     start() { card(); }, update,
     layout(w, h) { aspect = w / h; portrait = aspect < 1; set.size(w, h); hud.el.classList.toggle('tall', portrait); },
     info: () => ({ mode, phase: f.phase, dist: +f.dist.toFixed(2), clock: +f.clock.toFixed(1), me: brief(f.m[0]), him: brief(f.m[1]), winner: f.winner, how: f.how, rung, rival: R.id }),
     auto() { if (mode === 'card') panel?.dispatchEvent(new Event('lp-go')); else if (mode === 'walk' && mt > 5.2) { skip?.remove(); bakk(); } else if (mode === 'bakk') { const fr = bb % 1; if (fr < 0.06 || fr > 0.94) tapBakk(0); } else if (mode === 'fight' && !auto) auto = player(f); },
-    dispose() { for (const X of both) X.dispose(); snd.dispose(); hud.dispose(); skip?.remove(); panel?.remove(); pit.crowd.dispose(); set.dispose(); },
+    dispose() { for (const X of both) X.dispose(); snd.dispose(); hud.dispose(); touch.dispose(); skip?.remove(); panel?.remove(); pit.crowd.dispose(); set.dispose(); },
   };
 }
 const brief = (m: Man) => ({ vit: Math.round(m.vit), br: Math.round(m.breath), act: m.act, grip: m.grip, bal: [+m.bal.x.toFixed(2), +m.bal.y.toFixed(2)], hold: +m.hold.toFixed(2), eye: [+m.eye.L.toFixed(2), +m.eye.R.toFixed(2)] });

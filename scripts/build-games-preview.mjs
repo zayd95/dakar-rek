@@ -8,7 +8,7 @@ const out = path.resolve(process.argv[2] ?? 'dist-preview');
 const r = spawnSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { stdio: 'inherit', env: { ...process.env, VITE_GAMES_PREVIEW: '1' } }); if (r.status) process.exit(r.status);
 // The models and the sounds travel in a few packs (base64 by path below assets/), each fetched the first time one of its files is asked for: a host that serves no .glb is served too.
 const A = path.join(out, 'assets'), packs = {}, where = {};
-const packOf = r => r.startsWith('audio/') ? (/^audio\/(camp|voices)/.test(r) ? 'pack-son-camp' : /^audio\/arena/.test(r) ? 'pack-son-arene' : 'pack-son-ville') : /^(footballers|wrestlers|meshy|landmarks)\//.test(r) ? `pack-${r.split('/')[0]}` : 'pack-ville';
+const packOf = r => r.startsWith('audio/') ? (/^audio\/(camp|voices)/.test(r) ? 'pack-son-camp' : /^audio\/minigames/.test(r) ? 'pack-son-jeux' : /^audio\/arena/.test(r) ? 'pack-son-arene' : 'pack-son-ville') : /^(footballers|wrestlers|meshy|landmarks)\//.test(r) ? `pack-${r.split('/')[0]}` : 'pack-ville';
 (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { walk(f); continue; }
   const r = path.relative(A, f).split(path.sep).join('/'); if (r.endsWith('.md')) { fs.unlinkSync(f); continue; } if (!/\.(glb|mp3)$/.test(r)) continue;
   const k = packOf(r); (packs[k] ??= {})[r] = fs.readFileSync(f).toString('base64'); where[r] = k; fs.unlinkSync(f); } })(A);

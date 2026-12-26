@@ -47,7 +47,7 @@ export type Ev =
 export const T = {
   jab: { wind: 0.13, rec: 0.17, dmg: 4.2, cost: 5, reach: 1.42 }, hook: { wind: 0.2, rec: 0.34, dmg: 8, cost: 8, reach: 1.38 },
   heavy: { cock: 0.3, full: 0.85, wind: 0.11, rec: 0.5, dmg: 13, more: 9, cost: 14, reach: 1.55 }, grab: { wind: 0.28, rec: 0.55, cost: 10, reach: 1.5 }, slip: { dur: 0.36, safe: [0.02, 0.27] as const, cost: 8 },
-  parry: 0.17, perfect: 0.15, gap: 1.18, near: 0.92, far: 3.4, clinch: 0.56, ring: 5.2, bout: 100, walk: 1.75, body: { wind: 0.15, rec: 0.28, dmg: 3, cost: 6 }, throwWind: 0.26, throwCost: 13, regrip: 0.36, regripCost: 5, stall: 4.4, hold: 7.5, teeter: 0.72,
+  parry: 0.17, perfect: 0.15, gap: 1.18, near: 0.92, far: 3.4, clinch: 0.61, ring: 5.2, bout: 100, walk: 1.75, body: { wind: 0.15, rec: 0.28, dmg: 3, cost: 6 }, throwWind: 0.26, throwCost: 13, regrip: 0.36, regripCost: 5, stall: 4.4, hold: 7.5, teeter: 0.72,
 } as const;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), len = (v: V2) => Math.hypot(v.x, v.y);
 export const man = (id: 0 | 1, o: Partial<Man> = {}): Man => ({ id, vit0: o.vit ?? 100, vit: 100, breath: 100, guard: 100, hold: 0.2, bal: { x: 0, y: 0 }, bv: { x: 0, y: 0 }, act: 'free', t: 0, dur: 0, hand: 1, power: 0, hit: false, chain: 0, queued: 0, slipTo: { x: 0, y: 0 }, guarding: false, guardT: 9, open: 0, stun: 0, idle: 0,
