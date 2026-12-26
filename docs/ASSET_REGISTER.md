@@ -167,7 +167,8 @@ named Senegalese adviser to review before any prominent use. Nothing here is `pr
 
 | Asset | Origin / licence | Status |
 | --- | --- | --- |
-| Posters `public/assets/minigames/{camp,lamb,peche,sandaga,garage,dibi,danse}.jpg` | own renders of the game | in use |
+| Posters `public/assets/minigames/{camp,lamb,peche,sandaga,garage,dibi,danse,tiaktiak}.jpg` | own renders of the game | in use |
 | Sea, pirogue, net, fish, market goods, car rapide, tools, signs of the three stages | own code (geometry and canvas painting in `src/minigames/`) | in use |
 | Sounds of the stages (`src/minigames/sfx.ts`) | own code (synthesised) | in use |
 | Footballers' colour textures and garment masks | same files as before, seams repainted by `scripts/camp/pad-kits.mjs` | in use |
+| « Tiak Tiak Turbo » (`src/minigames/tiaktiak/`): streets, vehicles, riders, animals, loads, signs, screen | own code (geometry, canvas painting, shaders); its sounds are the game's own recordings and loops already listed above, the rest synthesised in `ears.ts` | in use |
