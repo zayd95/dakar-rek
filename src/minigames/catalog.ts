@@ -3,18 +3,17 @@ import type { GameCard, GameEntry, GameId } from './types';
 /** The posters: what each game says of itself before it starts (short: read standing up, on a phone). */
 const OWN: Record<GameId, GameCard> = {
   camp: { id: 'camp', kind: 'world', title: 'Camp', place: 'Le terrain du quartier', hub: 'corniche', line: 'Le foot de rue, puis les Navétanes.', how: [], ink: '#1f7a4d', paper: '#f6e3b4', unit: 'buts', order: 1, big: true },
-  peche: { id: 'peche', kind: 'stage', title: 'La ligne', place: 'Soumbédioune', hub: 'corniche', line: 'Une ligne, deux bras, et ce qui passe dessous.', how: ['Touche l’eau devant une ombre', 'Il mord : appuie, puis penche à l’opposé', 'Il devient fou, il saute : lâche'], ink: '#155e75', paper: '#fbe2b0', unit: 'kg', order: 4, big: true },
-  sandaga: { id: 'sandaga', kind: 'stage', title: 'L’étal de Sandaga', place: 'Plateau', hub: 'plateau', line: 'Sers tout le monde avant qu’on aille voir en face.', how: ['Touche ce que la cliente demande.', 'Panier rempli : elle paie et s’en va.', 'Vite et sans erreur, les pourboires montent.'], ink: '#a5371c', paper: '#ffe6a6', unit: 'F' },
-  garage: { id: 'garage', kind: 'stage', title: 'Garage Modou', place: 'Pikine, bord de route', hub: 'pikine', line: 'Le car rapide repart dans deux minutes.', how: ['Tourne la clé en rond pour dévisser.', 'Glisse la roue, pose la neuve.', 'Serre en croix, jamais en rond.'], ink: '#1d4e89', paper: '#ffdc7c', unit: 'pts' },
+  peche: { id: 'peche', kind: 'stage', title: 'La ligne', place: 'Soumbédioune', hub: 'corniche', line: 'Une ligne, deux bras, et ce qui passe dessous.', how: ['Touche l’eau devant une ombre', 'Il mord : appuie, puis penche à l’opposé', 'Il devient fou, il saute : lâche'], ink: '#155e75', paper: '#fbe2b0', unit: 'kg', quick: true },
+  sandaga: { id: 'sandaga', kind: 'stage', title: 'À la volée', place: 'Sandaga', hub: 'plateau', line: 'Lance-leur ce qu’ils veulent, sans les arrêter.', how: [], ink: '#a5371c', paper: '#ffe6a6', unit: 'F', quick: true },
+  garage: { id: 'garage', kind: 'stage', title: 'Garage Modou', place: 'Pikine, bord de route', hub: 'pikine', line: 'Le car rapide repart dans deux minutes.', how: ['Tourne la clé en rond pour dévisser.', 'Glisse la roue, pose la neuve.', 'Serre en croix, jamais en rond.'], ink: '#1d4e89', paper: '#ffdc7c', unit: 'pts', quick: true },
   dibi: { id: 'dibi', kind: 'world', title: 'Dibiterie', place: 'Chez Pathé', hub: 'pikine', line: 'Le feu, la viande, et la file qui s’allonge.', how: ['Pose, retourne quand c’est doré.', 'Sers avant que ça brûle.'], ink: '#8a2b12', paper: '#ffd79a', unit: '%' },
-  danse: { id: 'danse', kind: 'world', title: 'La Vague', place: 'Ngor, la nuit', hub: 'almadies', line: 'Le mbalax monte, la piste est à toi.', how: ['Touche et glisse sur le temps.', 'Enchaîne : la foule te suit.'], ink: '#6b2a83', paper: '#ffd2b8', unit: '%' },
+  danse: { id: 'danse', kind: 'world', title: 'La Vague', place: 'Ngor, la nuit', hub: 'almadies', line: 'Le mbalax monte, la piste est à toi.', how: ['Touche et glisse sur le temps.', 'Enchaîne : la foule te suit.'], ink: '#6b2a83', paper: '#ffd2b8', unit: '%', quick: true },
 };
 /** The games that plug themselves in (types.ts `GameEntry`): every `src/minigames/<id>/game.ts`. */
 export const ENTRIES: Record<GameId, GameEntry> = Object.fromEntries(Object.values(import.meta.glob<{ game: GameEntry }>('./*/game.ts', { eager: true })).map(m => [m.game.card.id, m.game]));
 export const GAMES: Record<GameId, GameCard> = { ...OWN, ...Object.fromEntries(Object.entries(ENTRIES).map(([id, e]) => [id, e.card])) };
-/** On the wall. The dance floor of La Vague stays a night out in the city: as a game, the false lion took its place. */
-const IN_CITY: readonly GameId[] = ['danse'];
-export const GAME_IDS: GameId[] = Object.keys(GAMES).filter(id => !IN_CITY.includes(id)).sort((a, b) => (GAMES[a].order ?? 50) - (GAMES[b].order ?? 50));
+/** On the wall: the games one plays for themselves. The others (the grill, the hand line, the stall, the wheel, La Vague's floor) are moments of their place. */
+export const GAME_IDS: GameId[] = Object.keys(GAMES).filter(id => !GAMES[id].quick).sort((a, b) => (GAMES[a].order ?? 50) - (GAMES[b].order ?? 50));
 
 /** Cowries for a score (0–3): the shells that were money here before money, instead of stars. */
 export const cowries = (score: number): 0 | 1 | 2 | 3 => (score >= 0.88 ? 3 : score >= 0.65 ? 2 : score >= 0.35 ? 1 : 0);

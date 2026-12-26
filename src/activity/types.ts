@@ -61,7 +61,7 @@ export type Gesture =
   | { kind: 'choose'; prompt: string; rounds: number; who?: string; options: GestureOption[]; patience?: number; stage?: string }
   | { kind: 'sequence'; prompt: string; steps: GestureOption[]; stage?: string }
   /** At a Dibi's grill, in the world (src/venues/grillPlay.ts): `skewers` brochettes to brown on both sides and serve; `heat` > 1 cooks faster. */
-  | { kind: 'grill'; prompt: string; skewers: number; heat?: number }
+  | { kind: 'grill'; prompt: string; skewers: number; heat?: number; stage?: string }
   /** On La Vague's floor, in the world (src/venues/dancePlay.ts): `rounds` two-bar phrases on the music's beat; `speed` picks harder moves. */
   | { kind: 'dance'; prompt: string; rounds: number; speed?: number };
 

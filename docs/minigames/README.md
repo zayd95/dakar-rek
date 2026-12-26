@@ -38,7 +38,6 @@ Not reworked here: Tiak Tiak and VTC (driving, they belong to the city), the kic
 | --- | --- | --- | --- | --- |
 | Le géew (làmb) | `lamb/` | strikes, holds, five throws, a career | `lamb/rules.ts`, `lamb/brain.ts` | `tests/lambPit.test.ts` |
 | Dibiterie | `dibi/` | six places on the fire, turn when golden, chop, serve; flare-ups, a cat, a rush | `dibi/rules.ts` | `tests/dibiFire.test.ts` |
-| Simb | `simb/` | the false lion: the drums talk, he answers; tickets; a solo | `simb/rules.ts` | `tests/simbDrums.test.ts` |
 | La ligne (pêche) | `peche/` | a hand line from a pirogue: shadows, bite, a fight on both sides; a sailfish at the end | `peche/rules.ts` | `tests/pecheLine.test.ts` |
 
 La Vague's dance floor stays a night out in the city (`src/activity`); it is no longer on the wall.

@@ -113,21 +113,3 @@ The meat is read by ear as much as by eye: the sizzle should tell raw from golde
 
 Bed wanted: embers and a street in Pikine at night, a radio far off (our own tune).
 
-## Simb, the false lion (`simb.*`): built, in code now
-
-A rhythm game: **these must start on the sample, and `at` (seconds from now) must be kept exactly.** The three strokes are the game: single clean hits, no reverb tail over 0.4 s, instantly told apart on a phone speaker.
-
-| id | When | Strength |
-| --- | --- | --- |
-| `simb.gin` ★★ | the open hand in the middle of the big drum, deep | 0.95–1 |
-| `simb.tan` ★★ | the stick, dry and high | 0.95–1 |
-| `simb.pax` ★★ | the slap on the edge, sharp | 0.95–1 |
-| `simb.pulse` / `simb.pulse.off` ★★ | the ground beat under everything, on and off the beat, 96 to 132 a minute: very light (a tama? a shaker?) | 0.22 |
-| `simb.count` | four strokes to count in | 0.8 |
-| `simb.miss`, `simb.clean` | a wrong stroke; a whole phrase without a fault | 0.6 / 1 |
-| `simb.hunt`, `simb.hunt.heart` ★ | the drums stop, the lion prowls; a heartbeat on each beat | 1 / 0.5 |
-| `simb.roar` | he catches the one without a ticket: a man's roar, theatrical, children squeal and laugh | 1 |
-| `simb.laugh`, `simb.late` | he pounced on the wrong child, the circle laughs; too late | 1 / 0.6 |
-| `simb.solo` | the last drum roll before the free solo | 1 |
-
-Bed wanted: a street in the Médina in the late afternoon, children, a ring of people.

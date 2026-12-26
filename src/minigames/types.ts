@@ -30,6 +30,8 @@ export interface GameCard {
   unit: string;
   /** Its place on the wall: lower first (default 50); `big` takes a wide tile. */
   order?: number; big?: boolean;
+  /** A moment of its place in the city: one walks up, takes part, walks on. No poster, no entry on the wall. */
+  quick?: boolean;
 }
 
 /** What a game says when it is over. `score` 0–1 is what the city pays on; `points` is what the player reads and beats. */

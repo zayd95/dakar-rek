@@ -27,7 +27,7 @@ export class Juice {
   word(text: string, o: { x?: number; y?: number; cls?: string } = {}) {
     const ui = this.ui(); if (!ui) return; const e = document.createElement('b'); e.className = `mg-word ${o.cls ?? ''}`; e.textContent = text; ui.appendChild(e);
     // whole on the screen, and never over another word or an announcement
-    const w = e.offsetWidth * 0.56 + 8, h = e.offsetHeight, x = Math.max(w, Math.min(innerWidth - w, o.x ?? innerWidth / 2)), now = performance.now(); let y = o.y ?? innerHeight * 0.3; this.said = this.said.filter(q => q.till > now);
+    if (e.offsetWidth > innerWidth * 0.86) e.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(e).fontSize) * innerWidth * 0.86 / e.offsetWidth)}px`; const w = e.offsetWidth * 0.56 + 8, h = e.offsetHeight, x = Math.max(w, Math.min(innerWidth - w, o.x ?? innerWidth / 2)), now = performance.now(); let y = o.y ?? innerHeight * 0.3; this.said = this.said.filter(q => q.till > now);
     const busy = [...this.said]; for (const q of ui.querySelectorAll<HTMLElement>('[data-announce]:not([hidden])')) { const r = q.getBoundingClientRect(); if (r.width && q.textContent) busy.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width / 2, h: r.height, till: 0 }); }
     for (let n = 0; n < 5; n++) { const q = busy.find(q => Math.abs(q.x - x) < q.w + w - 8 && Math.abs(q.y - y) < (q.h + h) / 2); if (!q) break; y = q.y + (q.h + h) / 2 + 3; }
     if (y > innerHeight - h) y = innerHeight - h; this.said.push({ x, y, w, h, till: now + 620 }); e.style.left = `${Math.round(x)}px`; e.style.top = `${Math.round(y)}px`; setTimeout(() => e.remove(), 900);

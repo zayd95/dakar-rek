@@ -50,8 +50,8 @@ export const G = {
   stall: (rounds = 5): Gesture => ({ kind: 'choose', prompt: 'Sers les clients', who: 'Cliente', rounds, options: STALL, patience: 6, stage: 'sandaga' }),
   /** Pull the net / lift the crates in rhythm with the waves. */
   haul: (rounds = 4): Gesture => ({ kind: 'timing', prompt: 'Tire au rythme des vagues', verb: 'Tirer', icon: '🪢', rounds, speed: 0.9, zone: 0.22, stage: 'peche' }),
-  /** At the grill: lay `n` brochettes on the coals, turn each one once it is browned underneath, serve the order (src/venues/grillPlay.ts). */
-  grill: (n = 4): Gesture => ({ kind: 'grill', prompt: 'Grille la commande et sers-la', skewers: n, heat: 1 + (n - 3) * 0.1 }),
+  /** At the grill: lay `n` brochettes on the coals, turn each one once it is browned underneath, serve the order (src/minigames/dibi; at the grate itself, src/venues/grillPlay.ts, where the stage cannot be). */
+  grill: (n = 4): Gesture => ({ kind: 'grill', prompt: 'Grille la commande et sers-la', skewers: n, heat: 1 + (n - 3) * 0.1, stage: 'dibi' }),
   /** On the floor: `rounds` two-bar phrases on the music (left / right steps, arms up, a turn), harder moves when `speed` is higher (src/venues/dancePlay.ts). */
   dance: (rounds = 6, speed = 1.2): Gesture => ({ kind: 'dance', prompt: 'Danse sur la musique', rounds, speed }),
   /** Change a wheel in the right order. */

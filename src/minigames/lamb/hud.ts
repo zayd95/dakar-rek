@@ -56,7 +56,7 @@ export class Hud {
     } else this.el.classList.toggle('now', f.phase === 'stand' && (b.act === 'gasp' || b.act === 'groggy') && f.dist < 1.6);
     if (this.sayT > 0) { this.sayT -= dt; if (this.sayT <= 0) this.$.say.hidden = true; }
   }
-  call(t: string, s = 1.4) { const e = this.$.say; e.textContent = t; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.sayT = s; }
+  call(t: string, s = 1.4) { const e = this.$.say; e.textContent = t; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.sayT = s; const b = e.getBoundingClientRect().bottom; if (t) for (const w of document.querySelectorAll<HTMLElement>('.mg-word')) if (w.offsetTop < b + 10) w.style.top = `${Math.round(b + w.offsetHeight * 0.6)}px`; }
   /** What the throw's name is, across the picture. */
   big(t: string, sub: string) { const e = this.$.big; e.firstElementChild!.textContent = t; e.lastElementChild!.textContent = sub; e.hidden = false; this.el.classList.add('fell'); }
   title(t: string, sub: string) { const e = this.$.title; e.firstElementChild!.textContent = t; e.lastElementChild!.textContent = sub; e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); setTimeout(() => { e.hidden = true; }, 2600); }
