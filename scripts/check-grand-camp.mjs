@@ -139,7 +139,7 @@ try {
     before[p.tag] = r?.ok ? r.balance : null; p.tag2 = a.welcome.tag;
     await a.close();
   }
-  check('0. local Workers runtime with the v3 GrandCamp class; 11 accounts (10 players + a bystander) funded through the ledger’s own top-up',
+  check('0. local Workers runtime with Grand Camp in the lobbies’ class; 11 accounts (10 players + a bystander) funded through the ledger’s own top-up',
     ps.every(p => p.tag2 === p.tag) && Object.values(before).every(b => typeof b === 'number') && before[ps[9].tag] === 400 && before[ps[0].tag] === 5000,
     `balances ${ps.map(p => before[p.tag]).join(' ')} · bystander ${before[by.tag]}`);
   const health = await (await fetch(new URL('/api/health', W.base))).json();

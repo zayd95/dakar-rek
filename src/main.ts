@@ -1731,6 +1731,7 @@ hud.onMore = () => openMore();
 hud.onSceneStop = () => stopScene();
 hud.onMenu = () => { if (phone.isOpen) phone.close(); else if (mode === 'play') phone.open(); };
 hud.onStreak = () => { if (mode === 'play' && !phone.isOpen) phone.open('progression'); };   // the HUD's streak chip: Profil › Progression
+phoneHooks.openTurbo = () => { if (world) saveNow(); location.assign('./tiaktiak.html'); };               // phone › « Tiak Tiak Turbo »: the racing game's own page
 phoneHooks.openPresence = () => presenceUi.button.click();                                       // phone › Réglages › « Jouer en ligne »
 new MutationObserver(() => { if (!hud.modalOpen && !phone.isOpen && mode === 'menu') { mode = 'play'; input.enabled = true; } }).observe(document.getElementById('modal')!, { attributes: true });
 addEventListener('visibilitychange', () => { if (document.hidden && world) saveNow(); });

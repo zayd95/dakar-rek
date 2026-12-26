@@ -9,6 +9,7 @@ import { CampMatch } from '../src/multiplayer/campMatch';
 import { isTag, type Tag } from '../src/online/protocol';
 import type { CampHoldResult, CampHoldRow, CampLedgerRefusal, CampPoolRow, CampSettlement } from '../src/online/campLedger';
 import type { HubId } from '../src/core/types';
+import type { HubLobby } from './worker';
 import type { Social } from './social';
 
 /**
@@ -30,7 +31,8 @@ import type { Social } from './social';
  * runs is a match the server had to stop: every fee is returned (the owner's rule), from the alarm that watches every match.
  */
 export interface CampEnv {
-  CAMPS: DurableObjectNamespace<GrandCamp>;
+  /** The lobbies' namespace: the matches (`camp:<match>`) and the districts' lists (`list:<hub>`) live in the same class as the presence allocators (worker.ts `HubLobby`). */
+  LOBBIES: DurableObjectNamespace<HubLobby>;
   SOCIAL: DurableObjectNamespace<Social>;
   /**
    * Checks only (`wrangler dev --var CAMP_TEST_CLOCK:20`, scripts/check-grand-camp.mjs): the match clock in seconds, so a draw at full time can be
@@ -68,7 +70,7 @@ const LIST_SCAN = 240, LIST_SWEEP = 32, CLAIM_MS = 30_000;
 /** A full, ready lobby whose pool the ledger does not answer for is asked again every RETRY_MS, this many times; then every fee goes back, the lobby closes. */
 const POOL_TRIES = 6;
 
-export class GrandCamp extends DurableObject<CampEnv> {
+export class GrandCamp<E extends CampEnv = CampEnv> extends DurableObject<E> {
   private match: string | null = null;
   private lobby: CampLobby | null = null;
   private game: CampMatch | null = null;
@@ -85,7 +87,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   /** What this match sent and refused (logged at the end: the measured snapshot rate and size). */
   private meter = { ticks: 0, snaps: 0, snapBytes: 0, events: 0, inputs: 0, dropped: 0, invalid: 0 };
 
-  constructor(ctx: DurableObjectState, env: CampEnv) {
+  constructor(ctx: DurableObjectState, env: E) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     void ctx.blockConcurrencyWhile(async () => {
@@ -195,7 +197,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
     if (m.type === 'create') {
       if (this.lobby) return this.lobby.data.org === tag && this.lobby.state === 'lobby' ? yes({ duplicate: true, match: this.match! }) : no('exists');
       let free = true;                                                     // one open lobby per organizer (an unreachable list lists nothing anyway)
-      try { free = await this.env.CAMPS.getByName(`list:${m.terms.hub}`).campListClaim(tag, this.match!); } catch (e) { console.log(JSON.stringify({ event: 'camp-list', step: 'claim', error: String(e) })); }
+      try { free = await this.env.LOBBIES.getByName(`list:${m.terms.hub}`).campListClaim(tag, this.match!); } catch (e) { console.log(JSON.stringify({ event: 'camp-list', step: 'claim', error: String(e) })); }
       if (!free) return no('org-busy');
       this.lobby = CampLobby.open(this.match!, tag, profile, m.terms, now);
       await this.changed();
@@ -499,7 +501,7 @@ export class GrandCamp extends DurableObject<CampEnv> {
   private list() {
     const l = this.lobby, match = this.match;
     if (!l || !match) return;
-    const idx = this.env.CAMPS.getByName(`list:${l.terms.hub}`);
+    const idx = this.env.LOBBIES.getByName(`list:${l.terms.hub}`);
     const org = l.seat(l.data.org), v = l.view();
     const put = l.state === 'lobby' ? { match, terms: v.terms, org: { tag: l.data.org, name: org?.name ?? 'Joueur' }, teams: v.teams, count: v.players.length, created: v.created, closes: v.closes } satisfies CampListing : null;
     const invited = [...l.data.invited];

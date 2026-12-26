@@ -37,7 +37,7 @@ Branch `release-1.0.1` (from the published 1.0, `450febda`), draft pull request 
 
 ## Server, saves, deployment
 
-- ⚠️ **New Durable Object class `GrandCamp`, migration `v3-grand-camp`, binding `CAMPS`** (in `durable_objects` and `previews`). It is applied to the public Worker by the deployment that publishes 1.0.1, and cannot be undone by deploying 1.0 (see Rollback).
+- **No new Durable Object class, no migration (since 26 December 2026).** Grand Camp first came with its own class (`v3-grand-camp`); its two production builds failed (23 November, 13 December) while previews of branches without room failed the same way. Most likely cause: a free account holds 100 classes, previews included (100 were counted on 18 October). Its objects now live in the lobbies' class (`server/worker.ts` `HubLobby`, by name), so the public server needs nothing new and 1.0 can be put back as it was.
 - Ledger (`Social` `ledger`): three add-only Grand Camp tables, created at the first Grand Camp step. Accounts: one new `meta` key. Existing tables and the `ops` history are unchanged.
 - `ONLINE_PROTOCOL` / `PROTOCOL_VERSION` unchanged: 1.0 clients keep working; `camp` is announced in `/api/health` and in the room welcome's `features`.
 - Saves: no change of shape (docs/SAVES.md); the new marks are counters and flags read with defaults.
@@ -61,9 +61,13 @@ High about 195 (as measured when the bodies were integrated).
 The merge commit reached `wip/visual-pass` at 21:24 UTC but the public address still served `450febda` 30 minutes later (no
 production build for it, as on 12 November): this commit is pushed to `wip/visual-pass` to make Workers Builds publish.
 
+## Publication, 26 December 2026 (with Tiak Tiak Turbo)
+
+The owner chose « Racer with the 1.0.1 update ». The public address still served 1.0 (`450febda`, 12 November). Added to 1.0.1: the racing game on its own page (docs/minigames/TIAKTIAK.md), opened from the phone, and Grand Camp without its own server class (above). `check-grand-camp` 25/25 on the local Workers runtime, unit tests 4 209 passed.
+
 ## Rollback
 
-Branch `rollback/production-before-release-1.0.1` (standby draft PR zayd95/dakar-rek#93): the 1.0 game plus an empty `GrandCamp` (`server/campStub.ts`), its binding and the `v3-grand-camp` entry, because once v3 is applied a deployment must still declare the class (deleting it would destroy its storage). `wrangler deploy --dry-run` passes. Entry fees still held at rollback time stay in the ledger's Grand Camp tables, untouched, until a later release returns them.
+The version live before is `450febda` (Cloudflare version `e91175d7-1c8c-4060-8112-6cc5c3139ac9`). In Cloudflare: Workers & Pages → dakar-rek → Deployments → that version → Rollback. From git: put `450febda`'s files back in one new commit on `wip/visual-pass`. No class or migration stands in the way. Entry fees still held at that moment stay in the ledger's Grand Camp tables (add-only), untouched, for a later release to return. The older standby branch `rollback/production-before-release-1.0.1` declares the `GrandCamp` class and is no longer the way back.
 
 ## Balance
 

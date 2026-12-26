@@ -141,7 +141,7 @@ export class CampRig {
     this.env = {
       ...vars,
       SOCIAL: { getByName: (name: string) => (name === 'ledger' ? rig.ledger : { campBalance: async () => {} }) },
-      CAMPS: { getByName: (name: string) => rig.list(name).obj },
+      LOBBIES: { getByName: (name: string) => rig.list(name).obj },
     };
   }
   /** The `list:<hub>` object (made on first use). */

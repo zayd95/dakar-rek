@@ -7,12 +7,10 @@ import { CAMP_FEATURE, CAMP_VERSION, isMatchId } from '../src/multiplayer/campPr
 import { Social } from './social';
 import { GrandCamp } from './camp';
 
-export { Social, GrandCamp };
+export { Social };
 interface Env {
-  ASSETS: Fetcher; ROOMS: DurableObjectNamespace<CityRoom>; LOBBIES: DurableObjectNamespace<HubLobby>; SOCIAL: DurableObjectNamespace<Social>;
-  /** 1.0.1 Grand Camp (server/camp.ts): `camp:<match>` and `list:<hub>`. */
-  CAMPS: DurableObjectNamespace<GrandCamp>;
-  ALLOWED_ORIGINS?: string; CAMP_TEST_CLOCK?: string;
+  ASSETS: Fetcher; ROOMS: DurableObjectNamespace<CityRoom>; /** By name: `<hub>` allocates the presence rooms; `camp:<match>` and `list:<hub>` are Grand Camp's (1.0.1). */ LOBBIES: DurableObjectNamespace<HubLobby>; SOCIAL: DurableObjectNamespace<Social>;
+  ALLOWED_ORIGINS?: string; CAMP_TEST_CLOCK?: string; CAMP_TEST_FAIL?: string;
 }
 interface Session {
   id: string; name: string; look: number; tag?: string; rec?: string; app?: string; hub: HubId; room: number; peer: Peer | null; windowAt: number; messages: number;
@@ -64,7 +62,7 @@ export default {
       const tag = (await publicTag(key))!;
       const forwarded = new URL(request.url); forwarded.searchParams.delete('key');
       const headers = new Headers(request.headers); headers.set('X-Dakar-Tag', tag); headers.set('X-Camp-Match', match);
-      return env.CAMPS.getByName(`camp:${match}`).fetch(new Request(forwarded, { method: 'GET', headers }));
+      return env.LOBBIES.getByName(`camp:${match}`).fetch(new Request(forwarded, { method: 'GET', headers }));
     }
     if (url.pathname === '/api/camp/list') {
       // the lobbies of a district that take players (the private ones only to their organizer and the invited: the key, when given, says who asks)
@@ -73,7 +71,7 @@ export default {
       const hub = url.searchParams.get('hub');
       if (!isHub(hub)) return new Response('Unknown hub', { status: 400 });
       const key = deviceKey(url.searchParams.get('key')), tag = key ? (await publicTag(key))! : null;
-      const matches = await env.CAMPS.getByName(`list:${hub}`).campList(hub, tag);
+      const matches = await env.LOBBIES.getByName(`list:${hub}`).campList(hub, tag);
       return Response.json({ feature: CAMP_FEATURE, v: CAMP_VERSION, matches }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/api/presence') {
@@ -90,10 +88,18 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/** One allocator per hub; room capacity is enforced atomically in CityRoom. */
-export class HubLobby extends DurableObject<Env> {
+/**
+ * One allocator per hub; room capacity is enforced atomically in CityRoom.
+ *
+ * The same class also answers for Grand Camp (server/camp.ts, inherited), chosen by the object's name: a free Cloudflare account holds 100 Durable Object
+ * classes, every branch preview takes one per class, and with the account full a release that brings a new class is refused (23 November and 13 December 2026).
+ * Nothing is shared but the class: each name is an object with its own storage, and the two roles' keys differ. The path decides (the Worker sets it; a client's
+ * header cannot): `/api/camp` is a match's socket, and only a match's object ever holds hibernating sockets or an alarm.
+ */
+export class HubLobby extends GrandCamp<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/api/camp') return super.fetch(request);
     if (url.pathname === '/vacancy') {
       const room = Number(url.searchParams.get('room'));
       if (room >= 1 && room <= MAX_ROOMS_PER_HUB) {

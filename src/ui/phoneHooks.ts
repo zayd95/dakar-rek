@@ -46,6 +46,8 @@ export const phoneHooks: {
   openAssets?: () => void;
   /** The ownership sheet of one asset id (a home, a plot…; `business:<placeId>` talks business at that place). */
   openAsset?: (assetId: string) => void;
+  /** « Tiak Tiak Turbo » (tiaktiak.html, src/minigames/tiaktiak): the city is saved, then the page of the racing game opens; its own « Retour en ville » comes back. */
+  openTurbo?: () => void;
   /** Jobs app (economy module). */
   openJobs?: () => void;
   /**
