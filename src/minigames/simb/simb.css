@@ -12,3 +12,8 @@
 .si-combo { position: absolute; right: calc(var(--r) + 62px); top: calc(var(--t) + 4px); font: 400 34px/1 var(--head); color: #ffe07a; -webkit-text-stroke: 5px #2a0f05; paint-order: stroke fill; pointer-events: none; }
 @media (orientation: portrait) { .si-line { top: calc(var(--t) + 72px); width: 82vw; } .si-heat { top: calc(var(--t) + 150px); } }
 @media (prefers-reduced-motion: reduce) { .si-pad.cue::after, .si-heat.low { animation: none; } }
+
+/* while he hunts, the drums rest: the ring is what you touch */
+.si-pads { transition: transform .28s, opacity .2s; }
+.si-pads.rest { opacity: 0; transform: translateY(60px); pointer-events: none; }
+.si-pads.rest .si-pad { pointer-events: none; }

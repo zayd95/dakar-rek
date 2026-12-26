@@ -1,7 +1,7 @@
 /** The mix: how loud, how important, what steps back. Every take of a pack has the same loudness, so the balance is here and nowhere else. */
 export type Group = 'fx' | 'voice' | 'crowd' | 'music' | 'street';
 /** Each group's level, dB. */
-export const GROUPS: Record<Group, number> = { fx: 4, voice: 2, crowd: -1, music: -3, street: -3 };
+export const GROUPS: Record<Group, number> = { fx: 4, voice: 2, crowd: -1, music: -3, street: 1 };
 export interface Rule {
   group: Group; /** dB at full strength. */ gain: number; /** 1 a footstep, 9 a fall. */ prio: number;
   /** dB lost between full strength and none. */ span?: number; /** Hz a blow of no strength is dulled to. */ dull?: number;
@@ -16,7 +16,21 @@ const voice = (gain: number, prio: number, x: Partial<Rule> = {}): Rule => ({ gr
 const crowd = (gain: number, prio: number, x: Partial<Rule> = {}): Rule => ({ group: 'crowd', gain, prio, pitch: 0.03, max: 2, gap: 0.25, span: 10, ...x });
 
 /** Not recorded yet: the library answers false and the game's own sound plays. Women's ululations wait for a real recording from Dakar. */
-export const LEAVE: readonly string[] = ['lamb.crowd.fire.ululation', 'lamb.crowd.fall.ululation'];
+export const LEAVE: readonly string[] = ['lamb.crowd.fire.ululation', 'lamb.crowd.fall.ululation',
+  // words, women's voices and sabar calls: to be recorded in Dakar (RECORDING-LIST.md)
+  'daw.seller', 'daw.kid.run', 'daw.sit.m', 'daw.carry.f', 'daw.apprenti', 'daw.sprint.panic', 'daw.ululation', 'daw.power.teranga', 'daw.level', 'daw.yelp.femme', 'tiak.cargo.griot', 'tiak.folk.dodge.woman', 'street.ululation'];
+
+/** The same sound under each game's own name. */
+export const ALIAS: Record<string, string> = Object.fromEntries((`
+tiak.horn.moto street.horn.moto|tiak.horn.rapide street.horn.rapide|tiak.near street.near|tiak.near.ultra street.near.ultra|tiak.coin street.coin|tiak.splash street.splash
+tiak.smash.crate street.smash.wood|tiak.smash.table street.smash.wood|tiak.smash.pirogue street.smash.wood|tiak.smash.gas street.smash.metal|tiak.smash.goal street.smash.tin|tiak.smash.barrier street.smash.wood|tiak.smash.stall street.smash.fruit|tiak.smash.basket street.smash.fruit|tiak.smash.chair street.smash.tin
+tiak.smash.cone street.smash.cloth|tiak.smash.parasol street.smash.cloth|tiak.smash.tent street.smash.cloth|tiak.smash.tyre street.smash.cloth|tiak.smash.barrel street.smash.metal|tiak.smash.melon street.smash.melon|tiak.lose.pasteques street.smash.melon
+tiak.traffic.horn.taxi street.horn.taxi|tiak.traffic.horn.car street.horn.car|tiak.traffic.horn.truck street.horn.truck|tiak.traffic.horn.bus street.horn.bus|tiak.traffic.horn.rapide street.horn.rapide|tiak.traffic.horn.moto street.horn.moto
+tiak.traffic.pass.car street.pass.car|tiak.traffic.pass.truck street.pass.truck|tiak.traffic.pass.moto street.pass.moto|tiak.rival.pass street.pass.moto|tiak.traffic.brake street.brake
+tiak.folk.dodge.man street.dodge|tiak.folk.dodge.kid street.kids|tiak.folk.cheer.kids street.kids|tiak.sheep.herd street.sheep.herd|tiak.cargo.mouton street.sheep|tiak.hens street.hens|tiak.goat street.goat|tiak.cat street.cat|tiak.cargo.cats street.cat|tiak.police.whistle street.whistle
+daw.coin street.coin|daw.near street.near|daw.near.horn street.near.horn|daw.five.kid street.kids|daw.kick.goal street.kids|daw.kid.cheer street.kids|daw.smash.stall street.smash.fruit|daw.smash.metal street.smash.metal|daw.smash.basins street.smash.tin
+daw.laugh.crowd street.laugh.crowd|daw.laugh.one street.laugh|daw.ooh street.ooh|daw.crowd.joy street.joy|daw.horn.taxi street.horn.taxi|daw.horn.rapide street.horn.rapide|daw.horn.moto street.horn.moto|daw.pass.taxi street.pass.car|daw.pass.moto street.pass.moto
+daw.sheep.baa street.sheep|daw.goat street.goat|daw.hen street.hens|daw.general.baa street.ram|daw.general.snort street.ram.snort|daw.general.hoofs daw.hoofs`).split(/[|\n]/).filter(Boolean).map(l => l.trim().split(' ') as [string, string]));
 
 /** By name; a longer name falls back on its beginning (`lamb.fall.croc` on `lamb.fall`). */
 export const MIX: Record<string, Rule> = {
@@ -43,4 +57,19 @@ export const MIX: Record<string, Rule> = {
   'lamb.crowd.whistle': { group: 'fx', gain: -9, prio: 7, pitch: 0.01, span: 6 },
   'lamb.crowd': crowd(-2, 5), 'lamb.crowd.clinch': crowd(-5, 4, { gap: 1.5 }), 'lamb.crowd.slip': crowd(-3, 5), 'lamb.crowd.near': crowd(-2, 6, { gap: 0.8 }), 'lamb.crowd.teeter': crowd(0, 8, { pitch: 0.01, duck: { music: [-10, 1.6, 0.6] } }),
   'lamb.crowd.saved': crowd(1, 8), 'lamb.crowd.fall': crowd(3, 9, { pitch: 0.02 }),
+  // the racer: the motor under everything, the near miss and the fall above it
+  'tiak.eng': fx(-8.5, 9), 'tiak.eng.shift': fx(-9, 4, { gap: 0.12 }), 'tiak.eng.rapide.rattle': fx(-17, 2), 'tiak.wind': fx(-15, 2), 'tiak.roll': fx(-20, 2), 'tiak.drift': fx(-8, 5), 'tiak.drift.tier1': fx(-9, 6), 'tiak.drift.tier2': fx(-7.5, 6), 'tiak.drift.tier3': fx(-6, 6),
+  'tiak.boost1': fx(-3, 7), 'tiak.boost2': fx(-1.5, 7), 'tiak.boost3': fx(0, 8, { duck: { music: [-4, 0.2, 0.4] } }), 'tiak.turbo': fx(1, 9, { duck: { music: [-7, 0.3, 0.8], street: [-10, 0.6, 0.8] } }), 'tiak.turbo.on': fx(-6, 8), 'tiak.hop': fx(-8, 3), 'tiak.land': fx(-2, 6, { span: 10, dull: 2500 }),
+  'tiak.crash': fx(4, 9, { span: 6, pitch: 0.03, duck: { music: [-20, 0.7, 1.2], street: [-16, 0.5, 1], crowd: [-6, 0.1, 0.3] }, then: [{ id: 'street.ooh', at: 0.25, k: 0.8 }] }), 'tiak.side': fx(-1, 6, { span: 10, gap: 0.12, dull: 3000 }), 'tiak.wall': fx(-6, 4, { gap: 0.18 }), 'tiak.punt': fx(2, 8, { duck: { music: [-8, 0.2, 0.5] } }),
+  'tiak.load': fx(-8, 3), 'tiak.load.oeufs': fx(-19, 2), 'tiak.load.pain': fx(-19, 2), 'tiak.load.gateau': fx(-18, 2), 'tiak.load.thiebou': fx(-17, 2), 'tiak.load.matelas': fx(-15, 2), 'tiak.load.ballons': fx(-19, 2), 'tiak.load.thiof': fx(-17, 2), 'tiak.load.frigo': fx(-15, 2), 'tiak.load.pasteques': fx(-15, 2), 'tiak.load.passagers': fx(-17, 2), 'tiak.lose': fx(-3, 6), 'tiak.lose.passagers': voice(-3, 6), 'tiak.cargo.whoa': voice(-6, 5, { gap: 0.8 }), 'tiak.deliver': crowd(0, 7), 'tiak.deliver.perfect': crowd(2, 8, { duck: { music: [-5, 0.8, 0.8] } }), 'tiak.siren': { group: 'street', gain: -10, prio: 6 }, 'tiak.gust': fx(-5, 5), 'tiak.count': fx(-2, 7, { pitch: 0 }), 'tiak.go': fx(1, 8),
+  'street': { group: 'street', gain: -2, prio: 4, max: 2 }, 'street.bed': { group: 'street', gain: -4, prio: 1 }, 'street.horn': { group: 'street', gain: -4, prio: 4, max: 2, gap: 0.2, span: 10 }, 'tiak.horn': fx(-3, 7, { gap: 0.1 }), 'street.pass': { group: 'street', gain: 1, prio: 4, max: 3, span: 10 }, 'street.near': fx(-5, 6, { span: 8, gap: 0.08 }), 'street.near.ultra': fx(-1, 8, { duck: { music: [-5, 0.15, 0.4] } }), 'street.near.horn': fx(-4, 6, { gap: 0.4 }),
+  'street.smash': fx(-2, 6, { span: 9, max: 3 }), 'street.smash.melon': fx(0, 6), 'street.coin': fx(-14, 3, { pitch: 0, max: 5 }), 'street.splash': fx(-5, 5), 'street.dodge': voice(-2, 4, { gap: 0.15 }), 'street.kids': voice(-6, 4, { gap: 0.3 }), 'street.laugh': voice(-6, 4), 'street.laugh.crowd': crowd(0, 7), 'street.ooh': crowd(-1, 7, { gap: 0.5 }), 'street.joy': crowd(0, 7),
+  'street.ram': voice(0, 8, { duck: { music: [-5, 0.5, 0.6] } }), 'street.ram.snort': voice(-5, 6), 'street.whistle': fx(-8, 7, { pitch: 0.01 }),
+  // the runner: soft quick feet, then what stops him
+  'daw.step': fx(-15, 1, { pitch: 0.06, level: 1.5, max: 3 }), 'daw.jump': fx(-9, 3), 'daw.land': fx(-6, 4), 'daw.land.hard': fx(-2, 6), 'daw.slide': fx(-7, 4), 'daw.lane': fx(-14, 2), 'daw.breath': voice(-8, 4), 'daw.yelp': voice(1, 8), 'daw.five': fx(-1, 6), 'daw.kick': fx(0, 6), 'daw.bounce': fx(-3, 5), 'daw.item': fx(-6, 4), 'daw.power': fx(-3, 7), 'daw.parasol.wind': fx(-9, 3), 'daw.saved': crowd(0, 8),
+  'daw.stumble': fx(0, 7, { duck: { music: [-5, 0.15, 0.4] } }), 'daw.crash': fx(4, 9, { pitch: 0.03, duck: { music: [-22, 0.8, 1.4], street: [-14, 0.5, 1] } }), 'daw.butt': fx(5, 9, { duck: { music: [-22, 0.9, 1.4], street: [-14, 0.6, 1] } }), 'daw.fall.seat': fx(0, 8), 'daw.hoofs': fx(-3, 6),
+  // the small games
+  'peche': fx(-3, 5), 'peche.bed': { group: 'street', gain: -4, prio: 1 }, 'peche.net.snap': fx(2, 8), 'peche.wave.coming': fx(1, 8), 'sandaga': fx(-4, 5), 'sandaga.bed': { group: 'street', gain: -4, prio: 1 }, 'garage': fx(-3, 5), 'garage.bed': { group: 'street', gain: -4, prio: 1 }, 'dibi': fx(-3, 5), 'dibi.bed': { group: 'street', gain: -4, prio: 1 }, 'dibi.heat': fx(-14, 2), 'dibi.sizzle': fx(-9, 2, { max: 3, pitch: 0.08, level: 2 }), 'dibi.lay': fx(0, 7), 'dibi.gold': fx(-7, 6, { pitch: 0 }), 'dibi.chop': fx(2, 7, { span: 9, max: 3 }), 'dibi.chop.empty': fx(-3, 5), 'dibi.flip.perfect': fx(-1, 7), 'dibi.burn': fx(1, 8), 'dibi.cat': voice(-3, 6), 'dibi.rush': fx(0, 8),
+  // the false lion: strokes always the same height, never a word over them
+  'simb.gin': fx(2, 9, { pitch: 0, level: 0.3, span: 8 }), 'simb.tan': fx(1, 9, { pitch: 0, level: 0.3, span: 8 }), 'simb.pax': fx(1, 9, { pitch: 0, level: 0.3, span: 8 }), 'simb.pulse': fx(-9, 3, { pitch: 0, level: 0.3, span: 8 }), 'simb.count': fx(0, 8, { pitch: 0 }), 'simb.miss': fx(-3, 7), 'simb.clean': fx(0, 7, { pitch: 0 }), 'simb.solo': fx(1, 8, { pitch: 0 }), 'simb.hunt': voice(-1, 8), 'simb.hunt.heart': fx(-4, 7, { pitch: 0 }), 'simb.roar': voice(2, 9, { duck: { street: [-8, 0.6, 0.8] } }), 'simb.laugh': crowd(0, 7), 'simb.late': crowd(-2, 6), 'simb.bed': { group: 'street', gain: -4, prio: 1 },
 };

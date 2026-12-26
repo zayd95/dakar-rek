@@ -1,7 +1,7 @@
 import type { Sfx } from '../sfx';
 import { cue, type CueOpts } from '../cues';
-import { addPacks, library } from '../sounds';
-import { foldLoop, type Pack } from '../sound/index';
+import { library, soundsFor } from '../sounds';
+import { foldLoop } from '../sound/index';
 import blows from '../sound/packs/lamb.json';
 import ring from '../sound/packs/lamb-crowd.json';
 
@@ -14,7 +14,7 @@ export type DrumId = keyof typeof DRUMS; type BedId = keyof typeof BEDS; export 
 const bytes = new Map<string, Promise<ArrayBuffer | null>>();
 const get = (n: string) => { let p = bytes.get(n); if (!p) { p = fetch(`${import.meta.env.BASE_URL}${DIR}${n}.mp3`).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null); bytes.set(n, p); } return p; };
 /** Before the first frame: the files on their way (nothing waits for them). */
-export function fetchPit() { addPacks(blows as unknown as Pack, ring as unknown as Pack); for (const d of ['entrance', 'bakk', 'bout', 'fete']) void get(`drums-${d}`); for (const b of Object.keys(BEDS)) void get(`bed-${b}`); for (const s of ['applause', 'cheer1', 'cheer2', 'cheerBig', 'ooh', 'ululation', 'whistle']) void get(`shot-${s}`); }
+export function fetchPit() { soundsFor('lamb', blows, ring); for (const d of ['entrance', 'bakk', 'bout', 'fete']) void get(`drums-${d}`); for (const b of Object.keys(BEDS)) void get(`bed-${b}`); for (const s of ['applause', 'cheer1', 'cheer2', 'cheerBig', 'ooh', 'ululation', 'whistle']) void get(`shot-${s}`); }
 
 export class PitSound {
   private buf = new Map<string, AudioBuffer>(); private wait = new Set<string>(); private dr: { s: AudioBufferSourceNode; g: GainNode; id: DrumId; bpm: number } | null = null; private want: { id: DrumId; bpm: number } | null = null; private beds = new Map<BedId, GainNode>(); private b = 0; private rate = 1; private lastShot = 0; private heat = 0; private src: AudioBufferSourceNode[] = [];

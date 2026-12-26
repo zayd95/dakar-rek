@@ -81,7 +81,7 @@ Weakest first: the ball on sand, turf and concrete (dribble touch, pass, hard sh
 
 ## Fishing (`peche.*`)
 
-`net.splash` (1), `net.snap` a rope gives in the red (1), `rope.haul` ★ wet rope through hands (0.6), `wave.coming` a swell rising 2.6 s, the warning to let go (1), `catch.big` (1). Bed: sea against a wooden pirogue.
+Now a hand line, same ids: `net.splash` bait in the water (0.35), a bite (0.8), a wild fish or a leap (1); `net.snap` the line breaks (1), `rope.haul` ★ line through wet hands (0.35 to 0.85 with the strain), `wave.coming` the giant shadow under the boat (1), `catch.big` a fish lands in the boat (0.4 to 1 by weight). Bed: sea against a wooden pirogue.
 
 ## Market stall (`sandaga.*`)
 

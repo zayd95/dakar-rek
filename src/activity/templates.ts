@@ -239,7 +239,7 @@ export const fishCatch = (h: number) => (h >= 6 && h < 10 ? 6 : h < 16 ? 4 : 3);
 /** What the mareyeuses pay for a fish, and what they sell one for. */
 export const FISH_PRICE = { sell: 600, buy: 700 } as const;
 /** Steps of a fishing trip; the module moves the boat along them (`TRIP_STEPS` labels). */
-export const TRIP_STEPS = { board: 'Tu embarques', out: 'Au large', net: 'Tu tires le filet', back: 'Retour au rivage' } as const;
+export const TRIP_STEPS = { board: 'Tu embarques', out: 'Au large', net: 'Tu tires la ligne', back: 'Retour au rivage' } as const;
 
 /**
  * Fishing beach: go out with the fishermen in a pirogue (board its seat → out to sea → pull the net → back to the shore;

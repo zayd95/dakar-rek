@@ -1,201 +1,148 @@
+import pack from '../sound/packs/peche.json';
 import * as THREE from 'three';
 import './peche.css';
 import type { StageEnv, StageGame } from '../types';
 import type { ShowLook } from '../showLight';
-import { Bits, Set3, clamp01, ease, lerp, mat, paint, put } from '../stage';
-import { Folk } from '../folk';
+import { Bits, Set3, clamp01, ease, lerp, mat, paint, put, puffTex } from '../stage';
+import { Fighter } from '../lamb/fighter';
+import { POSES, type Pose } from '../lamb/body';
+import { bodyReady, preloadBody } from '../../actors/humanoid';
+import { rdaUrl } from '../../actors/rdaFlag';
+import { HALF, LEN, around, fishGeo, pirogue } from './boat';
+import { KIND, L, Line, fisher, type Ev, type Kind, type Pull } from './rules';
 import { Sea } from './sea';
 
 /**
- * Le grand filet (Soumbédioune): the net comes up over the painted gunwale by hand. Keep a finger down and the crew hauls; every metre brings what swam in it.
- * The rope has a limit: hauling tightens it, a big swell tightens it at once (seen coming from the horizon: let go and let it pass), and past the red the mesh
- * tears and fish go back to the sea. Hauling with the rope well tight, without the red, goes faster: that is the whole game.
+ * La ligne (rules.ts), off Soumbédioune at sundown: a man standing in a painted pirogue, his back to us, a hand line, and the fish on the other end of it. He leans where the finger leans, his arms
+ * go hand over hand, the fish runs, dives, leaps against the sun; what is caught stays in the boat, flapping, and the boat fills.
  */
-const LOOK: ShowLook = { sun: [-0.42, 0.13, -0.9], sunColor: 0xffc48a, sunPower: 3.1, sky: 0xd6ccff, ground: 0x7a8f96, fill: 1.75, zenith: 0x3a63b4, horizon: 0xffa964, haze: 0xffc888, glow: 0xff9a48, fog: [40, 220], exposure: 1.06, rim: 0xffb36b, rimPower: 1.1 };
-const KEY = new THREE.Vector3(0.62, 0.6, 0.5).normalize();
-const LEN = 11, HALF = 1.12, H = 1.0, KEEL = -0.32, NET = 46, TIME = 62, RED = 0.86, GOOD = 0.52;
-const half = (t: number) => (0.13 + Math.sin(t * Math.PI) * 0.94) * HALF, rise = (t: number) => Math.pow(Math.abs(t - 0.5) * 2, 3) * 0.95;
-type Kind = 'yaboy' | 'sompat' | 'thiof';
-const FISH: Record<Kind, { kg: number; len: number; back: number; belly: number; name: string }> = {
-  yaboy: { kg: 1, len: 0.3, back: 0x3f6f8f, belly: 0xe9f2f2, name: 'Yaboy' }, sompat: { kg: 3, len: 0.42, back: 0xb98a3e, belly: 0xf6e6b8, name: 'Sompat' }, thiof: { kg: 12, len: 0.8, back: 0x7a4a36, belly: 0xe7c7a4, name: 'Thiof' } };
+const LOOK: ShowLook = { sun: [-0.3, 0.15, -0.94], sunColor: 0xffc48a, sunPower: 3.1, sky: 0xd6ccff, ground: 0x7a8f96, fill: 1.7, zenith: 0x3a63b4, horizon: 0xffa964, haze: 0xffc888, glow: 0xff9a48, fog: [40, 220], exposure: 1.06, rim: 0xffb36b, rimPower: 1.3 };
+const KEY = new THREE.Vector3(-0.55, 0.62, 0.42).normalize();
+const FISH: Record<Kind, { len: number; back: number; belly: number; deep: number }> = { yaboy: { len: 0.62, back: 0x3f6f8f, belly: 0xe9f2f2, deep: 0.3 }, sompat: { len: 1.05, back: 0xb98a3e, belly: 0xf6e6b8, deep: 0.44 }, thiof: { len: 1.5, back: 0x7a4a36, belly: 0xe7c7a4, deep: 0.42 }, barracuda: { len: 2.1, back: 0x54707c, belly: 0xe8eeee, deep: 0.2 }, espadon: { len: 3.4, back: 0x1d3a78, belly: 0xd8e2ee, deep: 0.24 } };
+const Q = (o: Partial<Pose>): Pose => ({ ...POSES.stand, ...o });
+const READY = Q({ hip: [0, 0.1, 0], pitch: 0.16, nod: 0.12, L: [0.14, -0.3, 0.4], R: [-0.14, -0.36, 0.28], elbow: 0.3, fl: [0.2, 0.16], fr: [-0.22, -0.14] }), WIND = Q({ hip: [-0.05, 0.14, -0.1], pitch: -0.08, twist: -0.9, look: 0.7, nod: 0, L: [0.24, 0.1, 0.4], R: [-0.46, 0.26, -0.24], elbow: 0.9, fl: [0.2, 0.22], fr: [-0.24, -0.24] }), THROW = Q({ hip: [0.05, 0.12, 0.16], pitch: 0.42, twist: 0.7, look: -0.5, nod: -0.1, R: [0.02, 0.34, 0.72], L: [0.3, -0.2, 0.02], elbow: 0.4, fl: [0.2, 0.26], fr: [-0.24, -0.22] }), JERK = Q({ hip: [0, 0.16, -0.2], pitch: -0.34, nod: 0.1, L: [0.12, 0.02, 0.26], R: [-0.18, -0.06, 0.1], elbow: 0.8, fl: [0.22, 0.24], fr: [-0.26, -0.24] });
+export async function loadPeche(low: boolean): Promise<void> { if (!bodyReady('rda')) await preloadBody('rda', rdaUrl(low ? 'medium' : 'high', import.meta.env.BASE_URL)); }
 
-/** A hull skin between two heights (0 the keel, 1 the gunwale), painted: u runs bow to stern. */
-function skin(lo: number, hi: number, inset: number, out: boolean, seg = 28): THREE.BufferGeometry {
-  const pos: number[] = [], uv: number[] = [], idx: number[] = [], R = 4;
-  for (const s of [-1, 1]) { const base = pos.length / 3;
-    for (let i = 0; i <= seg; i++) for (let j = 0; j <= R; j++) { const t = i / seg, f = lerp(lo, hi, j / R); pos.push(s * Math.max(0.02, half(t) * (0.36 + 0.64 * Math.pow(f, 0.62)) - inset), KEEL + rise(t) + f * H, (t - 0.5) * LEN); uv.push(s > 0 ? 1 - t : t, j / R); }
-    for (let i = 0; i < seg; i++) for (let j = 0; j < R; j++) { const a = base + i * (R + 1) + j, b = a + 1, c = a + R + 1, d = c + 1; if ((s > 0) === out) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+/** Its recordings. */
+export const SOUNDS = pack;
+/** A body that swims: the bend runs from the head to the tail, wider toward the tail. */
+const swims = (m: THREE.Material) => { const u = { sw: { value: new THREE.Vector2(0, 0.1) } }; m.onBeforeCompile = s => { s.uniforms.sw = u.sw; s.vertexShader = `uniform vec2 sw;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.z += sin(position.x * 5.5 - sw.x) * sw.y * (.25 + max(0., position.x + .45));'); }; return u.sw.value; };
+function bodyOf(k: Kind): THREE.BufferGeometry {
+  const F = FISH[k], g = fishGeo(F.back, F.belly, F.deep); if (k !== 'espadon' && k !== 'barracuda') return g;
+  const c = new THREE.Color(k === 'espadon' ? 0x2f5cc0 : F.back), P: number[] = []; if (k === 'espadon') { P.push(-0.46, 0.02, 0.018, -0.95, 0.03, 0, -0.46, 0.02, -0.018, -0.46, 0.045, 0, -0.95, 0.03, 0, -0.46, -0.01, 0); const n = 9, top = (i: number) => { const u = i / n; return [-0.3 + u * 0.55, 0.1 - u * 0.03, 0.36 * Math.sin(Math.min(1, u * 1.7 + 0.16) * 1.9) * (1 - u * 0.75) + 0.1] as const; }; for (let i = 0; i < n; i++) { const [x0, b0, h0] = top(i), [x1, b1, h1] = top(i + 1); P.push(x0, b0, 0, x1, b1, 0, x0 + 0.03, h0, 0, x1, b1, 0, x1 + 0.03, h1, 0, x0 + 0.03, h0, 0); } } else P.push(0.12, 0.06, 0, 0.26, 0.05, 0, 0.27, 0.2, 0);
+  P.push(-0.2, -0.05, 0.03, -0.02, -0.06, 0.05, 0.02, -0.16, 0.2, -0.2, -0.05, -0.03, 0.02, -0.16, -0.2, -0.02, -0.06, -0.05); const a = new THREE.BufferGeometry(); a.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); a.setAttribute('color', new THREE.Float32BufferAttribute(P.map((_, i) => [c.r, c.g, c.b][i % 3]), 3)); a.computeVertexNormals();
+  const o = new THREE.BufferGeometry(); for (const n of ['position', 'color', 'normal'] as const) o.setAttribute(n, new THREE.Float32BufferAttribute([...Array.from(g.attributes[n].array), ...Array.from(a.attributes[n].array)], 3)); g.dispose(); a.dispose(); return o;
 }
-/** The side of a Soumbédioune pirogue: bands, teeth, lozenges, a name, an eye at the bow. All of it invented. */
-const hullPaint = () => paint(2048, 256, (g, w, h) => {
-  g.fillStyle = '#f7efdc'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#c93226'; g.fillRect(0, 0, w, 40); g.fillStyle = '#f4b61f'; g.fillRect(0, 40, w, 14); g.fillStyle = '#1b5fa8'; g.fillRect(0, 186, w, 70); g.fillStyle = '#15803d'; g.fillRect(0, 172, w, 14);
-  for (let x = 0; x < w; x += 44) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 22, 6); g.lineTo(x + 44, 40); g.fill(); g.fillStyle = '#f4b61f'; g.beginPath(); g.moveTo(x, 186); g.lineTo(x + 22, 216); g.lineTo(x + 44, 186); g.fill(); }
-  const loz = (x: number, c: string, c2: string) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 46, 113); g.lineTo(x, 162); g.lineTo(x - 46, 113); g.fill(); g.fillStyle = c2; g.beginPath(); g.moveTo(x, 86); g.lineTo(x + 25, 113); g.lineTo(x, 140); g.lineTo(x - 25, 113); g.fill(); };
-  for (let i = 0; i < 6; i++) { loz(330 + i * 92, ['#c93226', '#1b5fa8', '#15803d'][i % 3], '#f4b61f'); loz(1420 + i * 92, ['#1b5fa8', '#15803d', '#c93226'][i % 3], '#f7efdc'); }
-  g.font = "400 108px 'CT Anton', Impact, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#f4b61f'; g.strokeText('YAAY FATOU', 1110, 116); g.fillStyle = '#14213d'; g.fillText('YAAY FATOU', 1110, 116);
-  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(170, 108, 62, 36, 0, 0, 7); g.fill(); g.lineWidth = 9; g.strokeStyle = '#14213d'; g.stroke(); g.fillStyle = '#14213d'; g.beginPath(); g.arc(162, 108, 20, 0, 7); g.fill();
-  g.globalAlpha = 0.1; g.fillStyle = '#3a2412'; for (let i = 0; i < 260; i++) g.fillRect(Math.random() * w, Math.random() * h, 10 + Math.random() * 60, 1.500); g.globalAlpha = 1;
-});
-const plankPaint = () => paint(1024, 256, (g, w, h) => { g.fillStyle = '#4f93b8'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 43) { g.fillStyle = 'rgba(12,30,46,.45)'; g.fillRect(0, y, w, 4); } for (let i = 0; i < 420; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.07)' : 'rgba(70,45,25,.12)'; g.fillRect(Math.random() * w, Math.random() * h, 8 + Math.random() * 70, 2); } });
-const mesh = () => paint(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.lineWidth = 7; g.strokeStyle = '#7fd0b4'; for (const d of [-1, 1]) for (let i = -1; i < 3; i++) { g.beginPath(); g.moveTo(i * 64, d > 0 ? 0 : h); g.lineTo(i * 64 + 128, d > 0 ? h : 0); g.stroke(); } g.fillStyle = '#c9f2df'; for (const [x, y] of [[0, 0], [64, 64], [128, 0], [0, 128], [128, 128], [0, 64], [64, 0], [128, 64], [64, 128]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } });
-/** One fish, 1 m long, nose at −x; its back and its belly in vertex colours. */
-function fishGeo(back: number, belly: number, deep: number): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(0.5, 12, 8), p = g.attributes.position as THREE.BufferAttribute, c = new Float32Array(p.count * 3), a = new THREE.Color(back), b = new THREE.Color(belly), k = new THREE.Color();
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), taper = 1 - Math.pow(Math.max(0, x + 0.1) / 0.62, 2) * 0.86, y = p.getY(i) * deep * taper; k.copy(b).lerp(a, ease((p.getY(i) + 0.12) / 0.34)); if (x < -0.3 && Math.abs(p.getY(i)) < 0.16 && Math.abs(p.getZ(i)) > 0.2) k.set(0x111111); c.set([k.r, k.g, k.b], i * 3); p.setXYZ(i, x * 0.86, y, p.getZ(i) * deep * 0.5 * taper); }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const tail = new THREE.BufferGeometry(); tail.setAttribute('position', new THREE.Float32BufferAttribute([0.34, 0, 0, 0.58, 0.2, 0, 0.5, 0, 0, 0.34, 0, 0, 0.5, 0, 0, 0.58, -0.2, 0], 3)); tail.setAttribute('color', new THREE.Float32BufferAttribute(Array(6).fill([a.r, a.g, a.b]).flat(), 3)); tail.computeVertexNormals();
-  const n = g.toNonIndexed(), P = [n, tail], out = new THREE.BufferGeometry(); for (const at of ['position', 'color'] as const) { const A = P.flatMap(q => Array.from(q.attributes[at].array)); out.setAttribute(at, new THREE.Float32BufferAttribute(A, 3)); } n.computeVertexNormals(); g.dispose(); out.setAttribute('normal', new THREE.Float32BufferAttribute(P.flatMap(q => Array.from(q.attributes.normal.array)), 3)); return out;
-}
-interface Caught { kind: Kind; at: number; z: number; state: 0 | 1 | 2; t: number; i: number; from: THREE.Vector3; to: THREE.Vector3; rot: number }
+interface Swimmer { m: THREE.Mesh; sw: THREE.Vector2; len: number }
 
 export function peche(env: StageEnv): StageGame {
-  const low = env.quality === 'low', S = new Set3(LOOK, env.quality, 5.5, [0, 0, 0]);
-  S.sun.position.copy(KEY).multiplyScalar(30);
-  const sea = new Sea(LOOK, new THREE.Vector3(...LOOK.sun), low, { half: HALF, len: LEN }); S.scene.add(sea.mesh);
-  const boat = new THREE.Group(); S.scene.add(boat);
-  // ---- the pirogue
-  const wood = mat({ color: 0x9a6b40 }), dark = mat({ color: 0x5d3d24 });
-  put(boat, skin(0, 1, 0, true), mat({ map: hullPaint(), roughness: 0.55 })); put(boat, skin(0, 1, 0.055, false), mat({ map: plankPaint(), roughness: 0.8 }));
-  for (const s of [-1, 1]) { const pts = Array.from({ length: 29 }, (_, i) => { const t = i / 28; return new THREE.Vector3(s * (half(t) - 0.02), KEEL + rise(t) + H + 0.015, (t - 0.5) * LEN); }); put(boat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.055, 6), mat({ color: 0xf4b61f, roughness: 0.5 })); }
-  for (let i = 1; i < 11; i++) { const t = i / 11; put(boat, new THREE.BoxGeometry(half(t) * 0.96, 0.05, 0.07), dark, 0, KEEL + rise(t) + 0.12, (t - 0.5) * LEN); }
-  put(boat, new THREE.BoxGeometry(1.15, 0.05, LEN * 0.62), wood, 0, 0.02, 0);
-  for (const t of [0.16, 0.34, 0.7, 0.86]) put(boat, new THREE.BoxGeometry(half(t) * 1.66, 0.06, 0.3), wood, 0, KEEL + rise(t) + 0.66, (t - 0.5) * LEN);
-  // the bow: a tall painted prow with its pennant; aft: crates, a jerrycan, the coiled rope
-  put(boat, new THREE.CylinderGeometry(0.05, 0.1, 1.5, 6).rotateX(0.5), mat({ color: 0xc93226 }), 0, KEEL + 0.95 + H + 0.25, -LEN / 2 - 0.25);
-  const flag = put(boat, new THREE.PlaneGeometry(0.8, 0.46, 8, 1).translate(0.4, 0, 0), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, map: paint(96, 56, g => { ['#0a8a43', '#fbd116', '#d7202c'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * 32, 0, 32, 56); }); g.fillStyle = '#0a8a43'; g.font = '30px serif'; g.textAlign = 'center'; g.fillText('★', 48, 39); }) }), 0, 2.45, -LEN / 2 - 0.6);
-  const crate = (x: number, z: number, c: number, y = 0.05) => { const m = mat({ color: c }); for (const [w, h, d, X, Y, Z] of [[0.62, 0.05, 0.44, 0, 0, 0], [0.62, 0.3, 0.03, 0, 0.15, 0.21], [0.62, 0.3, 0.03, 0, 0.15, -0.21], [0.03, 0.3, 0.44, 0.3, 0.15, 0], [0.03, 0.3, 0.44, -0.3, 0.15, 0]] as const) put(boat, new THREE.BoxGeometry(w, h, d), m, x + X, y + Y, z + Z); };
-  crate(-0.42, 2.7, 0x1f6fb2); crate(0.3, 2.75, 0xd9432b); crate(-0.1, 3.25, 0x1a8a4a);
-  put(boat, new THREE.TorusGeometry(0.24, 0.045, 6, 18).rotateX(Math.PI / 2), mat({ color: 0xd8b26a }), 0.38, 0.1, 1.95); put(boat, new THREE.TorusGeometry(0.19, 0.045, 6, 18).rotateX(Math.PI / 2), mat({ color: 0xc79f58 }), 0.38, 0.18, 1.95);
-  // ---- far off: the Madeleine islands, the Corniche's first lights, two other pirogues
-  const isle = mat({ color: 0x6a5668 }); for (const [x, z, r, h] of [[-34, -120, 17, 7], [-16, -124, 9, 4], [-52, -118, 7, 3]]) { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(0, p.getY(i)) * (0.75 + 0.25 * Math.sin(p.getX(i) * 9))); g.scale(r, h, r * 0.6).computeVertexNormals(); put(S.scene, g, isle, x, -0.4, z, false); }
-  const far: THREE.Group[] = []; for (const [x, z, y] of [[-15, -24, 1.25], [9, -46, -0.9]]) { const g = new THREE.Group(); put(g, skin(0, 1, 0, true, 12), mat({ map: hullPaint(), side: THREE.DoubleSide })); for (let i = 0; i < 3; i++) put(g, new THREE.CapsuleGeometry(0.2, 0.7, 3, 6), mat({ color: [0x27407a, 0xf4c20d, 0x1f7a44][i] }), 0, 0.95, -1.6 + i * 1.5); g.position.set(x, 0, z); g.rotation.y = y; S.scene.add(g); far.push(g); }
-  const gulls = Array.from({ length: low ? 3 : 7 }, (_, i) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.1, -0.7, 0, 0, 0, 0, 0.14, 0, 0, -0.1, 0, 0, 0.14, 0.7, 0, 0], 3)); g.computeVertexNormals(); const m = put(S.scene, g, new THREE.MeshBasicMaterial({ color: 0xfff4e0, side: THREE.DoubleSide }), 0, 0, 0, false); m.userData.k = i; return m; });
-
-  // ---- the crew: at the gunwale, facing the net
-  const G0 = HALF * 1.0, NZ = -0.35;
-  const looks = [{ skin: 0x4e2e1c, style: 'tee' as const, top: 0xf4b61f, bottom: 0x2b4a3a, hat: 'kufi' as const, hatColor: 0xc93226, muscular: 0.8, shoes: 0x1c1c1f }, { skin: 0x3b2216, style: 'tee' as const, top: 0x1b7fb8, pattern: 'rayure' as const, accent: 0xffffff, bottom: 0x2b2f3a, hat: null, muscular: 0.6, shoes: 0x1c1c1f }, { skin: 0x5b3420, style: 'tee' as const, top: 0xe2622b, bottom: 0x3d4a5c, hat: 'kufi' as const, hatColor: 0x14213d, beard: 0xd8d4cc, heavy: 0.4, shoes: 0x1c1c1f }];
-  const crew = looks.map((l, i) => new Folk(boat, l, 0.24 + (i === 1 ? 0.05 : 0), 0.05, NZ + 0.95 - i * 1.15, Math.PI / 2 + (i - 1) * 0.12));
-  const grips = crew.map(() => ({ L: new THREE.Vector3(), R: new THREE.Vector3() })); crew.forEach((c, i) => { c.hands.L = grips[i].L; c.hands.R = grips[i].R; });
-  // ---- the net: a sheet over the gunwale, down to the water and under; its floats out on the sea, a ring that closes
-  const NU = 14, NV = 16, netG = new THREE.PlaneGeometry(1, 1, NU, NV), netT = mesh(); netT.wrapS = netT.wrapT = THREE.RepeatWrapping; netT.repeat.set(13, 9);
-  const netM = put(boat, netG, new THREE.MeshStandardMaterial({ map: netT, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 }), 0, 0, 0); netM.frustumCulled = false;
-  const heap = put(boat, new THREE.SphereGeometry(1, 14, 7, 0, 6.283, 0, 1.57), new THREE.MeshStandardMaterial({ map: netT, alphaTest: 0.3, side: THREE.DoubleSide, color: 0xbfe6d6 }), -0.42, 0.04, NZ - 0.2);
-  const corks = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 8, 6).scale(1.35, 0.9, 0.9), mat({ color: 0xff7a1f, roughness: 0.6 }), 34); corks.frustumCulled = false; S.scene.add(corks);
-  const ropeN = 80, ropeG = new THREE.BufferGeometry(); ropeG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ropeN * 3), 3)); const rope = new THREE.Line(ropeG, new THREE.LineBasicMaterial({ color: 0xf0dca6 })); rope.frustumCulled = false; S.scene.add(rope);
-  // ---- what is in it
-  const kinds = Object.keys(FISH) as Kind[], inst = Object.fromEntries(kinds.map(k => { const m = new THREE.InstancedMesh(fishGeo(FISH[k].back, FISH[k].belly, k === 'yaboy' ? 0.3 : 0.42), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.25, side: THREE.DoubleSide }), k === 'yaboy' ? 130 : 26); m.frustumCulled = false; m.castShadow = !low; boat.add(m); return [k, m]; })) as unknown as Record<Kind, THREE.InstancedMesh>;
-  const count: Record<Kind, number> = { yaboy: 0, sompat: 0, thiof: 0 }, fish: Caught[] = []; let total = 0;
-  for (let m = 3; m < NET - 1; m += 0.5) { const school = Math.max(0, Math.sin(m * 0.62 + env.rnd()) * 1.5 + env.rnd() * 1.3), add = (kind: Kind) => { if (count[kind] >= inst[kind].count) return; fish.push({ kind, at: m + env.rnd() * 0.5, z: (env.rnd() - 0.5) * 2.7, state: 0, t: 0, i: count[kind]++, from: new THREE.Vector3(), to: new THREE.Vector3(), rot: env.rnd() * 6.28 }); total += FISH[kind].kg; }; for (let i = 0; i < Math.round(school); i++) add('yaboy'); if (env.rnd() < 0.16) add('sompat'); }
-  for (const m of [15, 29, 41]) { fish.push({ kind: 'thiof', at: m + env.rnd() * 3, z: (env.rnd() - 0.5) * 1.6, state: 0, t: 0, i: count.thiof++, from: new THREE.Vector3(), to: new THREE.Vector3(), rot: 0 }); total += 12; }
-  const drops = new Bits(S.scene, 220, 0xf2fbff, 0.075, 8), shine = new Bits(S.scene, 60, 0xffe7a8, 0.11, 2);
+  const low = env.quality === 'low', S = new Set3(LOOK, env.quality, 5.5, [0, 0, 0]), sc = S.scene, J = env.juice, sfx = env.sfx, rnd = env.rnd; S.juice = J; S.sun.position.copy(KEY).multiplyScalar(30); const line = new Line(rnd);
+  const sea = new Sea(LOOK, new THREE.Vector3(...LOOK.sun), low, { half: HALF, len: LEN }, true); sc.add(sea.mesh); const boat = new THREE.Group(); boat.rotation.y = Math.PI / 2; sc.add(boat); { const tray = new THREE.Group(); tray.position.set(0.52, 0, 1.28); boat.add(tray); const bl = mat({ color: 0x1b5fa8, roughness: 0.6 }), ye = mat({ color: 0xf4b61f, roughness: 0.6 }); put(tray, new THREE.BoxGeometry(0.62, 0.05, 1.5), mat({ color: 0xcfe3ea, roughness: 0.35 }), 0, 0.55, 0); for (const k of [-1, 1]) { put(tray, new THREE.BoxGeometry(0.05, 0.16, 1.54), k < 0 ? ye : bl, k * 0.31, 0.6, 0); put(tray, new THREE.BoxGeometry(0.62, 0.16, 0.05), ye, 0, 0.6, k * 0.76); for (const j of [-1, 1]) put(tray, new THREE.BoxGeometry(0.06, 0.55, 0.06), mat({ color: 0x5d3d24 }), k * 0.26, 0.27, j * 0.68); } } const { flag } = pirogue(boat), { far, gulls } = around(sc, low); far[0].position.set(-13, 0, -30); far[1].position.set(16, 0, -44);
+  const V = new THREE.Vector3(), P = new THREE.Vector3(), N = new THREE.Vector3(), hand = new THREE.Vector3(), back = new THREE.Vector3(); let W = 844, Hh = 390, tall = false;
+  // ---- the man
+  const MX = -0.55, MZ = -0.5, man = new Fighter(sc, { skin: 0x4e2e1c, heavy: false, cloth: 0xf4b61f, trim: 0x1b5fa8, short: 0x23406a, rank: 0, seed: 4 }), B = man.body; B.place(MX, MZ, Math.PI); B.pose(READY, 9, 1, true); B.fist.L = B.fist.R = 0.85;
+  // ---- the fish: one of each kind to fight, shadows under the water, and those in the boat
+  const geos = Object.fromEntries((Object.keys(KIND) as Kind[]).map(k => [k, bodyOf(k)])) as Record<Kind, THREE.BufferGeometry>; const mk = (k: Kind, shade = false): Swimmer => { const mt = shade ? new THREE.MeshBasicMaterial({ color: 0x06242e, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.3, side: THREE.DoubleSide }); const sw = swims(mt), m = put(sc, geos[k], mt, 0, 0, 0, !shade); m.receiveShadow = !shade; m.visible = false; m.frustumCulled = false; return { m, sw, len: FISH[k].len }; };
+  const hooked = Object.fromEntries((Object.keys(KIND) as Kind[]).map(k => [k, mk(k)])) as Record<Kind, Swimmer>, shades = new Map<number, Swimmer>(), spare: Record<string, Swimmer[]> = {};
+  interface Kept { s: Swimmer; t: number; from: THREE.Vector3; to: THREE.Vector3; yaw: number; hit: boolean; heavy: number } const kept: Kept[] = [];
+  const bob = new THREE.Group(); put(bob, new THREE.SphereGeometry(0.1, 14, 10, 0, 6.283, 0, 1.57), mat({ color: 0xe23a22, roughness: 0.4 })); put(bob, new THREE.SphereGeometry(0.1, 14, 10, 0, 6.283, 1.57, 1.57), mat({ color: 0xfff4e0, roughness: 0.4 })); put(bob, new THREE.CylinderGeometry(0.012, 0.012, 0.2, 5), mat({ color: 0x2a1a10 }), 0, 0.17, 0); sc.add(bob); bob.visible = false;
+  // where the bait would fall; rings on the water
+  const ringT = paint(128, 128, g => { g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke(); }), aim = put(sc, new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringT, transparent: true, depthWrite: false, color: 0xfff2b0 }), 0, 0, 0, false); aim.visible = false; aim.renderOrder = 3;
+  const rings = Array.from({ length: 10 }, () => { const m = put(sc, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringT, transparent: true, depthWrite: false, color: 0xffffff, opacity: 0 }), 0, 0, 0, false); m.visible = false; m.renderOrder = 2; return { m, t: 9, r: 1, dur: 1 }; }); let rn = 0; const ring = (x: number, z: number, r: number, dur = 1) => { const q = rings[rn++ % rings.length]; q.t = 0; q.r = r; q.dur = dur; q.m.visible = true; q.m.position.set(x, 0, z); };
+  const drops = new Bits(sc, low ? 140 : 260, 0xf2fbff, 0.085, 8), shine = new Bits(sc, 70, 0xffe7a8, 0.11, 2.4), foam = Array.from({ length: 12 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex(), color: 0xf6fbff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; sc.add(m); return { m, t: 9, r: 1, vy: 0 }; }); let fn = 0;
+  const splash = (x: number, z: number, k: number) => { const y = sea.height(x, z); drops.burst(x, y + 0.05, z, Math.round(10 + 40 * k), 1.6 + 3 * k, 0.7 + 1.5 * k); ring(x, z, 1 + 2.2 * k, 0.8 + 0.7 * k); for (let i = 0; i < 1 + Math.round(3 * k); i++) { const q = foam[fn++ % foam.length]; q.t = 0; q.r = 0.5 + 0.9 * k * (0.6 + rnd() * 0.6); q.vy = 0.8 + 1.6 * k; q.m.position.set(x + (rnd() - 0.5) * 0.6 * k, y + 0.1, z + (rnd() - 0.5) * 0.4 * k); q.m.visible = true; } };
+  // ---- the line: a ribbon that faces us, slack or tight, pale or red
+  const LN = 26, lineG = new THREE.BufferGeometry(); lineG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LN * 6), 3)); { const ix: number[] = []; for (let i = 0; i < LN - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } lineG.setIndex(ix); } const lineM = new THREE.MeshBasicMaterial({ color: 0xfff1c8, side: THREE.DoubleSide, fog: false }), rib = new THREE.Mesh(lineG, lineM); rib.frustumCulled = false; sc.add(rib); const CA = new THREE.Color(0xfff1c8), CB = new THREE.Color(0xff3a1c);
+  const drawLine = (a: THREE.Vector3, b: THREE.Vector3, sag: number, tense: number, t: number) => { const p = lineG.attributes.position as THREE.BufferAttribute, cp = S.camera.position; const hum = tense > 0.75 ? (tense - 0.75) * 0.05 : 0; for (let i = 0; i < LN; i++) { const u = i / (LN - 1); V.lerpVectors(a, b, u); V.y -= sag * 4 * u * (1 - u); V.x += Math.sin(u * 40 + t * 90) * hum * Math.sin(u * 3.14); const d = V.distanceTo(cp), w = 0.0011 * d + 0.0035; P.subVectors(b, a).cross(N.subVectors(V, cp)).normalize().multiplyScalar(w); p.setXYZ(i * 2, V.x + P.x, V.y + P.y, V.z + P.z); p.setXYZ(i * 2 + 1, V.x - P.x, V.y - P.y, V.z - P.z); } p.needsUpdate = true; lineM.color.copy(CA).lerp(CB, clamp01((tense - 0.62) / 0.36)); };
 
   // ---- the screen
-  const ui = env.ui; ui.insertAdjacentHTML('beforeend', `<div class="mg-hud"><div><b data-kg>0</b><small>kg</small></div><div data-clock><b data-t>${TIME}</b><small>secondes</small></div><div><b data-left>${NET}</b><small>mètres de filet</small></div></div><div class="pe-rope" aria-hidden="true"><i class="pe-good"></i><i class="pe-red"></i><i class="pe-fill" data-fill></i></div><div class="mg-say" data-say></div><div class="pe-pad" data-pad><span data-hint>Appuie et tiens</span></div>`);
-  const q = <T extends HTMLElement>(s: string) => ui.querySelector<T>(s)!, eKg = q('[data-kg]'), eT = q('[data-t]'), eL = q('[data-left]'), eFill = q('[data-fill]'), eSay = q('[data-say]'), pad = q('[data-pad]'), hint = q('[data-hint]'), clock = q('[data-clock]'), gauge = q('.pe-rope');
-  let say = '', sayT = 0; const tell = (s: string, t = 1.6) => { say = s; sayT = t; eSay.textContent = ''; void eSay.offsetWidth; eSay.textContent = s; };
-  const pops: { el: HTMLElement; t: number }[] = [], P = new THREE.Vector3(); let W = 844, Hh = 390;
-  const pop = (s: string, at: THREE.Vector3) => { P.copy(at).project(S.camera); const el = document.createElement('div'); el.className = 'mg-pop'; el.textContent = s; el.style.left = `${(P.x * 0.5 + 0.5) * W}px`; el.style.top = `${(0.5 - P.y * 0.5) * Hh}px`; ui.appendChild(el); pops.push({ el, t: 0.9 }); };
-  let hold = false; const down = (e: Event) => { e.preventDefault(); hold = true; env.sfx.wake(); }, up = () => { hold = false; };
-  pad.addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('blur', up);
-  const key = (e: KeyboardEvent) => { if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) hold = e.type === 'keydown'; } }; addEventListener('keydown', key, true); addEventListener('keyup', key, true);
+  const ui = env.ui; ui.insertAdjacentHTML('beforeend', `<div class="pe-pad" data-pad></div><div class="mg-hud"><div><b data-kg>0</b><small>kg</small></div><div data-clock><b data-t>${L.time}</b><small>secondes</small></div></div><div class="pe-fish" hidden><small></small><i><b></b></i></div><div class="pe-thumb" hidden><i></i><b></b><u></u></div><div class="mg-say" data-say></div>`);
+  const q = <E extends HTMLElement>(s: string) => ui.querySelector<E>(s)!, eKg = q('[data-kg]'), eT = q('[data-t]'), eSay = q('[data-say]'), pad = q('[data-pad]'), clock = q('[data-clock]'), bar = q('.pe-fish'), barN = bar.querySelector('small')!, barB = bar.querySelector('b')!, thumb = q('.pe-thumb'), thB = thumb.querySelector('b')!, thU = thumb.querySelector('u')!; let sayT = 0, shown = 0;
+  const tell = (s: string, t = 1.7) => { eSay.textContent = ''; void eSay.offsetWidth; eSay.textContent = s; sayT = t; };
+  const xy = (v: THREE.Vector3) => { P.copy(v).project(S.camera); return { x: Math.max(70, Math.min(W - 70, (P.x * 0.5 + 0.5) * W)), y: Math.max(84, Math.min(Hh - 60, (0.5 - P.y * 0.5) * Hh)) }; };
+  // ---- the finger: on the water it aims; on a fish it is the hand, and it leans
+  let on = false, ended = false, t = 0, hold = false, x0 = 0, lean = 0, fx = 0, fy = 0, aiming = false, struck = false; const pull: Pull = { hold: false, x: 0 }, keys = new Set<string>(); const ray = new THREE.Raycaster(), P2 = new THREE.Vector2(), sheet = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), at = { a: 0, d: 7 };
+  const water = (x: number, y: number) => { ray.setFromCamera(P2.set((x / W) * 2 - 1, 1 - (y / Hh) * 2), S.camera); const h = ray.ray.intersectPlane(sheet, V); if (!h) return; const dx = V.x - MX, dz = -(V.z - MZ); at.a = Math.max(-line.wide, Math.min(line.wide, Math.atan2(dx, Math.max(0.5, dz)))); at.d = Math.max(3.6, Math.min(13.5, Math.hypot(dx, dz))); };
+  const spot = (a: number, d: number, out: THREE.Vector3) => { out.set(MX + Math.sin(a) * d, 0, MZ - Math.cos(a) * d); out.y = sea.height(out.x, out.z); return out; };
+  const down = (e: PointerEvent) => { e.preventDefault(); sfx.wake(); if (!on || ended) return; hold = true; struck = false; x0 = fx = e.clientX; fy = e.clientY; if (line.phase === 'aim') { aiming = true; water(fx, fy); B.pose(WIND, 11); } else if (line.phase === 'bite' || line.phase === 'soak') { const was = line.phase; line.strike(); struck = was === 'bite'; drain(); } };
+  const move = (e: PointerEvent) => { if (!hold) return; fx = e.clientX; fy = e.clientY; if (aiming) water(fx, fy); else { const r = Math.min(96, W * 0.17); lean = Math.max(-1, Math.min(1, (fx - x0) / r)); if (fx - x0 > r * 1.25) x0 = fx - r * 1.25; else if (x0 - fx > r * 1.25) x0 = fx + r * 1.25; } };
+  const up = () => { if (!hold) return; hold = false; lean = 0; if (aiming) { aiming = false; if (line.phase === 'aim' && on && !ended) { line.cast(at.a, at.d); drain(); } } };
+  pad.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('blur', up);
+  const key = (e: KeyboardEvent) => { if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code) || !on) return; e.preventDefault(); e.stopPropagation(); if (e.repeat) return; if (e.type === 'keydown') { keys.add(e.code); if (e.code === 'Space') { if (line.phase === 'aim') { const c = line.shades.filter(s => !s.gone).sort((a, b) => a.d - b.d)[0]; line.cast(c.a + c.way * 0.08, c.d); } else line.strike(); drain(); } } else keys.delete(e.code); }; addEventListener('keydown', key, true); addEventListener('keyup', key, true);
 
-  // ---- the game
-  let on = false, over = false, t = 0, pulled = 2, tension = 0, kg = 0, tears = 0, lost = 0, stun = 0, next = 5.5, speed = 0, big: Kind[] = [], phase = 0, waves = 0, tick = 0, best = 0, good = 0, near = false;
-  const swell = () => Math.exp(-(sea.swellAt * sea.swellAt) / 14) * Math.min(1, sea.swellH / 1.05);
-  const tear = () => {
-    tears++; stun = 1.15; tension = 0.2; S.shake(0.09); env.sfx.cue('peche.net.snap', { k: 1 }, () => { env.sfx.hiss(1800, 0.7, 0.35, 0.6); env.sfx.bad(); }); tell('Le filet a craqué !'); navigator.vibrate?.(60);
-    let n = 0; for (const f of fish) if (f.state === 0 && f.at > pulled - 1.4 && f.at < pulled + 5 && n < 7) { f.state = 2; f.t = -1; lost += FISH[f.kind].kg; n++; }
-    const v = new THREE.Vector3(G0 + 0.2, 0, NZ); boat.localToWorld(v); drops.burst(v.x, sea.height(v.x, v.z), v.z, 60, 4, 2.4); env.sfx.cue('peche.net.splash', { k: 1 }, () => { env.sfx.splash(); });
-  };
-  const finish = () => {
-    if (over) return; over = true; hold = false;
-    const thiof = big.filter(k => k === 'thiof').length;
-    env.end({ score: clamp01(kg / (total * 0.9)), points: kg, line: kg >= total * 0.8 ? 'La plage entière est venue porter les caisses.' : kg >= total * 0.55 ? 'Belle sortie : les mareyeuses t’attendent déjà.' : kg >= total * 0.3 ? 'De quoi faire un bon ceebu jën, pas plus.' : 'La mer a gagné aujourd’hui. Demain, lâche plus tôt.',
-      rows: [['Filet remonté', `${Math.min(NET, Math.round(pulled))} m sur ${NET}`], ['Thiofs', `${thiof}`], ['Déchirures', `${tears}`]] });
-  };
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3(), N = new THREE.Vector3();
-  /** A point of the net's sheet in the boat's frame: v 0 inside on the heap, ~0.25 over the gunwale, 1 deep under. */
-  const sheet = (z: number, v: number, out: THREE.Vector3) => {
-    const top = KEEL + H + 0.09, k = v < 0.26 ? v / 0.26 : 1, d = Math.max(0, v - 0.26) / 0.74, sag = Math.sin(z * 2.1 + phase) * 0.03;
-    if (v < 0.26) return out.set(lerp(-0.12, G0 + 0.03, ease(k)), lerp(0.3, top, Math.sin(k * 1.57)) + sag + (1 - k) * 0.05, NZ + z * lerp(0.6, 0.92, k));
-    return out.set(G0 + 0.05 + d * (0.42 + tension * 0.25) + Math.sin(d * 7 - phase * 1.4 + z * 3) * 0.035 * (1 - tension * 0.7), top - d * 2.3, NZ + z * lerp(0.92, 1.12, d));
-  };
-  const drawNet = () => {
-    const p = netG.attributes.position as THREE.BufferAttribute; for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { sheet((i / NU - 0.5) * 3.1, j / NV, N); p.setXYZ(j * (NU + 1) + i, N.x, N.y, N.z); }
-    p.needsUpdate = true; netG.computeVertexNormals(); netT.offset.y = pulled * 0.62 % 1;
-    const k = clamp01(pulled / NET); heap.scale.set(0.34 + k * 0.32, 0.1 + k * 0.42, 0.7 + k * 0.75);
-  };
-  const drawFish = (dt: number) => {
-    for (const f of fish) {
-      const F = FISH[f.kind], m = inst[f.kind]; let s = F.len;
-      if (f.state === 0) {                                   // in the net: it rises with it
-        const v = 0.26 + (f.at - pulled) / 4.2;
-        if (v > 1.05) s = 0; else if (v < 0.2) { f.state = 1; f.t = 0; f.from.copy(sheet(f.z, 0.2, N)); const a = (f.i * 2.399 + (f.kind === 'yaboy' ? 0 : 1)), r = Math.sqrt((f.i % 40) / 40) * 0.36, l = 1 + ((f.i / 40) | 0); f.to.set(f.kind === 'thiof' ? 0.1 - f.i * 0.2 : -0.38 + Math.cos(a) * r, 0.1 + l * 0.05 + (f.kind === 'thiof' ? 0.2 : 0), 1.62 + Math.sin(a) * r * 1.5 + (f.kind === 'thiof' ? -0.2 : 0));
-          kg += F.kg; best++; if (on) { env.sfx.tone(620 + (best % 6) * 70, 900, 0.06, 0.12, 'triangle'); if (F.kg > 1) { big.push(f.kind); boat.localToWorld(P.copy(f.from)); pop(`${F.name} +${F.kg}`, V.copy(P)); if (f.kind === 'thiof') { env.sfx.cue('peche.catch.big', { k: 1 }, () => { env.sfx.good(2); }); shine.burst(P.x, P.y + 0.1, P.z, 24, 2, 1.4); tell('Un thiof !'); } } } }
-        else { sheet(f.z, clamp01(v), N); const w = Math.sin(t * 17 + f.rot * 9) * 0.5 * (v < 0.72 ? 1 : 0.3); E.set(f.rot, w, 1.2 + w * 0.6); M.compose(V.set(N.x + 0.05, N.y, N.z), Q.setFromEuler(E), SC.setScalar(s)); m.setMatrixAt(f.i, M); continue; }
-      }
-      if (f.state === 1) { f.t += dt * 1.9; const k = clamp01(f.t); V.lerpVectors(f.from, f.to, ease(k)); V.y += Math.sin(k * Math.PI) * 0.5; V.x += Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.62; const fl = Math.max(0, 1 - f.t * 0.22) * Math.sin(t * 24 + f.i) * 0.5; E.set(1.45 + fl * 0.4, f.rot + fl, 0.05); M.compose(V, Q.setFromEuler(E), SC.setScalar(s)); }
-      else M.makeScale(0, 0, 0);
-      m.setMatrixAt(f.i, M);
+  // ---- what happens
+  let evn = 0, throwT = 9, jerkT = 9, ph = 0, tug = 0, leapT = 9, lost: { s: Swimmer; t: number; v: THREE.Vector3 } | null = null, big = 0, ropeT = 0, dip = 0; const first = env.played < 2, taught = new Set<string>(); const teach = (id: string, s: string, n = 2.2) => { if (first && !taught.has(id)) { taught.add(id); tell(s, n); } };
+  const fishAt = (out: THREE.Vector3) => { const f = line.fish; return f ? spot(f.a, f.d, out) : spot(line.bob.a, line.bob.d, out); };
+  function onEv(e: Ev) {
+    const C = fishAt(new THREE.Vector3());
+    switch (e.k) {
+      case 'cast': throwT = 0; B.pose(THROW, { k: 24, z: 0.66 }); bob.visible = true; sfx.hiss(1500, 0.8, 0.28, 0.2, 0, 0.08); break;
+      case 'splash': splash(C.x, C.z, 0.12); sfx.cue('peche.net.splash', { k: 0.35 }, () => sfx.splash(0.4)); B.pose(READY, 8); teach('wait', 'Attends qu’il morde…', 2.4); break;
+      case 'comes': break;
+      case 'nibble': dip = 0.35; ring(C.x, C.z, 0.8, 0.6); sfx.wood(0.35); J.buzz('tick'); teach('nib', 'Pas encore…', 1.2); break;
+      case 'bite': dip = 1; splash(C.x, C.z, 0.35); J.word('Ferre !', { ...xy(C), cls: 'big' }); J.buzz('hit'); J.zoom(-0.8); sfx.cue('peche.net.splash', { k: 0.8 }, () => sfx.splash(0.8)); break;
+      case 'hook': jerkT = 0; bob.visible = false; B.pose(JERK, { k: 26, z: 0.6 }); B.jolt({ hip: [0, 0, -1.4], pitch: -5 }); splash(C.x, C.z, 0.6); J.hitStop(0.07); J.shake(0.25); if (e.q === 'perfect') J.word('Net !', { ...xy(C), cls: 'good' }); { const f = line.fish!; barN.textContent = f.kind === 'yaboy' ? KIND[f.kind].name : `${KIND[f.kind].name} · ${f.kg} kg`; bar.hidden = false; bar.classList.toggle('giant', f.kind === 'espadon'); } sfx.good(1); x0 = fx; lean = 0; teach('fight', 'Penche ton doigt à l’opposé de sa course !', 3); break;
+      case 'early': J.word('Trop tôt', { ...xy(C), cls: 'bad' }); sfx.bad(); bob.visible = false; B.pose(READY, 9); break;
+      case 'missed': J.word('Il a pris l’appât', { ...xy(C), cls: 'bad' }); sfx.bad(); bob.visible = false; break;
+      case 'run': tug = e.dir; splash(C.x, C.z, 0.3 + 0.3 * KIND[line.fish!.kind].force); B.jolt({ roll: e.dir * 3, twist: -e.dir * 2, hip: [e.dir * 0.7, 0, 0.6] }); break;
+      case 'rest': teach('rest', 'Il fatigue : tire !', 1.6); break;
+      case 'warn': J.buzz('tick'); ring(C.x, C.z, 2, 0.6); break;
+      case 'wild': J.word('Lâche !', { ...xy(C), cls: 'bad' }); splash(C.x, C.z, 0.9); J.shake(0.3); J.buzz('hit'); B.jolt({ hip: [0, 0, 1.6], pitch: 6 }); sfx.cue('peche.net.splash', { k: 1 }, () => sfx.splash()); teach('wild', 'Il est fou : lâche la ligne !', 2); break;
+      case 'leap': leapT = 0; splash(C.x, C.z, 1); J.slow(0.55, 0.5); sfx.cue('peche.net.splash', { k: 1 }, () => sfx.splash()); teach('leap', 'Il saute : donne du mou !', 1.8); break;
+      case 'bow': J.word('Bien lâché !', { ...xy(C), cls: 'good' }); sfx.good(3); break;
+      case 'snap': case 'slip': { const k = [...Object.values(hooked)].find(h => h.m.visible); if (k) { lost = { s: k, t: 0, v: k.m.position.clone() }; } bar.hidden = true; B.pose(POSES.back, 18); B.jolt({ hip: [0, 0, -2.4], pitch: -7, roll: 3 }); J.word(e.k === 'snap' ? 'La ligne a cassé !' : 'Il s’est décroché', { x: W / 2, y: Hh * 0.34, cls: 'bad' }); if (e.k === 'snap') { J.shake(0.35); sfx.cue('peche.net.snap', { k: 1 }, () => { sfx.hiss(1800, 0.7, 0.35, 0.6); sfx.bad(); }); teach('snap', 'Ligne rouge ? Lâche avant qu’elle casse.', 2.6); } else { sfx.bad(); teach('slip', 'Garde la ligne tendue.', 2); } break; }
+      case 'land': { bar.hidden = true; const h = hooked[e.kind], s = mk(e.kind), F = FISH[e.kind], n = kept.length, sl = [[0.95, -0.5], [1.55, -0.38], [1.2, -0.62], [1.75, -0.6], [0.8, -0.34], [1.35, -0.44]][n % 6]; s.m.visible = true; kept.push({ s, t: 0, from: h.m.position.clone(), to: new THREE.Vector3(sl[0] + (rnd() - 0.5) * 0.12, 0.66 + 0.07 * Math.floor(n / 3), sl[1] - 0.02), yaw: (rnd() - 0.5) * 0.7 + (n % 2 ? 3.14 : 0), hit: false, heavy: clamp01(e.kg / 40) }); if (kept.length > 14) { const o = kept.shift()!; sc.remove(o.s.m); (o.s.m.material as THREE.Material).dispose(); } void F; splash(h.m.position.x, h.m.position.z, 0.5 + 0.5 * clamp01(e.kg / 30)); B.pose(JERK, { k: 22, z: 0.55 }); B.jolt({ hip: [0, 0, -1.8], pitch: -6 }); jerkT = 0; sfx.cue('peche.catch.big', { k: 0.4 + 0.6 * clamp01(e.kg / 30) }, () => sfx.good(2 + Math.min(4, e.kg / 10))); big = Math.max(big, e.kg);
+        const p = { x: W * (tall ? 0.6 : 0.62), y: Hh * (tall ? 0.42 : 0.4) }; J.word(`+${e.kg} kg`, { ...p, cls: e.kg >= 10 ? 'big' : 'good' }); if (e.kg >= 10) { shine.burst(kept[kept.length - 1].from.x, 1, -1.4, 26, 2.4, 1.6); J.slow(0.45, 0.45); J.buzz('big'); tell(e.kind === 'espadon' ? 'Un espadon ! Toute la plage va en parler.' : `Un ${KIND[e.kind].name.toLowerCase()} de ${e.kg} kilos !`, 2); } break; }
+      case 'giant': tell('Une ombre immense passe sous la pirogue…', 2.6); sfx.cue('peche.wave.coming', { k: 1 }, () => sfx.hiss(380, 0.5, 2.6, 0.55, 0, 1.4, 'lowpass')); sea.swellAt = 30; sea.swellH = 0.8; break;
+      case 'over': finish(); break;
     }
-    for (const k of kinds) inst[k].instanceMatrix.needsUpdate = true;
-  };
-  const drawFloats = () => {
-    const left = clamp01(1 - pulled / NET), R = 1.2 + left * 7.5, a = ropeG.attributes.position as THREE.BufferAttribute, z0 = NZ + boat.position.z;
-    const at = (k: number, out: THREE.Vector3) => { const th = -1.57 + k * 3.1416, x = G0 + 0.55 + Math.cos(th) * R * 1.15, z = z0 + Math.sin(th) * (1.5 + left * 4.2); return out.set(x, sea.height(x, z) + 0.03, z); };
-    for (let i = 0; i < ropeN; i++) { at(i / (ropeN - 1), V); a.setXYZ(i, V.x, V.y + 0.04, V.z); } a.needsUpdate = true;
-    const n = Math.max(3, Math.round(corks.count * (0.16 + 0.84 * left))); for (let i = 0; i < corks.count; i++) { if (i >= n) { M.makeScale(0, 0, 0); } else { at((i + 0.5) / n, V); E.set(0, i, Math.sin(t * 2 + i) * 0.2); M.compose(V, Q.setFromEuler(E), SC.setScalar(1)); } corks.setMatrixAt(i, M); } corks.instanceMatrix.needsUpdate = true;
-  };
-  let clockT = 0;
+  }
+  const drain = () => { while (evn < line.ev.length) onEv(line.ev[evn++]); };
+  const finish = () => { if (ended) return; ended = true; hold = false; bar.hidden = thumb.hidden = true; aim.visible = false; B.pose(line.kg > 40 ? POSES.armsUp : POSES.tired, 9); const s = line.score; setTimeout(() => env.end({ score: s, points: line.kg, again: 'Encore une sortie', line: s >= 0.88 ? 'La plage entière est venue porter les caisses.' : s >= 0.6 ? 'Belle sortie : les mareyeuses t’attendent déjà.' : s >= 0.3 ? 'De quoi faire un bon ceebu jën, pas plus.' : 'La mer a gagné aujourd’hui. Regarde la ligne, pas le poisson.', rows: [['Poissons', String(line.caught.length)], ['Plus belle prise', big ? `${KIND[line.caught.reduce((a, b) => (b.kg > a.kg ? b : a)).kind].name}, ${big} kg` : 'aucune'], ['Lignes perdues', String(line.lost)]] }), 1500); };
+
   const update = (dt: number) => {
-    t += dt; if (on && !over) clockT += dt;
-    // the swell: one after another, closer together as the light goes
-    if (on && !over) { next -= dt; if (next <= 0 && sea.swellAt < -9) { sea.swellAt = 34; sea.swellH = 1.05 + Math.min(0.45, waves * 0.06); waves++; next = lerp(9.5, 6, clockT / TIME) + env.rnd() * 1.6; near = false; } }
-    if (sea.swellAt > -60) sea.swellAt -= dt * 8.2; else if (!on && t > 1) { sea.swellAt = 40; sea.swellH = 0.5; }
-    if (on && !near && sea.swellAt < 15 && sea.swellAt > 0) { near = true; env.sfx.cue('peche.wave.coming', { k: 1 }, () => env.sfx.hiss(380, 0.5, 2.6, 0.55, 0, 1.4, 'lowpass')); if (waves < 3 && env.played < 3) tell('La vague arrive : lâche !', 2); }
-    if (on && near && waves === 1 && sea.swellAt < -5 && sea.swellAt > -6.2 && !say) tell('Maintenant, tire !', 1.4);
-    sea.update(dt);
-    const y = sea.height(0, 0), py = (sea.height(0, -3.4) - sea.height(0, 3.4)) / 6.8, ry = (sea.height(1, 0) - sea.height(-1, 0)) / 2; boat.position.y = lerp(boat.position.y, y, 1 - Math.exp(-dt * 7)); boat.rotation.x = lerp(boat.rotation.x, py * 0.75, 1 - Math.exp(-dt * 5)); boat.rotation.z = lerp(boat.rotation.z, ry * 0.45 - tension * 0.05, 1 - Math.exp(-dt * 5));
-    boat.updateMatrixWorld(true);
-    const sw = swell(); stun = Math.max(0, stun - dt);
-    const pull = on && !over && hold && stun <= 0;
-    if (on && !over) {
-      if (pull) { tension += dt * (0.3 + sw * 2.1 + clamp01(pulled / NET) * 0.1); const fast = tension > GOOD && tension < RED; if (fast) good += dt; speed = lerp(speed, fast ? 1.75 : 1.15, 1 - Math.exp(-dt * 5)); if (tension >= 1) tear(); }
-      else { tension -= dt * (stun > 0 ? 0.2 : 0.85); speed = lerp(speed, stun > 0 ? -0.5 : 0, 1 - Math.exp(-dt * 8)); }
-      tension = clamp01(tension); pulled = Math.max(1, pulled + speed * dt);
-      if (pull) { tick -= dt * (0.6 + speed); if (tick <= 0) { tick = 0.62; env.sfx.cue('peche.rope.haul', { k: 0.6 }, () => { env.sfx.tan(0, 0.5); env.sfx.hiss(500, 1.2, 0.2, 0.18); }); } }
-      if (speed > 0.4 && env.rnd() < dt * 16) { V.set(G0 + 0.3, 0, NZ + (env.rnd() - 0.5) * 2.8); boat.localToWorld(V); V.y = sea.height(V.x, V.z); drops.burst(V.x, V.y, V.z, 3, 1.8, 0.6, 0.5); }
-    }
-    phase += dt * (1 + Math.max(0, speed) * 3.4);
-    // the crew: hand over hand, all together
-    crew.forEach((c, i) => {
-      const w = Math.max(0, speed) / 1.75, a = phase * 1.05 + i * 0.35, z = c.h.group.position.z, L = 0.5 + 0.5 * Math.sin(a), Rr = 0.5 - 0.5 * Math.sin(a), top = KEEL + H;
-      const g = grips[i], place = (o: THREE.Vector3, k: number, s: number) => { o.set(lerp(G0 - 0.02, 0.62, k * w + (1 - w) * 0.35), top + 0.12 + Math.sin(k * 3.14) * 0.14 * w + (1 - w) * 0.02, z + s * 0.17); boat.localToWorld(o); };
-      place(g.L, L, 1); place(g.R, Rr, -1); c.hands.lean = lerp(0.42, 0.2 + Math.sin(a * 2) * 0.1, w) - tension * 0.22; c.hands.down = 0.1 + tension * 0.16; c.hands.nod = 0.15; c.update(dt);
-    });
-    drawNet(); drawFish(dt); drawFloats(); drops.update(dt); shine.update(dt);
-    { const fp = flag.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 7 - t * 9) * 0.09 * fp.getX(i)); fp.needsUpdate = true; }
-    far.forEach((g, i) => { g.position.y = sea.height(g.position.x, g.position.z) * 0.8; g.rotation.z = Math.sin(t * 0.8 + i) * 0.06; });
-    gulls.forEach((g, i) => { const a = t * (0.35 + i * 0.03) + i * 1.7, r = 5 + i * 1.6; g.position.set(-3 + Math.cos(a) * r, 5.2 + Math.sin(t * 0.7 + i * 2) * 0.7 + i * 0.3, -9 + Math.sin(a) * r); g.rotation.y = -a; const p = g.geometry.attributes.position as THREE.BufferAttribute, f = Math.sin(t * 7 + i * 2) * 0.32; p.setY(1, f); p.setY(5, f); p.needsUpdate = true; });
-    S.frame(dt, 0.035); S.camera.position.y += boat.position.y * 0.35;
-    // the screen
-    for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].t -= dt) <= 0) { pops[i].el.remove(); pops.splice(i, 1); }
-    if (sayT > 0 && (sayT -= dt) <= 0) { eSay.textContent = ''; say = ''; }
-    if (on) {
-      const left = Math.max(0, TIME - clockT); eKg.textContent = String(kg); eT.textContent = String(Math.ceil(left)); eL.textContent = String(Math.max(0, Math.ceil(NET - pulled))); clock.classList.toggle('late', left < 10);
-      eFill.style.transform = `scaleY(${tension.toFixed(3)})`; gauge.classList.toggle('hot', tension > RED); gauge.classList.toggle('ok', tension > GOOD && tension <= RED); pad.classList.toggle('on', hold); if (hold) hint.textContent = '';
-      if (!over && (left <= 0 || pulled >= NET)) finish();
-    }
+    t += dt; if (sea.swellAt > -60) sea.swellAt -= dt * 7; sea.update(dt);
+    if (on && !ended) { pull.hold = (hold && !aiming) || keys.has('Space'); pull.x = keys.size ? (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) : lean; if (keys.has('ArrowLeft') || keys.has('ArrowRight')) pull.hold = true; line.step(dt, bot ? bot(dt) : pull); drain(); }
+    const f = line.fish, used = bot ? botP : pull, F = f ? KIND[f.kind].force : 0, fight = line.phase === 'fight' && !!f;
+    // ---- the boat rides, and gives a little to the pull
+    const y = sea.height(0, 0) * 0.8, k7 = 1 - Math.exp(-dt * 6); boat.position.y = lerp(boat.position.y, y, k7); const pz = (sea.height(-3.4, 0) - sea.height(3.4, 0)) / 6.8, px = (sea.height(0, -1) - sea.height(0, 1)) / 2; boat.rotation.x = lerp(boat.rotation.x, pz * 0.7, k7); boat.rotation.z = lerp(boat.rotation.z, px * 0.4 - (fight ? 0.05 * line.tension * (0.5 + F) : 0), k7); boat.updateMatrixWorld(true);
+    const deck = boat.localToWorld(V.set(0.5, 0.045, -0.55)).y;
+    // ---- the man: he hauls hand over hand, leans back on a heavy line, sideways against the run
+    throwT += dt; jerkT += dt; const T = line.tension, hx = fight ? used.x : 0; if (fight && jerkT > 0.3) { const work = used.hold && f!.mode !== 'wild' ? 1 : 0; ph += dt * (work ? (f!.mode === 'rest' ? 10.5 : 6.5 - 2.5 * F) : 0); const a = 0.5 + 0.5 * Math.sin(ph), b = 1 - a, give = f!.mode === 'wild' || !used.hold ? 1 : 0; ropeT -= dt * work; if (ropeT <= 0 && work) { ropeT = 0.55; sfx.cue('peche.rope.haul', { k: 0.35 + 0.5 * T }, () => sfx.hiss(500, 1.2, 0.2, 0.14)); }
+      B.pose(Q({ hip: [hx * 0.16, 0.12 + 0.16 * T, give ? 0.08 : -0.1 - 0.2 * T], pitch: give ? 0.34 : 0.22 - 0.62 * T * (0.55 + 0.45 * F), roll: -hx * 0.42, twist: (a - 0.5) * 0.55 * work - hx * 0.35, look: hx * -0.1 + f!.a * 0.6, nod: 0.05, L: [0.1 + hx * 0.16, (give ? -0.2 : -0.34 + 0.16 * b) + 0.08 * T, give ? 0.6 : 0.18 + 0.42 * a], R: [-0.1 + hx * 0.16, (give ? -0.26 : -0.34 + 0.16 * a) + 0.08 * T, give ? 0.48 : 0.18 + 0.42 * b], elbow: 0.45, fl: [0.22, 0.3], fr: [-0.26, -0.2] }), 15); B.strain = clamp01(T - 0.45) * 1.4; B.g.rotation.y = lerp(B.g.rotation.y, Math.PI - f!.a * 0.55, dt * 5); B.effort = clamp01(0.2 + T * 0.7); }
+    else { B.strain = 0; B.effort = 0.15; if (aiming) { B.g.rotation.y = lerp(B.g.rotation.y, Math.PI - at.a * 0.8, dt * 9); } else { B.g.rotation.y = lerp(B.g.rotation.y, Math.PI - line.bob.a * 0.5, dt * 4); if (!ended && line.phase !== 'land' && throwT > 0.5 && jerkT > 0.6) { B.pose(READY, 8); B.add.hx = 0.03 * Math.sin(t * 1.3); B.add.pitch = line.phase === 'soak' ? 0.1 : 0; } } }
+    B.g.position.set(MX, deck, MZ + 0.02); man.skin.sweat = Math.min(1, 0.35 + t / 120); man.update(dt); B.point('handL', hand); B.point('handR', back); if (back.z < hand.z) { const s = N.copy(hand); hand.copy(back); back.copy(s); }
+    // ---- under the surface
+    for (const s of line.shades) { let o = shades.get(s.id); if (!o) { o = (spare[s.kind] ??= []).pop() ?? mk(s.kind, true); shades.set(s.id, o); } o.m.visible = true; spot(s.a, s.d, o.m.position); o.m.position.y += 0.05; const near = line.phase === 'soak' && s === line.shades.find(q2 => q2.d === s.d), v = Math.cos(s.a) * s.way; void near; o.m.rotation.set(-1.57, 0, v > 0 ? 3.14 : 0); const K = KIND[s.kind].speed; o.sw.set(o.sw.x + dt * (6 + 5 * K + (s.gone ? 12 : 0)), 0.14); o.m.scale.set(o.len * 1.25, o.len * 1.5, o.len * 0.5); (o.m.material as THREE.MeshBasicMaterial).opacity = lerp(0.66, 0.4, clamp01((s.d - 5) / 8)) * (s.gone ? 0.5 : 1); }
+    for (const [id, o] of shades) if (!line.shades.some(s => s.id === id)) { o.m.visible = false; shades.delete(id); const kd = (Object.keys(geos) as Kind[]).find(k => geos[k] === o.m.geometry)!; (spare[kd] ??= []).push(o); }
+    // ---- the fish on the line
+    leapT += dt; let end: THREE.Vector3 | null = null, sag = 0.3; if (fight) { const h = hooked[f!.kind], o = h.m, wild = f!.mode === 'wild', lp = f!.mode === 'leap' ? clamp01(f!.mt / f!.dur) : -1; for (const x of Object.values(hooked)) x.m.visible = x === h; spot(f!.a, f!.d, N); const face = f!.mode === 'run' ? f!.run : f!.a > 0 ? 1 : -1, yaw = f!.mode === 'run' ? (face > 0 ? 3.14 - 0.5 : 0.5) : wild ? 1.57 + Math.sin(t * 9) * 0.8 : -1.57 + Math.sin(t * 3) * 0.5; let yy = N.y + 0.04 + 0.05 * Math.sin(t * 9), roll = 0, pt = 0; if (wild) { yy += 0.16 * Math.abs(Math.sin(t * 17)); roll = Math.sin(t * 19) * 0.7; if (rnd() < dt * 22) splash(N.x + (rnd() - 0.5) * 0.8, N.z, 0.25 + 0.3 * F); } else if (lp >= 0) { yy += Math.sin(lp * Math.PI) * (0.9 + 1.5 * F) + 0.1; pt = Math.cos(lp * Math.PI) * 0.95; roll = Math.sin(lp * 9) * 0.5; if (lp > 0.93 && leapT > 0.5) { leapT = 0.4 - 9; splash(N.x, N.z, 1); J.shake(0.18); } if (lp < 0.2 || rnd() < 0.3) drops.burst(N.x, yy - 0.1, N.z, 1, 0.6, 0.5); } else if (f!.mode === 'run' && rnd() < dt * 15) { drops.burst(N.x, N.y + 0.05, N.z, 3, 1.4, 0.7, 0.5); if (rnd() < 0.35) ring(N.x, N.z, 1 + F, 0.8); }
+      const ty = lp >= 0 ? (face > 0 ? 3.14 : 0) : yaw; o.rotation.order = 'YZX'; const kq = Math.min(1, dt * (lp >= 0 ? 16 : 7)); o.rotation.y += Math.atan2(Math.sin(ty - o.rotation.y), Math.cos(ty - o.rotation.y)) * kq; o.rotation.z = lerp(o.rotation.z, lp >= 0 ? -pt : 0.12, kq); o.rotation.x = roll + 0.25 * Math.sin(t * 8); { const u = under[f!.kind]; u.m.visible = true; u.m.position.set(N.x + 0.12, N.y + 0.045, N.z + 0.1); u.m.rotation.set(-1.57, 0, f!.mode === 'run' ? (face > 0 ? 3.14 : 0) : -1.57); u.m.scale.set(h.len * 1.2, h.len * 1.5, h.len * 0.5); u.sw.copy(h.sw); (u.m.material as THREE.MeshBasicMaterial).opacity = 0.5; } o.position.set(N.x, lerp(o.position.y, yy, lp >= 0 || wild ? 1 : Math.min(1, dt * 12)), N.z); o.scale.setScalar(h.len); h.sw.set(h.sw.x + dt * (wild ? 34 : 15 + 8 * F), wild || lp >= 0 ? 0.26 : 0.11); end = V.set(-0.46 * h.len, 0, 0).applyEuler(o.rotation).add(o.position).clone(); sag = used.hold ? 0.02 : 0.5; if (T > 0.6 && rnd() < dt * 10) { P.lerpVectors(hand, end, 0.35 + rnd() * 0.5); drops.burst(P.x, P.y, P.z, 1, 0.2, 0.2, 0.4); } } else if (!lost) for (const x of Object.values(hooked)) x.m.visible = false;
+    if (!fight) for (const u of Object.values(under)) u.m.visible = false;
+    if (lost) { lost.t += dt; const o = lost.s.m; o.position.z -= dt * 6; o.position.y -= dt * 0.5; lost.s.sw.x += dt * 34; if (lost.t > 0.5) { o.visible = false; lost = null; } }
+    // ---- the bait
+    dip *= Math.exp(-dt * (line.phase === 'bite' ? 0 : 5)); if (line.phase === 'fly') { const u = clamp01(line.pt / 0.62); spot(line.bob.a, line.bob.d, N); bob.position.lerpVectors(hand, N, u); bob.position.y += Math.sin(u * Math.PI) * 2.1; bob.rotation.z += dt * 14; end = bob.position; sag = -0.3; } else if (line.phase === 'soak' || line.phase === 'bite') { spot(line.bob.a, line.bob.d, bob.position); bob.position.y += 0.04 - dip * (line.phase === 'bite' ? 0.2 + 0.05 * Math.sin(t * 30) : 0.16) + 0.02 * Math.sin(t * 4); bob.rotation.set(0.15 * Math.sin(t * 2.2) + dip * 0.8, 0, 0.12 * Math.sin(t * 1.7)); end = bob.position; sag = 0.32; } else if (!fight) bob.visible = false;
+    rib.visible = !!end; if (end) drawLine(hand, end, sag, fight ? T : 0.1, t);
+    aim.visible = aiming; if (aiming) { spot(at.a, at.d, aim.position); aim.position.y += 0.07; aim.scale.setScalar(1 + 0.08 * Math.sin(t * 8)); }
+    for (const r of rings) if (r.t < r.dur) { r.t += dt; const u = clamp01(r.t / r.dur); r.m.scale.setScalar(0.3 + r.r * ease(u) * 1.6); r.m.position.y = sea.height(r.m.position.x, r.m.position.z) + 0.05; (r.m.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - u); if (u >= 1) r.m.visible = false; }
+    for (const s of foam) if (s.t < 1) { s.t += dt * 1.7; s.vy -= dt * 3; s.m.position.y += s.vy * dt; s.m.scale.setScalar(s.r * (0.6 + s.t)); s.m.material.opacity = 0.8 * (1 - s.t) * Math.min(1, s.t * 8); if (s.t >= 1) s.m.visible = false; }
+    // ---- in the boat: they land, they flap, they give up
+    for (const k of kept) { k.t += dt; const o = k.s.m, u = clamp01(k.t / 0.62); boat.localToWorld(N.set(-k.to.z, k.to.y, k.to.x)); if (u < 1) { o.position.lerpVectors(k.from, N, ease(u)); o.position.y += Math.sin(u * Math.PI) * (1.7 + 0.5 * k.heavy); o.rotation.set(u * 5, k.yaw * u, Math.sin(u * 6)); o.scale.setScalar(k.s.len * lerp(1, 0.62, u)); k.s.sw.set(k.s.sw.x + dt * 34, 0.3); } else { if (!k.hit) { k.hit = true; J.shake(0.12 + 0.35 * k.heavy); B.jolt({ hip: [0, 0.6 * k.heavy, 0] }); sfx.wood(0.6 + k.heavy); drops.burst(N.x, N.y + 0.1, N.z, 10, 1.4, 0.8); } const live = Math.max(0, 1 - (k.t - 0.62) / 5), fl = live * Math.pow(Math.max(0, Math.sin(k.t * 9 + k.yaw * 5)), 3); o.position.copy(N); o.position.y += fl * 0.2; o.rotation.set(1.45 + fl * 0.5, 0, k.yaw + fl * 0.4); k.s.sw.set(k.s.sw.x + dt * 26 * live, 0.02 + 0.3 * fl); } }
+    drops.update(dt); shine.update(dt); { const fp = flag.geometry.attributes.position as THREE.BufferAttribute; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 7 - t * 9) * 0.09 * fp.getX(i)); fp.needsUpdate = true; }
+    far.forEach((g, i) => { g.position.y = sea.height(g.position.x, g.position.z) * 0.8; g.rotation.z = Math.sin(t * 0.8 + i) * 0.06; }); gulls.forEach((g, i) => { const a = t * (0.35 + i * 0.03) + i * 1.7, r = 5 + i * 1.6; g.position.set(-1 + Math.cos(a) * r, 4.6 + Math.sin(t * 0.7 + i * 2) * 0.7 + i * 0.3, -13 + Math.sin(a) * r); g.rotation.y = -a; const p = g.geometry.attributes.position as THREE.BufferAttribute, fl = Math.sin(t * 7 + i * 2) * 0.32; p.setY(1, fl); p.setY(5, fl); p.needsUpdate = true; });
+    // ---- the camera, over his shoulder: it follows the fish, closes in as it comes
+    const goA = fight ? f!.a : line.phase === 'soak' || line.phase === 'bite' || line.phase === 'fly' ? line.bob.a : 0, goD = fight ? f!.d : 9; ca += (goA - ca) * Math.min(1, dt * 1.7); cd += (goD - cd) * Math.min(1, dt * 1.5); const cl = clamp01((9 - cd) / 7); if (tall) S.view([0.0 - ca * 0.5, 3.8 - 0.3 * cl, 3.2 - 0.3 * cl], [0.05 + ca * 3.0, 0.0, -4.4 + 1.3 * cl], 57); else S.view([0.7 + ca * 0.25, 3.05 - 0.2 * cl, 2.05 - 0.25 * cl], [0.35 + ca * 3.7, 0.3, -4.9 + 1.2 * cl], 46); S.frame(J.real, 0.03); S.camera.position.y += boat.position.y * 0.4; S.camera.rotateZ(boat.rotation.x * 0.25);
+    // ---- the screen
+    if (sayT > 0 && (sayT -= J.real) <= 0) eSay.textContent = ''; shown += (line.kg - shown) * Math.min(1, dt * 8); eKg.textContent = String(Math.round(shown)); eT.textContent = line.t > L.time ? 'fin' : String(Math.ceil(line.left)); clock.classList.toggle('late', line.left < 10 && on);
+    if (fight) { barB.style.transform = `scaleX(${f!.st.toFixed(3)})`; const show = pull.hold || !!bot; thumb.hidden = !show && f!.mode !== 'wild' && f!.mode !== 'leap' ? false : false; const need = f!.mode === 'run' ? -f!.run : 0, bad = f!.mode === 'wild' || f!.mode === 'leap' || f!.warn > 0.01 && f!.dur - f!.mt < 0.2; thumb.className = `pe-thumb${bad ? ' let' : need < 0 ? ' left' : need > 0 ? ' right' : ' go'}${T > 0.86 ? ' hot' : ''}`; thU.textContent = bad ? 'Lâche' : need ? '' : 'Tire'; thB.style.transform = `translateX(${(used.x * 74).toFixed(1)}px)`; thumb.style.setProperty('--k', clamp01(T).toFixed(3)); } else thumb.hidden = true;
   };
+  const under = Object.fromEntries((Object.keys(KIND) as Kind[]).map(k => [k, mk(k, true)])) as Record<Kind, Swimmer>; let ca = 0, cd = 9, bot: ((dt: number) => Pull) | null = null, botP: Pull = { hold: false, x: 0 }; void struck; void tug;
   return {
-    scene: S.scene, camera: S.camera, exposure: S.exposure,
-    start() { on = true; ui.classList.add('pe-on'); env.sfx.ocean(); },
-    update,
-    layout(w, h) { W = w; Hh = h; if (w > h) S.view([4.0, 2.1, 3.3], [-0.15, 0.78, -1.0], 39); else S.view([4.7, 3.5, 5.0], [0.1, 0.75, -0.9], 58); S.size(w, h); },
-    info: () => ({ t: clockT, kg, total, pulled, tension, swell: swell(), swellAt: sea.swellAt, tears, hold, stun }),
-    auto() { hold = tension < 0.8 && !(sea.swellAt < 5.5 && sea.swellAt > -4.5); },
-    dispose() { ui.classList.remove('pe-on'); pad.removeEventListener('pointerdown', down); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); removeEventListener('blur', up); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); crew.forEach(c => c.dispose()); S.dispose(); },
+    scene: sc, camera: S.camera, exposure: S.exposure,
+    start() { on = true; ui.classList.add('pe-on'); sfx.place('peche.bed', 1, () => sfx.ocean()); tell(first ? 'Touche l’eau, juste devant une ombre.' : 'Les ombres passent. Lance !', 2.8); }, update,
+    layout(w, h) { W = w; Hh = h; tall = h > w; line.wide = tall ? 0.44 : L.wide; S.size(w, h); },
+    info: () => ({ t: +line.t.toFixed(1), kg: line.kg, n: line.caught.length, phase2: line.phase, mode: line.fish?.mode, d: line.fish?.d, tension: +line.tension.toFixed(2), lost: line.lost }),
+    auto() { if (!bot) { const b = fisher(line, rnd); bot = dt => (botP = b(dt)); } },
+    dispose() { ui.classList.remove('pe-on'); pad.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); removeEventListener('blur', up); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); man.dispose(); for (const g of Object.values(geos)) g.dispose(); S.dispose(); },
   };
 }

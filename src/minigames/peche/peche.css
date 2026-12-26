@@ -1,11 +1,17 @@
-/* Le grand filet: the whole screen hauls; the rope's strain is a rope, at the thumb's edge. */
-.pe-pad { position: absolute; inset: 0; display: grid; place-items: end center; padding: 0 0 calc(var(--b) + 14px); touch-action: none; cursor: pointer; }
-.pe-pad span { padding: 9px 20px 10px; border-radius: 8px; background: var(--sun); color: var(--night); font: 400 22px/1 var(--head); text-transform: uppercase; animation: pe-press 1.1s ease-in-out infinite; } .pe-pad span:empty { display: none; }
-@keyframes pe-press { 50% { transform: scale(.93); } }
-.pe-rope { position: absolute; z-index: 3; right: calc(var(--r) + 6px); top: calc(var(--t) + 64px); bottom: calc(var(--b) + 8px); width: 30px; max-height: 340px; border-radius: 8px; background: rgba(32, 22, 15, .62); overflow: hidden; pointer-events: none; box-shadow: 0 0 0 3px rgba(32, 22, 15, .62); }
-.pe-rope i { position: absolute; left: 0; right: 0; } .pe-rope .pe-good { bottom: 52%; height: 34%; background: rgba(120, 214, 120, .42); } .pe-rope .pe-red { top: 0; height: 14%; background: #d7301f; }
-.pe-rope .pe-fill { inset: 0 6px; transform-origin: bottom; transform: scaleY(0); border-radius: 5px; background: repeating-linear-gradient(118deg, #f3dca0 0 7px, #c79a52 7px 11px); }
-.pe-rope.hot { animation: pe-hot .12s linear infinite; box-shadow: 0 0 0 3px #d7301f; } .pe-rope.ok { box-shadow: 0 0 0 3px #78d678; }
+/* La ligne: the whole water is touched; a bar for the fish's strength, and under the thumb where to lean. */
+.pe-pad { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+.pe-fish { position: absolute; z-index: 3; left: 50%; top: calc(var(--t) + 12px); transform: translateX(-50%); width: min(300px, 44vw); padding: 6px 10px 9px; border-radius: 9px; background: rgba(20, 24, 34, .66); color: #fff; text-align: center; pointer-events: none; } .pe-fish[hidden], .pe-thumb[hidden] { display: none; }
+.pe-fish small { display: block; font: 400 19px/1.1 var(--head); letter-spacing: .02em; margin-bottom: 5px; } .pe-fish i { display: block; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, .2); overflow: hidden; } .pe-fish b { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #ffd35a, #ff7a2c); border-radius: 5px; }
+.pe-fish.giant small { color: #ffd35a; font-size: 24px; }
+.pe-thumb { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--b) + 16px); width: 240px; height: 66px; margin-left: -120px; pointer-events: none; }
+.pe-thumb i { position: absolute; inset: 14px 0; border-radius: 19px; background: rgba(20, 24, 34, .6); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, calc(.15 + var(--k, 0) * .3)); }
+.pe-thumb i::before, .pe-thumb i::after { content: ''; position: absolute; top: 9px; width: 0; height: 0; border: 10px solid transparent; opacity: .22; } .pe-thumb i::before { left: 12px; border-right: 16px solid #fff; border-left: 0; } .pe-thumb i::after { right: 12px; border-left: 16px solid #fff; border-right: 0; }
+.pe-thumb.left i::before { opacity: 1; border-right-color: #ffd35a; animation: pe-l .42s ease-in-out infinite alternate; } .pe-thumb.right i::after { opacity: 1; border-left-color: #ffd35a; animation: pe-r .42s ease-in-out infinite alternate; }
+@keyframes pe-l { to { transform: translateX(-7px) scale(1.25); } } @keyframes pe-r { to { transform: translateX(7px) scale(1.25); } }
+.pe-thumb b { position: absolute; left: 50%; top: 5px; width: 56px; height: 56px; margin-left: -28px; border-radius: 50%; background: radial-gradient(circle at 40% 32%, #fff7de, #ffc94a 60%, #e08a1c); box-shadow: 0 3px 0 rgba(60, 30, 4, .55); }
+.pe-thumb u { position: absolute; left: 0; right: 0; top: -22px; text-align: center; text-decoration: none; font: 400 24px/1 var(--head); text-transform: uppercase; color: #fff; -webkit-text-stroke: 5px rgba(20, 24, 34, .85); paint-order: stroke fill; }
+.pe-thumb.go u { color: #ffd35a; } .pe-thumb.let u { color: #ff8a6a; font-size: 32px; top: -30px; } .pe-thumb.let b { background: radial-gradient(circle, #ff9a7a, #c22a14); transform: scale(.8); } .pe-thumb.hot i { box-shadow: inset 0 0 0 4px #ff4a2a; animation: pe-hot .1s linear infinite; }
 @keyframes pe-hot { 50% { transform: translateX(3px); } }
-.mg-ui:not(.pe-on) .pe-pad, .mg-ui:not(.pe-on) .pe-rope { visibility: hidden; }
-@media (orientation: portrait) { .pe-rope { top: auto; height: 300px; bottom: calc(var(--b) + 90px); } }
+@media (orientation: portrait) { .pe-fish { top: calc(var(--t) + 78px); width: 240px; } .pe-thumb { bottom: calc(var(--b) + 34px); } }
+@media (prefers-reduced-motion: reduce) { .pe-thumb i::before, .pe-thumb i::after, .pe-thumb.hot i { animation: none !important; } }
+.pe-on .mg-say { top: calc(var(--t) + 66px); } @media (orientation: portrait) { .pe-on .mg-say { top: calc(var(--t) + 134px); } }

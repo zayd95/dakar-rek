@@ -31,3 +31,14 @@ Not reworked here: Tiak Tiak and VTC (driving, they belong to the city), the kic
 - `node scripts/check-minigames.mjs <url>`: the three jobs in the city, from the place to the pay.
 - `node scripts/build-games-preview.mjs [out]`: the whole game opened on the wall, for a private preview. It uploads nothing.
 - `node scripts/camp/pad-kits.mjs`: cleans the seams of the footballers' kits (already run on the files in the repo; it expects the original textures, so do not run it twice).
+
+## The games of the wall (Dec 26, 2026)
+
+| Game | Folder | What it is | Rules (pure, seeded) | Tests |
+| --- | --- | --- | --- | --- |
+| Le géew (làmb) | `lamb/` | strikes, holds, five throws, a career | `lamb/rules.ts`, `lamb/brain.ts` | `tests/lambPit.test.ts` |
+| Dibiterie | `dibi/` | six places on the fire, turn when golden, chop, serve; flare-ups, a cat, a rush | `dibi/rules.ts` | `tests/dibiFire.test.ts` |
+| Simb | `simb/` | the false lion: the drums talk, he answers; tickets; a solo | `simb/rules.ts` | `tests/simbDrums.test.ts` |
+| La ligne (pêche) | `peche/` | a hand line from a pirogue: shadows, bite, a fight on both sides; a sailfish at the end | `peche/rules.ts` | `tests/pecheLine.test.ts` |
+
+La Vague's dance floor stays a night out in the city (`src/activity`); it is no longer on the wall.

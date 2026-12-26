@@ -1,120 +1,120 @@
 {
- "note": "Grand Camp sound (src/game/campSound.ts). All files authored offline by scripts/audio/render-camp.mjs: synthesis (and espeak-ng speech synthesis for the calls), no recordings, no third-party samples. clips: name → [file, start s, length s]; names ending in -N are variants of one sound. beds: loops played from random offsets with cross-fades.",
- "licence": "Project's own audio (synthesized for Dakar Rek). The calls are rendered with espeak-ng (GPL-3.0 program); the audio it outputs is not covered by its licence.",
+ "note": "Grand Camp sound (src/game/campSound.ts). Recorded sounds (CC0) laid at the places of the clips they replace, by scripts/audio/camp.py. Still synthesized: calls.mp3 (espeak-ng), sabar-*.mp3, and in extras.mp3 the vendor, the dove and the horns (one taxi horn is recorded). clips: name -> [file, start s, length s]; names ending in -N are variants. beds: loops played from random offsets with cross-fades.",
+ "licence": "Recordings: CC0, each one in credits/camp.csv. The rest: project's own audio.",
  "files": {
   "bed-pikine.mp3": {
    "what": "Neighbourhood bed. Pikine: a sandy street between breeze-block walls; distant traffic and motos, horns, children playing further up the street, a sheep, now and then a rooster.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 220525
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 220545
   },
   "bed-plateau.mp3": {
    "what": "Neighbourhood bed. Plateau: a concrete court between buildings; denser city traffic, a bus, horns, passers-by, the walls answering.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 220525
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 220545
   },
   "bed-corniche.mp3": {
    "what": "Neighbourhood bed. Corniche: a pitch above the sea; wind off the ocean, waves on the rocks below, the corniche road, gulls.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 220525
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 220545
   },
   "bed-mermoz.mp3": {
    "what": "Neighbourhood bed. Mermoz: a residential pitch; birds in the trees (sparrows, a laughing dove), light traffic far off, a dog, children further away.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 220525
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 220545
   },
   "bed-almadies.mp3": {
    "what": "Neighbourhood bed. Almadies / Ngor: a beach pitch; the surf rolling in, sea wind, gulls, a few people, a moto on the track behind.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 220525
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 220545
   },
   "crowd-calm.mp3": {
    "what": "The people round the touchline talking during play (men, boys, a few women; open air).",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 165537
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 165465
   },
   "crowd-tense.mp3": {
    "what": "The touchline roused: a dangerous moment, voices up, urging « hé ! », a whistle.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 135496
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 135405
   },
   "react-goal.mp3": {
    "what": "Crowd reaction: a goal's eruption: shouts, a held cheer, claps, whistles, an ululation.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 30588
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 30633
   },
   "react-ooh.mp3": {
    "what": "Crowd reaction: « ooooh »: a near miss, a save.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 14915
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 14960
   },
   "react-laugh.mp3": {
    "what": "Crowd reaction: « ohhh ! » then laughter: a petit pont, a humiliating dribble.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 19774
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 19819
   },
   "react-applause.mp3": {
    "what": "Crowd reaction: applause and a few « hé ! »: a save, a good move.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 17423
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 17468
   },
   "react-cheer.mp3": {
    "what": "Crowd reaction: a short cheer: a dribble.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 12564
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 12609
   },
   "react-groan.mp3": {
    "what": "Crowd reaction: « aaah » falling: a missed chance.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 14445
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 14490
   },
   "react-tackle.mp3": {
    "what": "Crowd reaction: a few « ho ! »: a hard tackle won.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 8959
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 9004
   },
   "react-win.mp3": {
    "what": "Crowd reaction: the end-of-match cheer: long, claps, ululations, whistles.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 39522
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 39567
   },
   "react-lose.mp3": {
    "what": "Crowd reaction: disappointment at the end: groans, a jeering whistle, a laugh.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 21027
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 21072
   },
   "ball.mp3": {
    "what": "Sprite: the foot on the ball (taps, passes, shots), the surface under the kick (sand, concrete, turf), bounces, tackles (with a grunt), a steel goalpost, the net.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 160992
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 161037
   },
   "steps.mp3": {
    "what": "Sprite: footsteps on sand, concrete and turf, six of each.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 47376
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 47421
   },
   "whistle.mp3": {
    "what": "Sprite: the referee's pea whistle, two short blasts and a long one.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 18396
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 18441
   },
   "sabar-flourish-0.mp3": {
    "what": "A sabar flourish (two bars: lead drum, accompaniment, bass drum, tama) for a goal or the end of a match.",
@@ -136,9 +136,9 @@
   },
   "extras.mp3": {
    "what": "Sprite: the neighbourhood's one-shots, sprinkled over the bed every 8-25 s: taxi horns, a car rapide, a truck, motos passing, children calling, a vendor's call, sheep, a rooster, a dog, gulls, a laughing dove, sparrows.",
-   "source": "synthesized by scripts/audio/render-camp.mjs",
-   "licence": "project's own",
-   "bytes": 222223
+   "source": "CC0 recordings, layered by camp.py (credits/camp.csv)",
+   "licence": "CC0",
+   "bytes": 222268
   },
   "calls.mp3": {
    "what": "Sprite: the players' shouts (French and Wolof, three voices) by espeak-ng formant speech synthesis, shaped into outdoor shouts. See « lines ».",

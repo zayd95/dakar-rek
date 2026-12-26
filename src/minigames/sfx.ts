@@ -1,5 +1,5 @@
 import { cue, type CueOpts } from './cues';
-import { soundGone, soundWoke } from './sounds';
+import { Lasting, soundGone, soundWoke } from './sounds';
 import { isMuted, onMuteChange } from '../core/audioSettings';
 
 /**
@@ -9,7 +9,7 @@ import { isMuted, onMuteChange } from '../core/audioSettings';
 export class Sfx {
   private ac: AudioContext | null = null; private out: GainNode | null = null; private noiseBuf: AudioBuffer | null = null;
   private off = onMuteChange(m => { if (this.out) this.out.gain.value = m ? 0 : 0.5; });
-  private bed: { stop(): void } | null = null;
+  private bed: { stop(): void } | null = null; private wait = 0;
   /** Call from a tap: a phone only lets sound start there. */
   wake() {
     if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = this.ac.createGain(); this.out.gain.value = isMuted() ? 0 : 0.5; const c = this.ac.createDynamicsCompressor(); this.out.connect(c).connect(this.ac.destination); soundWoke(this.ac); }
@@ -42,6 +42,13 @@ export class Sfx {
   splash(v = 1) { this.hiss(900, 0.6, 0.5, 0.5 * v, 0, 0.02, 'lowpass'); this.hiss(3200, 0.8, 0.35, 0.18 * v, 0.04, 0.03); }
   wood(v = 1) { this.tone(520, 380, 0.05, 0.3 * v, 'square'); this.hiss(1300, 2, 0.04, 0.3 * v); }
   steel(v = 1) { this.tone(2100, 2060, 0.16, 0.12 * v, 'square'); this.tone(3170, 3140, 0.1, 0.08 * v, 'square'); }
+  /** A sound that lasts, by its name; `to(0..1)` from the game's own loop. */
+  lasting(id: string) { return new Lasting(id, () => this.out3()); }
+  /** The place a game is in, recorded; until the recording is there, `made`. */
+  place(id: string, v: number, made: () => void) {
+    this.quiet(); const l = this.lasting(id); l.to(v, 1.5); if (l.on) { this.bed = l; return; } made(); const soft = this.bed; let n = 0; clearInterval(this.wait);
+    this.wait = window.setInterval(() => { if (this.bed !== soft || ++n > 40) { clearInterval(this.wait); return; } l.to(v, 1.5); if (l.on) { soft?.stop(); this.bed = l; clearInterval(this.wait); } }, 500);
+  }
   /** The bed under a game: the ocean, a market's murmur. Until `quiet`. */
   ocean(vol = 0.16) {
     this.quiet(); const a = this.ac; if (!a || !this.out) return; const s = this.noise(), f = a.createBiquadFilter(), g = a.createGain(), l = a.createOscillator(), lg = a.createGain();
@@ -57,6 +64,6 @@ export class Sfx {
   roll() { [0, 0.18, 0.27, 0.45, 0.54, 0.63].forEach((t, i) => (i % 3 === 0 ? this.gin(t, 0.8) : this.tan(t, 0.7))); }
   /** The end, by how many cowries. */
   fanfare(n: number) { const D = [[0, 2, 1], [0, 2, 4], [0, 2, 4, 5], [0, 2, 4, 5, 7, 9]][n]; D.forEach((d, i) => this.kora(d, i * 0.13)); if (n > 1) this.roll(); }
-  quiet() { try { this.bed?.stop(); } catch { /* ended */ } this.bed = null; }
+  quiet() { clearInterval(this.wait); try { this.bed?.stop(); } catch { /* ended */ } this.bed = null; }
   dispose() { this.quiet(); this.off(); if (this.ac) soundGone(this.ac); void this.ac?.close(); this.ac = null; }
 }

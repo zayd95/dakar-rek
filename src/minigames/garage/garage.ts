@@ -1,3 +1,4 @@
+import pack from '../sound/packs/garage.json';
 import * as THREE from 'three';
 import './garage.css';
 import type { StageEnv, StageGame } from '../types';
@@ -16,6 +17,8 @@ type Phase = 'jack' | 'loose' | 'off' | 'on' | 'tight' | 'down' | 'go' | 'end';
 interface Nut { m: THREE.Mesh; k: number; off: boolean; done: boolean; fall: number; v: THREE.Vector3 }
 const ARROW = '<svg viewBox="0 0 100 100"><path d="M50 8a42 42 0 0 1 42 42" fill="none" stroke="#ffc52e" stroke-width="7" stroke-linecap="round"/><path d="M80 47l12 14 9-16z" fill="#ffc52e"/></svg>';
 
+/** Its recordings. */
+export const SOUNDS = pack;
 export function garage(env: StageEnv): StageGame {
   const S = new Set3(LOOK, env.quality, 4.5, [0, 0.5, 0]), sfx = env.sfx; buildYard(S.scene);
   const { group: car, hub } = buildCar(); S.scene.add(car);
@@ -116,7 +119,7 @@ export function garage(env: StageEnv): StageGame {
   let tall = false, autoT = 0, first = true; const cam = [0, 0, 0, 0, 0, 0, 0];
   return {
     scene: S.scene, camera: S.camera, exposure: S.exposure,
-    start() { on = true; pt = 1; sfx.murmur(0.05); tell('Le car rapide a crevé. Lève-le !', 2.4); }, update,
+    start() { on = true; pt = 1; sfx.place('garage.bed', 1, () => sfx.murmur(0.05)); tell('Le car rapide a crevé. Lève-le !', 2.4); }, update,
     layout(w, h) { W = w; H = h; tall = h > w; home = tall ? 0.98 : 1.42; if (phase !== 'on' && neu.parent !== hub) neu.position.x = home; S.size(w, h); },
     info: () => ({ t: clockT, step: phase, pumps, nuts: nuts.map(n => +n.k.toFixed(2)), cur, crossErr, badTight, perfect, pts: points, over, nutXY: nuts.map((_, i) => at(nutAt(i))), oldXY: at(old.getWorldPosition(new THREE.Vector3())), newXY: at(neu.getWorldPosition(new THREE.Vector3())), hubXY: at(hub.getWorldPosition(new THREE.Vector3())) }),
     auto() { if (!on || over) return; if ((autoT += 1) % 2) return; if (phase === 'jack') pump(); else if (phase === 'loose') { if (cur < 0) choose(nuts.findIndex(n => !n.off)); else turn(-0.45); } else if (phase === 'off') { S.scene.attach(old); old.position.x -= 0.35; old.position.z = 0.4; held = null; if (old.position.x < -0.6) { travel = 1; setPhase('on'); } } else if (phase === 'on') { held = null; hub.getWorldPosition(V); neu.position.lerp(V.setZ(0.4), 0.4); neu.rotation.set(0, 0, 0); } else if (phase === 'tight') { if (cur < 0) { choose(last < 0 ? 0 : [2, 3, 1, 4].map(d => (last + d) % 5).find(j => !nuts[j].done)!); } else if (nuts[cur].k > 0.8) finishNut(); else turn(0.45); } },

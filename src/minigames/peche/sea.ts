@@ -9,7 +9,7 @@ export class Sea {
   /** The swell: how far it still is from the boat along its way (m, > 0 before it), and how tall. */
   swellAt = -999; swellH = 0;
   readonly way = new THREE.Vector2(0.62, 0.78).normalize();
-  constructor(L: ShowLook, sunDir: THREE.Vector3, low: boolean, hull: { half: number; len: number }) {
+  constructor(L: ShowLook, sunDir: THREE.Vector3, low: boolean, hull: { half: number; len: number }, across = false) {
     const n = low ? 84 : 150, g = new THREE.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) { const f = (v: number) => Math.sign(v) * (Math.abs(v) * 9 + Math.pow(Math.abs(v), 4) * 230); p.setXYZ(i, f(p.getX(i)), 0, f(p.getZ(i))); }
     this.u = { t: { value: 0 }, sw: { value: new THREE.Vector4(999, 0, this.way.x, this.way.y) }, sunDir: { value: sunDir.clone().normalize() }, sunCol: { value: new THREE.Color(L.glow) }, zen: { value: new THREE.Color(L.zenith) }, hor: { value: new THREE.Color(L.horizon) }, haze: { value: new THREE.Color(L.haze) },
@@ -25,8 +25,8 @@ export class Sea {
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
       void main() {
-        float s = clamp(vp.z / hull.y + .5, 0., 1.), hw = (.13 + sin(s * 3.14159) * .94) * hull.x;
-        if (abs(vp.x) < hw * .6 && abs(vp.z) < hull.y * .47) discard;
+        ${across ? 'vec2 hp = vp.zx;' : 'vec2 hp = vp.xz;'} float s = clamp(hp.y / hull.y + .5, 0., 1.), hw = (.13 + sin(s * 3.14159) * .94) * hull.x;
+        if (abs(hp.x) < hw * .82 && abs(hp.y) < hull.y * .47) discard;
         float dist = length(vp - cameraPosition); vec3 v = (cameraPosition - vp) / dist;
         vec2 q = vp.xz; float k = 1. / (1. + dist * .05);
         vec3 n = normalize(vn + k * .42 * vec3(noise(q * 2.3 + t * vec2(.6, .4)) - .5 + .5 * (noise(q * 6.1 - t * .9) - .5), 0., noise(q * 2.3 + 40. - t * vec2(.3, .7)) - .5 + .5 * (noise(q * 6.1 + 9. + t) - .5)));
@@ -37,7 +37,7 @@ export class Sea {
         vec3 body = mix(deep, shallow, clamp(.28 + crest * .9 + ridge * .5, 0., 1.)) + shallow * back * clamp(crest * 1.4 + .15, 0., .8) + hor * .06;
         vec3 c = mix(body, sky, clamp(fr * .92, 0., 1.)) + sunCol * 3.2 * pow(sd, 420.) * k * 3.;
         float fo = noise(q * 3.4 + t * .5) * .6 + noise(q * 9. - t * .8) * .4;
-        float edge = 1. - smoothstep(.0, .55, abs(vp.x) - hw * .7); edge *= step(abs(vp.z), hull.y * .5);
+        float edge = 1. - smoothstep(.0, .55, abs(hp.x) - hw * .7); edge *= step(abs(hp.y), hull.y * .5);
         float foam = smoothstep(.52, .75, fo + edge * .42 - .12) * edge + smoothstep(.62, .95, fo * .95 + smoothstep(.55, 1.25, ridge) * .42) * smoothstep(.5, .95, ridge);
         foam += smoothstep(.72, .9, fo) * smoothstep(.12, .24, crest) * .5;
         c = mix(c, mix(vec3(1.), hor, .35), clamp(foam, 0., 1.) * .85);

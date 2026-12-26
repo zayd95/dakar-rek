@@ -1,3 +1,4 @@
+import { soundsFor } from './sounds';
 import './host.css';
 import type * as THREE from 'three';
 import type { GameCtx, GameModule } from '../game/modules';
@@ -18,9 +19,9 @@ import { loadFolk } from './folk';
  * playground's wall (`openWall`), where a game is played for its own sake.
  */
 const STAGES: Partial<Record<GameId, (low: boolean) => Promise<StageMaker>>> = {
-  peche: () => import('./peche/peche').then(m => m.peche),
-  sandaga: low => Promise.all([import('./sandaga/sandaga'), loadFolk(low)]).then(([m]) => m.sandaga),
-  garage: low => Promise.all([import('./garage/garage'), loadFolk(low)]).then(([m]) => m.garage),
+  peche: low => import('./peche/peche').then(async m => { soundsFor('peche', m.SOUNDS); await m.loadPeche(low); return m.peche; }),
+  sandaga: low => Promise.all([import('./sandaga/sandaga'), loadFolk(low)]).then(([m]) => { soundsFor('sandaga', m.SOUNDS); return m.sandaga; }),
+  garage: low => Promise.all([import('./garage/garage'), loadFolk(low)]).then(([m]) => { soundsFor('garage', m.SOUNDS); return m.garage; }),
 };
 for (const [id, e] of Object.entries(ENTRIES)) STAGES[id] = e.load;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -54,7 +55,7 @@ class MiniGames implements GameModule {
     phoneHooks.openGames = () => this.wall(true);
     // the games of a room of the city: the wall leads there (the marker, then the door: they have their hours)
     const lead = (id: GameId, place: string, name: string, when: string) => { this.world[id] = () => { phoneHooks.markPlace?.(place, GAMES[id].hub, name); ctx.toast(`${name} : ${when}. Le repère t’y emmène.`); }; };
-    lead('dibi', 'pikine:dibiterie:11', 'Dibiterie Chez Pathé', 'au gril, de 11 h à 2 h'); lead('danse', 'almadies:nightclub:12', 'La Vague', 'la piste ouvre la nuit');
+    lead('danse', 'almadies:nightclub:12', 'La Vague', 'la piste ouvre la nuit');
   }
   get open_() { return this.s !== null; }
 

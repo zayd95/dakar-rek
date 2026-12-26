@@ -10,12 +10,14 @@
  * their own level, the drums and the crowd stepping back for a big moment, never more than `VOICES` sounds at once (the least important gives way), and a phone's rules
  * (unlock.ts). Nothing is built during play but one AudioBufferSourceNode a sound: the channels are made once and reused.
  */
-import { MIX, GROUPS, LEAVE, type Group, type Rule } from './mix';
+import { MIX, GROUPS, LEAVE, ALIAS, type Group, type Rule } from './mix';
 
 export interface CueOpts { k?: number; pan?: number; at?: number; me?: boolean; low?: number; /** Metres away; 0 is in your hands. */ dist?: number }
 /** What scripts write: the takes of each event, [start s, length s] in the pack's one file. `mark`: where the file's sync click stands. */
-export interface Pack { file: string; sec: number; mark: number; events: Record<string, readonly (readonly [number, number])[]> }
+export interface Pack { file: string; sec: number; mark: number; events: Record<string, readonly (readonly [number, number])[]>; /** Loops: [start s, period s]; what follows the period in the file is its own beginning again. */ loops?: Record<string, readonly [number, number]> }
 interface Out { ac: AudioContext; out: AudioNode }
+/** A loop that runs: a level 0–1, a speed, left and right. Say `to(0)` rather than stop what comes back within seconds. */
+export interface Loop { to(v: number, over?: number): void; rate(r: number, over?: number): void; pan(p: number): void; stop(over?: number): void }
 interface Channel { g: GainNode; lp: BiquadFilterNode; pan: StereoPannerNode | null; src: AudioBufferSourceNode | null; end: number; prio: number; id: string; to: Group | null }
 
 const VOICES = 22, RATE = 32000;
@@ -24,6 +26,7 @@ const db = (x: number) => 10 ** (x / 20);
 export class SoundLibrary {
   private packs: { pack: Pack; buf: AudioBuffer | null; shift: number; wait: Promise<void> | null }[] = [];
   private where = new Map<string, { p: number; takes: readonly (readonly [number, number])[] }>();
+  private rounds = new Map<string, { p: number; at: number; len: number }>();
   private last = new Map<string, number>(); private lastAt = new Map<string, number>();
   private found = new Map<string, string | null>();
   private o: Out | null = null; private ch: Channel[] = []; private groups = {} as Record<Group, GainNode>; private duckers = {} as Record<Group, GainNode>;
@@ -31,7 +34,7 @@ export class SoundLibrary {
   private vol = 1; private off = false;
   constructor(private readonly get: (file: string) => Promise<ArrayBuffer>, private readonly rnd: () => number = Math.random) {}
 
-  add(pack: Pack) { const p = this.packs.push({ pack, buf: null, shift: 0, wait: null }) - 1; for (const id in pack.events) this.where.set(id, { p, takes: pack.events[id] }); this.found.clear(); }
+  add(pack: Pack) { const p = this.packs.push({ pack, buf: null, shift: 0, wait: null }) - 1; for (const id in pack.events) this.where.set(id, { p, takes: pack.events[id] }); for (const id in pack.loops) this.rounds.set(id, { p, at: pack.loops[id][0], len: pack.loops[id][1] }); this.found.clear(); }
   /** Fetches and decodes what is not there yet. Decoding is the browser's own work, off the game's thread; at 32 kHz a pack holds a third less memory. */
   prepare(ac: AudioContext): Promise<void> {
     return Promise.all(this.packs.map(q => (q.wait ??= (async () => {
@@ -50,7 +53,7 @@ export class SoundLibrary {
   /** An event's takes; `lamb.throw.voice.croc` finds `lamb.throw.voice`, a voice finds its man (`@me`, `@him`). */
   private name(id: string, me: boolean): string | null {
     const key = me ? id : `${id}!`; const f = this.found.get(key); if (f !== undefined) return f;
-    let n: string | null = LEAVE.includes(id) ? null : id; const who = me ? '@me' : '@him';
+    const id0 = ALIAS[id] ?? id; let n: string | null = LEAVE.some(l => id === l || id.startsWith(l + '.')) ? null : id0; const who = me ? '@me' : '@him';
     while (n) { if (this.where.has(n + who)) { n += who; break; } if (this.where.has(n)) break; const c: number = n.lastIndexOf('.'); n = c > 0 ? n.slice(0, c) : null; }
     this.found.set(key, n); return n;
   }
@@ -63,6 +66,19 @@ export class SoundLibrary {
       const g = o.ac.createGain(), lp = o.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.4; const pan = o.ac.createStereoPanner ? o.ac.createStereoPanner() : null;
       lp.connect(g); if (pan) g.connect(pan); this.ch.push({ g, lp, pan, src: null, end: 0, prio: 0, id: '', to: null });
     }
+  }
+  /**
+   * Starts a loop, silent; null when the pack is not there. The ride's engine, wind and tyres live here: start them once at the start line, then only `to` and `rate`, which cost nothing.
+   */
+  loop(id: string, o: Out, into?: AudioNode): Loop | null {
+    const w = this.rounds.get(ALIAS[id] ?? id), q = w && this.packs[w.p]; if (!w || !q?.buf) { if (w) void this.prepare(o.ac); return null; } this.wire(o); const { ac } = o, r = rule(id);
+    const s = ac.createBufferSource(), g = ac.createGain(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null, at = w.at + q.shift, top = db(r.gain); let live = true;
+    s.buffer = q.buf; s.loop = true; s.loopStart = at; s.loopEnd = at + w.len; g.gain.value = 0; s.connect(g); if (pan) g.connect(pan); (pan ?? g).connect(into ?? this.groups[r.group]); s.start(0, at + this.rnd() * w.len);
+    return {
+      to(v, over = 0.08) { if (live) g.gain.setTargetAtTime(v * top, ac.currentTime, over / 3); }, rate(x, over = 0.06) { if (live) s.playbackRate.setTargetAtTime(x, ac.currentTime, over / 3); },
+      pan(p) { if (live && pan) pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, p * 0.7)), ac.currentTime, 0.03); },
+      stop(over = 0.2) { if (!live) return; live = false; g.gain.setTargetAtTime(0, ac.currentTime, over / 3); s.stop(ac.currentTime + over * 2); s.onended = () => { (pan ?? g).disconnect(); }; },
+    };
   }
   /** A group's input, for a loop the game plays itself (drums to `music`, the stands to `crowd`): it then steps back with the rest. */
   group(g: Group, o: Out): AudioNode { this.wire(o); return this.groups[g]; }
@@ -112,7 +128,7 @@ export class SoundLibrary {
   get sounding() { const o = this.o; return o ? this.ch.filter(c => c.end > o.ac.currentTime).length : 0; }
 }
 const rules = new Map<string, Rule>();
-function rule(id: string): Rule { let r = rules.get(id); if (!r) { let n = id; while (!MIX[n] && n.includes('.')) n = n.slice(0, n.lastIndexOf('.')); r = MIX[n] ?? { group: 'fx', gain: -8, prio: 3 }; rules.set(id, r); } return r; }
+function rule(id: string): Rule { let r = rules.get(id); if (!r) { let n = id; while (!MIX[n] && n.includes('.')) n = n.slice(0, n.lastIndexOf('.')); if (!MIX[n]) n = ALIAS[id] ?? id; while (!MIX[n] && n.includes('.')) n = n.slice(0, n.lastIndexOf('.')); r = MIX[n] ?? { group: 'fx', gain: -8, prio: 3 }; rules.set(id, r); } return r; }
 
 /**
  * A loop file written as one period and a tail (the arena's): lays the tail under the head, so `loopEnd = period` turns without a gap or a dip. Do it once, when the file is decoded.

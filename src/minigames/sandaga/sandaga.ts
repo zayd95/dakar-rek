@@ -1,3 +1,4 @@
+import pack from '../sound/packs/sandaga.json';
 import * as THREE from 'three';
 import './sandaga.css';
 import type { StageEnv, StageGame } from '../types';
@@ -21,6 +22,8 @@ interface Fly { o: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; c:
 
 const basketPaint = () => paint(256, 64, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 32; x++) { g.fillStyle = (x + y) % 2 ? '#c98f45' : '#e3b468'; g.fillRect(x * 8, y * 8, 8, 8); } g.fillStyle = 'rgba(180,40,30,.8)'; for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 16, 18); g.lineTo(x + 32, 40); g.fill(); } g.fillStyle = 'rgba(40,20,10,.25)'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1.500); });
 
+/** Its recordings. */
+export const SOUNDS = pack;
 export function sandaga(env: StageEnv): StageGame {
   const low = env.quality === 'low', S = new Set3(LOOK, env.quality, 7, [0, 0, -2]), street = buildStreet(S.scene, low), rnd = env.rnd, sfx = env.sfx;
   // ---- the table: planks on trestles, an oilcloth, a step at the back
@@ -121,7 +124,7 @@ export function sandaga(env: StageEnv): StageGame {
   place(false);
   return {
     scene: S.scene, camera: S.camera, exposure: S.exposure,
-    start() { on = true; sfx.murmur(); tell('La première cliente arrive.', 2); }, update,
+    start() { on = true; sfx.place('sandaga.bed', 1, () => sfx.murmur()); tell('La première cliente arrive.', 2); }, update,
     layout(w, h) { W = w; H = h; tall = h > w; place(tall); slots.splice(0, 3, ...(tall ? [-0.62, 0, 0.62] : [-1.18, 0, 1.18])); if (tall) S.view([0, 2.25, 2.7], [0, 1.3, -0.55], 55); else S.view([0, 1.95, 2.2], [0, 1.1, -0.7], 45); S.size(w, h); },
     info: () => ({ t: clockT, money, tips, served, gone, wrong, streak, clients: clients.map(c => `${c.slot}:${c.state}:${c.patience.toFixed(0)}`) }),
     auto() { if (!on || over || (autoT -= 1) > 0) return; const c = clients.filter(x => x.state === 'wait' && x.t > 0.8).sort((a, b) => a.patience - b.patience)[0]; if (!c) return; const id = [...c.want.keys()].find(k => left(c, k) > 0); if (id) { give(GOODS.findIndex(g => g.id === id)); autoT = 21; } },

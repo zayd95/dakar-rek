@@ -157,6 +157,7 @@ export function lamb(env: StageEnv): StageGame {
   const teach = env.memory.get('n') < 2 ? [
     { t: 'Frappe. Garde le bouton pour armer un gros coup.', ok: () => stat.hits > 2 }, { t: 'Il lève le poing ? Esquive, puis punis.', ok: () => stat.perfect > 0 || f.m[0].habit.slip > 0.6 }, { t: 'Il se protège ? Saisis-le.', ok: () => f.phase === 'clinch' }, { t: 'Pousse puis tire : il penche. Projette du côté doré.', ok: () => stat.thr > 1 } ] : []; let ti = 0;
 
+  let airT = 2;
   const update = (dt: number) => {
     const real = J.real; hype = Math.max(mode === 'fight' ? 0.12 + 0.3 * (1 - f.m[0].vit / 100 * 0.5 - f.m[1].vit / f.m[1].vit0 * 0.5) : 0.1, hype - real * 0.05); const beat = snd.update(real, J.rate, hype); pit.beat = beat; pit.hype(mode === 'idle' || mode === 'card' ? 0.1 : hype); bb = beat;
     if (mode === 'idle' || mode === 'card') { mt += real; orbit = Math.sin(mt * 0.12) * 0.35; f.dist = 1.5; f.beat = beat; A.pose(f, dt); B.pose(f, dt); A.body.bounce = B.body.bounce = 1; shoot(portrait ? 4 : 3.2, mode === 'card' && !portrait ? 1.6 : 0.6, 1.05, portrait ? 0.7 : 1, 38, mt < 0.1 ? 60 : 2); }
@@ -169,6 +170,8 @@ export function lamb(env: StageEnv): StageGame {
       acc += dt * (f.slowEye > 0 ? 0.55 : 1); const w = wish(); const n = Math.min(12, Math.floor(acc / (1 / 120))); for (let i = 0; i < n && !frozen && (f.phase === 'stand' || f.phase === 'clinch' || f.phase === 'teeter' || f.phase === 'break'); i++) { acc -= 1 / 120; f.step(1 / 120, w, brain.think(1 / 120)); if (i === 0) { it.grab = it.slip = false; } } f.beat = beat;
       const was = f.phase; while (evn < f.ev.length) onEv(f.ev[evn++]); void was; if (f.phase === 'clinch' && seen % 2 === 0) seen++; else if (f.phase === 'stand' && seen % 2 === 1) seen++;
       if (mode === 'fight') { A.pose(f, dt); B.pose(f, dt); } A.skin.sweat = Math.min(1, 0.25 + (100 - f.clock) / 70 + 0.3 * A.body.effort); B.skin.sweat = Math.min(1, 0.25 + (100 - f.clock) / 70 + 0.3 * B.body.effort); hud.draw(f, real); if (ti < teach.length) { if (teach[ti].ok()) { ti++; env.sfx.good(ti); hud.tip(null); } else hud.tip(f.phase === 'clinch' && ti < 3 ? teach[3].t : teach[ti].t); }
+      // his own breath, close: how much is left is heard before it is read
+      if ((airT -= dt) <= 0) { const br = f.m[0].breath; airT = br > 55 ? 3 : br > 25 ? 2.3 : 1.7; snd.tell(br > 55 ? 'breath.calm' : br > 25 ? 'breath.work' : 'breath.spent', { k: br > 55 ? 0.4 : br > 25 ? 0.65 : 0.9, me: true }); }
       // drops from who is cut, on the sand they stand on
       if (Math.random() < dt * 1.6) for (const X of both) { const m = f.m[X.id]; if (Math.max(m.eye.L, m.eye.R) > 0.45 && Math.random() < 0.5) { mess.spray(at(X), 0, 0, 1, true, 0.15); } } if (f.phase === 'clinch' && Math.random() < dt * 2.5) mess.dust(f.cx, 0, f.cz, 1, 0.4);
     } else if (mode === 'down' && fl) downStep(dt); else if (mode === 'verdict') { mt += real; f.dist += (1.5 - f.dist) * Math.min(1, real * 3); for (const X of both) { X.pose(f, dt); X.body.hands.wL = X.body.hands.wR = 0; X.body.pose(verdict === X.id ? 'armsUp' : 'tired', 7); X.body.bounce = verdict === X.id ? 1 : 0; } shoot(portrait ? 4.4 : 3.3, 0.4, 1.2, 1.1, 38, 3); if (mt > 3.4) over(verdict, 'time'); }
