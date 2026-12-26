@@ -7,5 +7,5 @@
 .ga-dot { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; box-shadow: 0 0 0 4px var(--sun); pointer-events: none; animation: ga-dot .8s ease-in-out infinite alternate; }
 @keyframes ga-dot { to { scale: 1.35; } }
 .ga-swipe { position: absolute; left: 0; top: 0; padding: 8px 18px 10px; margin: -20px 0 0 -70px; border-radius: 8px; background: var(--sun); color: var(--night); font: 400 21px/1 var(--head); text-transform: uppercase; white-space: nowrap; pointer-events: none; animation: ga-dot .6s ease-in-out infinite alternate; animation-name: ga-swipe; }
-@keyframes ga-swipe { to { translate: 0 6px; } }
+@keyframes ga-swipe { to { scale: 1.07; } }
 .ga-ring[hidden], .ga-arrow[hidden], .ga-dot[hidden], .ga-swipe[hidden] { display: none; }
