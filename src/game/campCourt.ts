@@ -20,18 +20,18 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PitchDims } from './footballSim';
 
-export interface Court { group: THREE.Group; dispose(): void; /** suggested light mood the caller may apply */ mood: { night: boolean; sky?: number; fog?: number } }
+export interface Court { group: THREE.Group; /** The town's windows, lit or not. */ night(on: boolean): void; dispose(): void; /** suggested light mood the caller may apply */ mood: { night: boolean; sky?: number; fog?: number } }
 export const COURT_IDS = ['pikine', 'plateau', 'corniche', 'mermoz', 'almadies'] as const;
 export type CourtId = typeof COURT_IDS[number];
 type Q = 'low' | 'medium' | 'high';
 type Rect = [number, number, number, number];
 
-const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+export const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Geometry gathered by material, merged at the end: every part carries position, normal, uv and a colour. */
-class Kit {
+export class Kit {
   private parts = new Map<string, THREE.BufferGeometry[]>();
   private col = new THREE.Color();
   add(mat: string, g: THREE.BufferGeometry, color = 0xffffff): this {
@@ -49,7 +49,8 @@ class Kit {
   /** A box standing on `y`, turned `ry` round the vertical. `tile` (m): its side faces' UVs repeat every `tile` metres (facades). */
   box(mat: string, w: number, h: number, d: number, x: number, y: number, z: number, color = 0xffffff, ry = 0, tile = 0) {
     const g = new THREE.BoxGeometry(w, h, d);
-    if (tile) { const uv = g.getAttribute('uv'); for (let i = 0; i < 24; i++) { const f = i >> 2; if (f === 2 || f === 3) uv.setXY(i, 0.04, 0.04); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round((f < 2 ? d : w) / tile)), uv.getY(i) * Math.max(1, Math.round(h / tile))); } }
+    if (tile) { const uv = g.getAttribute('uv'), ou = Math.floor(Math.abs(x * 3.7 + z)) % 4, ov = Math.floor(Math.abs(z * 2.3 - x)) % 4;   // (each house starts on another bay)
+      for (let i = 0; i < 24; i++) { const f = i >> 2; if (f === 2 || f === 3) uv.setXY(i, 0.04, 0.04); else uv.setXY(i, uv.getX(i) * Math.max(1, Math.round((f < 2 ? d : w) / tile)) + ou, uv.getY(i) * Math.max(1, Math.round(h / tile)) + ov); } }
     if (ry) g.rotateY(ry);
     return this.add(mat, g.translate(x, y + h / 2, z), color);
   }
@@ -180,16 +181,48 @@ function artTexture(px: number): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-function tileTexture(kind: 'facade' | 'link' | 'net' | 'grain' | 'tin'): THREE.CanvasTexture {
+export function tileTexture(kind: 'link' | 'net' | 'grain' | 'tin'): THREE.CanvasTexture {
   const S = kind === 'grain' ? 128 : 64, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!, r = rng(S + kind.length);
-  if (kind === 'facade') { g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.fillStyle = 'rgba(0,0,0,.07)'; g.fillRect(0, S - 3, S, 3); g.fillStyle = '#39434d'; g.fillRect(16, 14, 32, 30); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(16, 14, 32, 5); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(12, 44, 40, 3); }
-  else if (kind === 'link') { g.clearRect(0, 0, S, S); g.strokeStyle = '#d5d8da'; g.lineWidth = 4.5; for (const o of [-S, 0, S]) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o + S, S); g.stroke(); g.beginPath(); g.moveTo(o + S, 0); g.lineTo(o, S); g.stroke(); } }
+  if (kind === 'link') { g.clearRect(0, 0, S, S); g.strokeStyle = '#d5d8da'; g.lineWidth = 4.5; for (const o of [-S, 0, S]) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o + S, S); g.stroke(); g.beginPath(); g.moveTo(o + S, 0); g.lineTo(o, S); g.stroke(); } }
   else if (kind === 'net') { g.clearRect(0, 0, S, S); g.fillStyle = '#fff'; g.fillRect(0, 0, S, 7); g.fillRect(0, 0, 7, S); }
   else if (kind === 'tin') { for (let x = 0; x < S; x += 8) { const gr = g.createLinearGradient(x, 0, x + 8, 0); gr.addColorStop(0, '#e8e8e8'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#bdbdbd'); g.fillStyle = gr; g.fillRect(x, 0, 8, S); } for (let n = 0; n < 10; n++) { g.fillStyle = 'rgba(120,70,30,.16)'; g.fillRect(r() * S, r() * S, 6 + r() * 14, 3 + r() * 8); } }
   else { g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); for (let n = 0; n < 900; n++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.035)' : 'rgba(0,0,0,.012)'; g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2); } for (let n = 0; n < 12; n++) { g.fillStyle = 'rgba(0,0,0,.02)'; g.beginPath(); g.ellipse(r() * S, r() * S, 6 + r() * 16, 4 + r() * 9, r() * 3, 0, 7); g.fill(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   if (kind === 'net') t.magFilter = THREE.NearestFilter;
   return t;
+}
+
+/**
+ * A town's walls: sixteen bays (4 × 4) of windows as Dakar has them — shutters, a balcony with its washing, an air conditioner, claustra blocks, a curtain in the
+ * wind, a closed blind — drawn on white (the wall's paint is the vertex colour). `lit`: the same bays at night, only what shines. One box face's UVs run
+ * over whole bays (`Kit.box` tile), the texture repeats every four: neighbours differ, no two houses line up.
+ */
+export function facadeTexture(lit: boolean, px = 128): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = px * 4; const g = c.getContext('2d')!, r = rng(4242), u = px / 64;
+  g.fillStyle = lit ? '#000' : '#fff'; g.fillRect(0, 0, px * 4, px * 4);
+  const SHUT = ['#2f6f8f', '#7a4a2c', '#2f7a55', '#a8432f', '#e9e2d2', '#35506e'], WARM = ['#ffcf7a', '#ffdf9e', '#ffb95c', '#bfe0ff', '#ffe9c0'];
+  for (let i = 0; i < 16; i++) {
+    const X = (i % 4) * px, Y = Math.floor(i / 4) * px, R = (x: number, y: number, w: number, h: number, f: string) => { g.fillStyle = f; g.fillRect(X + x * u, Y + y * u, w * u, h * u); };
+    const kind = [0, 1, 2, 0, 3, 0, 1, 4, 0, 2, 5, 1, 2, 0, 4, 3][i], sh = SHUT[Math.floor(r() * 6)], on = [1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0][i], warm = WARM[Math.floor(r() * 5)];
+    if (lit) { if (on) { const w = kind === 1 ? 26 : 22, x = 32 - w / 2; R(x, 15, w, kind === 1 ? 34 : 24, warm); g.globalAlpha = 0.55; R(x, 15, w, 7, '#000'); g.globalAlpha = 1; R(31, 15, 2, kind === 1 ? 34 : 24, '#000'); if (kind === 1) R(12, 38, 40, 2, '#000'); } continue; }
+    // stains under the sills, the slab's line
+    R(0, 61, 64, 3, 'rgba(60,45,30,.16)'); const gr = g.createLinearGradient(0, Y + 44 * u, 0, Y + 62 * u); gr.addColorStop(0, 'rgba(70,50,30,.13)'); gr.addColorStop(1, 'rgba(70,50,30,0)'); g.fillStyle = gr; g.fillRect(X + 16 * u, Y + 44 * u, (10 + r() * 22) * u, 18 * u);
+    const glass = (x: number, y: number, w: number, h: number) => { R(x - 2, y - 2, w + 4, h + 4, 'rgba(90,70,50,.35)'); R(x, y, w, h, '#2c3742'); R(x, y, w, h * 0.32, '#4f6474'); R(x + w / 2 - 0.8, y, 1.6, h, '#d9d3c4'); };
+    if (kind === 0) { glass(21, 15, 22, 24); R(11, 14, 9, 26, sh); R(44, 14, 9, 26, sh); for (let n = 0; n < 6; n++) { R(12, 17 + n * 4, 7, 1, 'rgba(0,0,0,.25)'); R(45, 17 + n * 4, 7, 1, 'rgba(0,0,0,.25)'); } R(18, 40, 28, 2.5, 'rgba(0,0,0,.22)'); }
+    else if (kind === 1) { glass(19, 15, 26, 34); R(8, 49, 48, 4, 'rgba(0,0,0,.28)'); R(9, 37, 46, 1.6, '#3d4a52'); for (let n = 0; n < 12; n++) R(10 + n * 4, 37, 1.1, 12, '#3d4a52'); R(12, 38, 9, 9, ['#c8302a', '#e9b23a', '#2f6fb3', '#f3ead6'][i % 4]); }
+    else if (kind === 2) { glass(20, 15, 24, 24); R(20, 15, 10, 24, ['#e6c27a', '#c98f9a', '#8fb7a8'][i % 3]); R(18, 40, 28, 2.5, 'rgba(0,0,0,.22)'); }
+    else if (kind === 3) { glass(12, 16, 20, 22); R(38, 28, 17, 11, '#e4e2da'); R(40, 30, 9, 7, '#9aa0a2'); R(38, 39, 17, 1.5, 'rgba(0,0,0,.35)'); R(45, 40, 1.4, 16, 'rgba(70,60,50,.35)'); }
+    else if (kind === 4) { for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) { R(17 + a * 6, 13 + b * 6, 4.6, 4.6, '#5b5348'); R(17 + a * 6, 13 + b * 6, 4.6, 1.4, '#3a342c'); } }
+    else { R(20, 15, 24, 24, '#c9c2b2'); for (let n = 0; n < 8; n++) R(20, 16 + n * 3, 24, 1, 'rgba(0,0,0,.2)'); R(18, 40, 28, 2.5, 'rgba(0,0,0,.22)'); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.repeat.set(0.25, 0.25);
+  return t;
+}
+/** The walls' material, and its night: `night(on)` lights the windows. */
+export function facadeMaterial(low: boolean): { mat: THREE.MeshLambertMaterial; dispose(): void; night(on: boolean): void } {
+  const day = facadeTexture(false, low ? 64 : 128), lit = facadeTexture(true, low ? 32 : 64);
+  const mat = new THREE.MeshLambertMaterial({ map: day, vertexColors: true, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: 0 });
+  return { mat, night(on) { mat.emissiveIntensity = on ? 1.5 : 0; }, dispose() { day.dispose(); lit.dispose(); mat.dispose(); } };
 }
 
 // ---------------------------------------------------------------------------------------------------------------- shared pieces
@@ -206,7 +239,7 @@ function goals(k: Kit, P: PitchDims, y: number) {
     for (const z of [zl, zr]) q([0, 0, z], [n, 0, z], [n, bk, z], [0, br, z], n, br);
   }
 }
-function palm(k: Kit, x: number, z: number, h: number, r: () => number, y = 0) {
+export function palm(k: Kit, x: number, z: number, h: number, r: () => number, y = 0) {
   const lean = (r() - 0.5) * 1.6, dir = r() * 6.28, lx = Math.sin(dir) * lean, lz = Math.cos(dir) * lean;
   let px = x, pz = z, py = y; const n = 4;
   for (let i = 0; i < n; i++) { const t = (i + 1) / n, nx = x + lx * t * t, nz = z + lz * t * t, ny = y + h * t; k.tube('flat', [px, py, pz], [nx, ny, nz], 0.2 - 0.07 * t, 0x8a735a, 6); px = nx; pz = nz; py = ny; }
@@ -219,7 +252,7 @@ function palm(k: Kit, x: number, z: number, h: number, r: () => number, y = 0) {
   }
   k.blob('flat', 0.32, 0.3, 0.32, px, py - 0.1, pz, 0x6a5a3a, 0);
 }
-function tree(k: Kit, x: number, z: number, kind: 'neem' | 'baobab', r: () => number) {
+export function tree(k: Kit, x: number, z: number, kind: 'neem' | 'baobab', r: () => number) {
   if (kind === 'neem') {
     k.cyl('flat', 0.22, 0.34, 3.2, x, 0, z, 0x6b5138, 7);
     for (let i = 0; i < 5; i++) k.blob('flat', 2 + r() * 1.2, 1.3 + r() * 0.6, 2 + r() * 1.2, x + (r() - 0.5) * 2.6, 4 + r() * 1.6, z + (r() - 0.5) * 2.6, i % 2 ? 0x3f7a3c : 0x4b8a44);
@@ -229,21 +262,21 @@ function tree(k: Kit, x: number, z: number, kind: 'neem' | 'baobab', r: () => nu
   }
 }
 /** A house: a body (windows tile on it), a tin roof a little askew, a door. */
-function house(k: Kit, x: number, z: number, w: number, d: number, h: number, col: number, roof: number, ry: number, door: -1 | 1 | 0 = 0) {
+export function house(k: Kit, x: number, z: number, w: number, d: number, h: number, col: number, roof: number, ry: number, door: -1 | 1 | 0 = 0) {
   k.box('facade', w, h, d, x, 0, z, col, ry, 3);
   const g = new THREE.BoxGeometry(w + 0.7, 0.12, d + 0.7); const uv = g.getAttribute('uv'); for (let i = 0; i < 24; i++) uv.setXY(i, uv.getX(i) * w / 1.6, uv.getY(i));
   g.rotateZ(0.07).rotateY(ry).translate(x, h + 0.22, z); k.add('tin', g, roof);
   if (door) k.box('flat', 0.95, 2, 0.08, x + Math.sin(ry) * 0, 0, z + door * (d / 2 + 0.03), 0x2f5d7a, ry);
 }
 /** A floodlight mast: the pole, a head of lamps turned to (tx, tz). */
-function mast(k: Kit, x: number, z: number, h: number, tx: number, tz: number, led = false) {
+export function mast(k: Kit, x: number, z: number, h: number, tx: number, tz: number, led = false) {
   k.cyl('flat', 0.09, 0.14, h, x, 0, z, 0x6d7278, 6);
   const a = Math.atan2(tx - x, tz - z);
   k.box('flat', led ? 1.5 : 1.2, led ? 0.5 : 0.7, 0.16, x, h - 0.1, z, 0x3a3e44, a);
   k.box('glow', led ? 1.36 : 1.0, led ? 0.36 : 0.5, 0.06, x + Math.sin(a) * 0.1, h - 0.03, z + Math.cos(a) * 0.1, 0xffffff, a);
 }
 /** Far silhouettes all round (hazed by `haze`), none in `skip`. */
-function skyline(k: Kit, r: () => number, n: number, r0: number, r1: number, h0: number, h1: number, cols: number[], skip: (x: number, z: number) => boolean) {
+export function skyline(k: Kit, r: () => number, n: number, r0: number, r1: number, h0: number, h1: number, cols: number[], skip: (x: number, z: number) => boolean) {
   for (let i = 0; i < n; i++) {
     const a = (i + r() * 0.8) / n * 6.283, R = r0 + r() * (r1 - r0), x = Math.sin(a) * R * 1.25, z = Math.cos(a) * R;
     if (skip(x, z)) continue;
@@ -433,7 +466,7 @@ export function buildCourt(id: string, P: PitchDims, cx: number, cz: number, qua
   const tex = (t: THREE.CanvasTexture) => keep(t);
   mesh('grain', new THREE.MeshLambertMaterial({ map: tex(tileTexture('grain')), vertexColors: true }));
   mesh('flat', new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
-  mesh('facade', new THREE.MeshLambertMaterial({ map: tex(tileTexture('facade')), vertexColors: true }), true);
+  const walls = keep(facadeMaterial(low)); mesh('facade', walls.mat, true);
   mesh('tin', new THREE.MeshLambertMaterial({ map: tex(tileTexture('tin')), vertexColors: true }), true);
   const art = tex(artTexture(px));
   mesh('art', new THREE.MeshLambertMaterial({ map: art }));
@@ -444,12 +477,8 @@ export function buildCourt(id: string, P: PitchDims, cx: number, cz: number, qua
   mesh('mesh', new THREE.MeshLambertMaterial({ color: 0xdfe4e8, map: tex(tileTexture('net')), transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.55 }), false, 2);
   mesh('glow', new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   mesh('water', new THREE.MeshStandardMaterial({ color: cid === 'corniche' ? 0x2f7f92 : 0x2a8fa6, roughness: 0.22, metalness: 0.35 }));
-  // the court's own light: a warm fill by day; at night the masts' light from above (the caller dims its sun: mood.night)
-  if (mood.night) {
-    const fill = new THREE.HemisphereLight(0xdfe9ff, 0x2a4a34, 1.15); fill.name = 'camp_court_fill'; group.add(fill);
-    const lamp = new THREE.DirectionalLight(0xeaf2ff, 1.5); lamp.name = 'camp_court_lamps'; lamp.position.set(4, 30, 10); lamp.target.position.set(0, 0, 0); group.add(lamp, lamp.target);
-  } else { const fill = new THREE.HemisphereLight(0xfff1dc, L.around, cid === 'corniche' ? 0.5 : 0.4); fill.name = 'camp_court_fill'; group.add(fill); }
-  return { group, mood, dispose() { group.removeFromParent(); for (const d of disp) d.dispose(); } };
+  // (its light is the match's: src/minigames/showLight.ts)
+  return { group, mood, night: on => { walls.night(on); }, dispose() { group.removeFromParent(); for (const d of disp) d.dispose(); } };
 }
 
 /**

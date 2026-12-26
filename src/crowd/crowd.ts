@@ -7,7 +7,7 @@ import {
   Excitement, FIDGETS, REACTIONS, armDirs, calm, easePose, handLocal, offer, plan, poseFor, restState, standingFor, step,
   type Fidget, type Mood, type ReactState, type ReactionKind, type RigPose,
 } from './reactions';
-import { RIG_ATTRS, crowdClock, figureGeometry, flagGeometry, flagMaterial, rigMaterial, tickClock, type FigureKind, type RigAttr } from './rig';
+import { RIG_ATTRS, crowdClock, figureGeometry, flagGeometry, flagMaterial, rigMaterial, tickClock, type FigureKind, type RigAttr, ROBE } from './rig';
 import { defaultLook, headShape, printCode, type CrowdLook } from './looks';
 export { defaultLook, type CrowdLook } from './looks';
 
@@ -260,7 +260,7 @@ export class Crowd {
         standing, pose, target: poseFor(null, standing), easing: false, lod: 0, matrix: new Float32Array(16), body: null,
         mood: 'rest', bpm: 120, i: this.members.length, scale: look.height ?? (look.style === 'dress' ? 0.93 : 0.95) + R() * 0.09,
         fidget: null, fidgetLeft: 0, flag: null,
-        head: head.colour, code: printCode(look), crown: head.crown, brim: head.brim, build: look.build ?? 1,
+        head: head.colour, code: printCode(look) + (look.style === 'boubou' || look.style === 'dress' ? ROBE : 0), crown: head.crown, brim: head.brim, build: look.build ?? 1,
         parent: null, kids: [], bk: null, bi: -1, blob: -1, moved: false,
       };
       this.place(m);

@@ -1,6 +1,7 @@
 import type { HubId } from '../core/types';
 import * as THREE from 'three';
 import type { PitchDims } from './footballSim';
+import { facadeMaterial, house, Kit, palm, skyline, tileTexture, tree } from './campCourt';
 
 /**
  * Grand Camp's ground: a Navétanes stadium (« stade de quartier ») built for the format's pitch — 7 a side on 60 × 40 m, 11 a side on 100 × 64 m —
@@ -30,10 +31,10 @@ export interface StadiumStyle {
 }
 export const STADIUMS: Record<HubId, StadiumStyle> = {
   pikine: { name: 'Stade de Pikine', surface: 'sand', stripes: ['#c9a46a', '#c19c62'], ground: 0xb48a56, wall: 0xd9b98a, band: [0xc8302a, 0xe8d6b4], steps: [0xb5a58d, 0xa59680], sides: [true, true], beyond: 'houses' },
-  corniche: { name: 'Stade de la Corniche', surface: 'grass', stripes: ['#3f8a3a', '#46933f'], ground: 0xd8c690, wall: 0xf2f0ea, band: [0x1f6fb3, 0xf2f0ea], steps: [0xc9c4ba, 0xbab5ab], sides: [true, false], beyond: 'sea' },
-  plateau: { name: 'Stade du Plateau', surface: 'grass', stripes: ['#3a8236', '#428c3d'], ground: 0xbcb4a2, wall: 0xb9bcc0, band: [0x2b2f3a, 0xd6d2c8], steps: [0xa9aaa8, 0x9a9b99], sides: [true, true], beyond: 'towers' },
-  mermoz: { name: 'Stade de Mermoz', surface: 'grass', stripes: ['#2f9a46', '#37a44e'], ground: 0xd8c49a, wall: 0xe8eef4, band: [0x2f6fb3, 0xe8eef4], steps: [0xc3c8cf, 0xb4b9c0], sides: [true, true], beyond: 'houses' },
-  almadies: { name: 'Stade des Almadies', surface: 'grass', stripes: ['#45913c', '#4d9a44'], ground: 0xe3d3a3, wall: 0xf3ead3, band: [0x1a7a3c, 0xf3ead3], steps: [0xd6ccb6, 0xc8bea8], sides: [false, true], beyond: 'palms' },
+  corniche: { name: 'Stade de la Corniche', surface: 'grass', stripes: ['#5c9a3f', '#6aa648'], ground: 0xd8c690, wall: 0xf2f0ea, band: [0x1f6fb3, 0xf2f0ea], steps: [0xc9c4ba, 0xbab5ab], sides: [true, false], beyond: 'sea' },
+  plateau: { name: 'Stade du Plateau', surface: 'grass', stripes: ['#56903d', '#639c46'], ground: 0xbcb4a2, wall: 0xb9bcc0, band: [0x2b2f3a, 0xd6d2c8], steps: [0xa9aaa8, 0x9a9b99], sides: [true, true], beyond: 'towers' },
+  mermoz: { name: 'Stade de Mermoz', surface: 'grass', stripes: ['#4f9a48', '#5da652'], ground: 0xd8c49a, wall: 0xe8eef4, band: [0x2f6fb3, 0xe8eef4], steps: [0xc3c8cf, 0xb4b9c0], sides: [true, true], beyond: 'houses' },
+  almadies: { name: 'Stade des Almadies', surface: 'grass', stripes: ['#669e42', '#74aa4c'], ground: 0xe3d3a3, wall: 0xf3ead3, band: [0x1a7a3c, 0xf3ead3], steps: [0xd6ccb6, 0xc8bea8], sides: [false, true], beyond: 'palms' },
 };
 
 const BOARDS = ['ASC JÀMM', 'NAVÉTANES', 'THIÉBOU JËN CHEZ FATOU', 'QUINCAILLERIE NDIAYE', 'TAXI BAGGAGE', 'ASC DIAMONO', 'BOUTIQUE SERIGNE', 'GARAGE MODOU', 'CRÉDIT TÉLÉPHONE', 'SÀMM SA MBIR'];
@@ -48,6 +49,13 @@ function grassTexture(P: PitchDims, ppm: number, st: StadiumStyle): THREE.Canvas
   const n = 12, sw = (2 * P.hx) / n;
   g.fillStyle = st.stripes[0]; g.fillRect(0, 0, W, H);
   for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? st.stripes[0] : st.stripes[1]; g.fillRect(X(-P.hx + i * sw), Z(-P.hz), sw * ppm + 1, 2 * P.hz * ppm); }
+  // the ground lives: tufts and dry patches everywhere, the earth showing where the play is (the goalmouths, the centre, the touchline's walkers)
+  const rn = mulberry(911), sandy = st.surface === 'sand', DRY = sandy ? ['#b58a50', '#dcbc86', '#a87d45'] : ['#8aa04a', '#3f7a33', '#a9a558'];
+  for (let i = 0, k = Math.round(W * H / 900); i < k; i++) { g.globalAlpha = 0.05 + rn() * 0.1; g.fillStyle = DRY[i % 3]; const q = (0.1 + rn() * 0.35) * ppm; g.fillRect(rn() * W, rn() * H, q, q * (0.4 + rn() * 0.5)); }
+  for (let i = 0; i < 46; i++) { g.globalAlpha = 0.05 + rn() * 0.06; g.fillStyle = DRY[(i * 2) % 3]; g.beginPath(); g.ellipse(rn() * W, rn() * H, (2 + rn() * 6) * ppm, (1 + rn() * 3) * ppm, rn() * 3, 0, 7); g.fill(); }
+  const worn = (x: number, z: number, rx: number, rz: number, a: number) => { for (let i = 0; i < 26; i++) { g.globalAlpha = a * (0.3 + rn() * 0.7); g.fillStyle = sandy ? '#a97b43' : i % 3 ? '#b99a62' : '#9c8a4e'; g.beginPath(); g.ellipse(X(x + (rn() - 0.5) * rx), Z(z + (rn() - 0.5) * rz), (0.4 + rn() * rx * 0.22) * ppm, (0.4 + rn() * rz * 0.18) * ppm, rn() * 3, 0, 7); g.fill(); } };
+  worn(0, 0, 7, 5, 0.12); for (const e of [-1, 1]) { worn(e * (P.hx - 2.4), 0, 5, P.post * 2.6, 0.2); worn(e * (P.hx - 9), 0, 4, 6, 0.08); worn(0, e * (P.hz + 0.6), P.hx * 1.4, 1.6, 0.1); }
+  g.globalAlpha = 1;
   // the run-off beyond the lines, a little worn
   g.fillStyle = 'rgba(120,100,60,0.18)';
   g.fillRect(0, 0, W, Z(-P.hz) - 1); g.fillRect(0, Z(P.hz) + 1, W, H - Z(P.hz)); g.fillRect(0, 0, X(-P.hx) - 1, H); g.fillRect(X(P.hx) + 1, 0, W - X(P.hx), H);
@@ -115,6 +123,8 @@ function mergeAll(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 export interface Stadium {
+  /** The town's windows, lit or not. */
+  night(on: boolean): void;
   group: THREE.Group;
   /** The nets' mesh (pushed out by a goal: src/game/grandCamp.ts netHit) and where the terraces' steps are (for the people on them). */
   nets: THREE.Mesh;
@@ -206,29 +216,60 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
     // behind each goal, a high wall of breeze block (the balls stay in)
     L.push({ x: side * (wallX + 6), y: 2.2, z: 0, w: 0.4, h: 4.2, d: 2 * wallZ + 12, c: st.wall });
   }
-  // the floodlights: four masts at the corners
+  // the floodlights: four masts at the corners, each a frame of lamps turned to the centre
+  const r = mulberry(7 + Math.round(P.hx) + st.name.length), K = new Kit(), low = quality === 'low';
   const mastH = P.hx >= 45 ? 22 : 16;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    L.push({ x: sx * (P.hx * 0.75), y: mastH / 2, z: sz * (wallZ + 6.5), w: 0.45, h: mastH, d: 0.45, c: 0x7d8288 });
-    L.push({ x: sx * (P.hx * 0.75), y: mastH + 0.9, z: sz * (wallZ + 6.5), w: 3.2, h: 1.8, d: 0.4, c: 0xdfe3e6 });
+    const x = sx * (P.hx * 0.75), z = sz * (wallZ + 6.5), a = Math.atan2(-x, -z), px = Math.cos(a), pz = -Math.sin(a);
+    for (const o of [-0.35, 0.35]) K.cyl('flat', 0.08, 0.16, mastH, x + px * o, 0.1, z + pz * o, 0x8b9096, 5);
+    for (let y = 2; y < mastH; y += 2.4) K.box('flat', 0.7, 0.06, 0.06, x, y, z, 0x8b9096, a);
+    K.box('flat', 4.2, 2.4, 0.16, x, mastH - 0.2, z, 0x4a4f56, a);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const o = (i - 1.5) * 1.02; K.box('glow', 0.84, 0.92, 0.1, x + px * o + Math.sin(a) * 0.14, mastH + 0.02 + j * 1.12, z + pz * o + Math.cos(a) * 0.14, 0xffffff, a); }
   }
-  // beyond: the district's own skyline — low houses, the Plateau's towers, the Corniche's and the Almadies' ocean, palms
-  const r = mulberry(7 + Math.round(P.hx) + st.name.length);
-  const nB = quality === 'low' ? 18 : 34;
-  for (let i = 0; i < nB; i++) {
-    const side = i % 2 ? 1 : -1;
-    if ((st.beyond === 'sea' || st.beyond === 'palms') && side > 0) continue;                        // (the sea side: open)
-    const along = (r() - 0.5) * (2 * P.ex + 60), out = wallZ + 16 + r() * 22, tall = st.beyond === 'towers' ? 14 + r() * 26 : 3 + r() * 5;
-    const w = st.beyond === 'towers' ? 9 + r() * 10 : 6 + r() * 9, d = 6 + r() * 6;
-    L.push({ x: along, y: tall / 2 + 0.1, z: side * out, w, h: tall, d, c: [0xd9a47c, 0xe3c9a6, 0x9db3cf, 0xe58aa0, 0xd9d2c4, 0x8fcf9a, 0xc7d5df][i % 7] });
+  // over the middle of each stand, a sunshade of tin on posts, its edge painted in the ground's colours
+  for (const side of [-1, 1] as const) {
+    if (!st.sides[side < 0 ? 0 : 1]) continue;
+    const zb = side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.1), zf = side * (P.ez + TERRACE.from + 1.1), W = len * 0.42, x0 = E.kind === 'tunnel' && E.side === side ? E.x + E.half + 1 : -W / 2, yb = 6.4, yf = 5.7;
+    for (let x = x0; x <= x0 + W + 0.01; x += W / 5) K.cyl('flat', 0.07, 0.07, yb, x, 0.1, zb, 0x6d7278, 5);
+    K.quad('tin', [x0, yf, zf], [x0 + W, yf, zf], [x0 + W, yb, zb], [x0, yb, zb], 0xd9d4c8, [0, 0, W / 1.6, 1]);
+    for (let i = 0, n = Math.round(W / 1.4); i < n; i++) K.box('flat', W / n, 0.42, 0.06, x0 + (i + 0.5) * W / n, yf - 0.4, zf, [st.band[0], 0xf4c542, st.band[1]][i % 3]);
+    // the supporters' banners on the back wall, painted by hand: the ASC's colours in lozenges and stripes
+    for (let i = 0, n = P.hx >= 45 ? 8 : 5; i < n; i++) {
+      const x = -len / 2 + (i + 0.5) * len / n, w = len / n * 0.62; if (E.side === side && E.kind === 'tunnel' && Math.abs(x - E.x) < E.half + w / 2 + 0.6) continue;
+      const zz = side * (P.ez + TERRACE.from + TERRACE.steps * TERRACE.tread + 0.03), y = TERRACE.steps * TERRACE.rise + 0.55, C = [[0x1a9d54, 0xf4c542, 0xd9322b], [0xf3ead6, 0xc8302a, 0xf3ead6], [0x1f5fa8, 0xf4c542, 0x1f5fa8], [0x1c1c1f, 0xe9b23a, 0x1c1c1f]][(i + (side > 0 ? 2 : 0)) % 4];
+      for (let j = 0; j < 3; j++) K.box('flat', w / 3, 0.95, 0.03, x + (j - 1) * w / 3, y, zz, C[j]);
+    }
   }
-  if (st.beyond === 'palms') for (let i = 0; i < 14; i++) {
-    const x = (r() - 0.5) * (2 * P.ex + 30), z = wallZ + 8 + r() * 10, h = 7 + r() * 4;
-    L.push({ x, y: h / 2, z, w: 0.35, h, d: 0.35, c: 0x8a6a48 }); L.push({ x, y: h + 0.2, z, w: 4, h: 0.5, d: 4, c: 0x3f8a3a });
+  // beyond: the district itself, the same town as round the street pitches (src/game/campCourt.ts)
+  const seaSide = st.beyond === 'sea' || st.beyond === 'palms';
+  const TOWN = [0xd9b98a, 0xe6d3ad, 0xc98f62, 0xb9c7c4, 0xe2c08a, 0xd7a57a, 0xcfd3c0, 0xe8dcc0], ROOF = [0xb9b4aa, 0x9c8f80, 0xa8623c, 0xc8c2b6];
+  const far = (z: number) => wallZ + 13 + z, spread = 2 * P.ex + 90;
+  for (const side of [-1, 1]) {
+    if (seaSide && side > 0) continue;
+    for (let row = 0; row < (low ? 2 : 4); row++) for (let x = -spread / 2, i = row; x < spread / 2; i++) {
+      const w = 7 + r() * 6, d = 7 + r() * 4, tall = st.beyond === 'towers' ? 9 + r() * r() * 26 + row * 3 : 3.2 + (i % 3 === 1 ? 3 : 0) + r() * 1.5 + row * 0.8, z = side * far(4 + row * 13 + r() * 3);
+      if (st.beyond === 'towers') K.box('facade', w, tall, d, x + w / 2, 0, z, [0xe8dfca, 0xcfd6da, 0xd9b98a, 0xf0ead8, 0xbfc8cc][i % 5], (r() - 0.5) * 0.04, 3);
+      else house(K, x + w / 2, z, w, d, tall, TOWN[i % 8], ROOF[i % 4], (r() - 0.5) * 0.1, side < 0 ? 1 : -1);
+      x += w + 0.8 + r() * (row ? 5 : 2.5);
+    }
+    // the mosque's minaret over the roofs, its lantern lit; a baobab, neems
+    const mx = side * (P.ex * 0.45), mz = side * far(24);
+    K.box('flat', 3, 17, 3, mx, 0, mz, 0xf0e8d6); K.box('flat', 3.6, 0.5, 3.6, mx, 17, mz, 0x2f7a55); K.box('flat', 2.1, 5, 2.1, mx, 17.5, mz, 0xf4eddd); K.box('glow', 2.15, 0.5, 2.15, mx, 21.3, mz, 0xffdf9e);
+    K.blob('flat', 1.5, 1.7, 1.5, mx, 23.3, mz, 0x2f7a55); K.cyl('flat', 0.05, 0.08, 1.6, mx, 24.8, mz, 0xe9b23a, 5);
+    tree(K, -side * (P.ex * 0.7), side * (wallZ + 11), 'baobab', r);
+    for (let i = 0; i < (low ? 2 : 5); i++) tree(K, (r() - 0.5) * spread * 0.8, side * (wallZ + 10 + r() * 3), 'neem', r);
   }
-  if (st.beyond === 'sea' || st.beyond === 'palms') {
-    const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(900, 320).rotateX(-Math.PI / 2)), keep(new THREE.MeshLambertMaterial({ color: 0x2f7fb0 })));
-    sea.position.set(0, 0.13, wallZ + 190); g.add(sea);
+  for (const e of [-1, 1]) for (let i = 0; i < (low ? 4 : 9); i++) house(K, e * (wallX + 16 + (i % 3) * 13 + r() * 3), (Math.floor(i / 3) - 1) * 17 + r() * 4 - (seaSide ? 9 : 0), 8 + r() * 4, 8 + r() * 4, 3.4 + r() * 3.4, TOWN[(i * 3 + 1) % 8], ROOF[i % 4], Math.PI / 2 + (r() - 0.5) * 0.1);
+  if (seaSide) for (let i = 0; i < (low ? 8 : 16); i++) palm(K, (r() - 0.5) * (2 * P.ex + 40), wallZ + 6 + r() * 9, 7 + r() * 4, r);
+  if (st.beyond === 'towers') skyline(K, r, low ? 14 : 26, 120, 190, 14, 60, [0xcfd6da, 0xe8dfca, 0xbfc8cc], () => false);
+  if (seaSide) {
+    const sea = new THREE.Mesh(keep(new THREE.PlaneGeometry(900, 420).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ color: 0x1f7f9c, roughness: 0.28, metalness: 0.25 })));
+    sea.position.set(0, 0.13, wallZ + 18 + 210); g.add(sea);
+  }
+  const walls = keep(facadeMaterial(low)), tinT = keep(tileTexture('tin'));
+  for (const [key, mat, cast] of [['flat', new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true], ['facade', walls.mat, false], ['tin', new THREE.MeshLambertMaterial({ vertexColors: true, map: tinT, side: THREE.DoubleSide }), true], ['glow', new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false]] as const) {
+    const geo = K.build(key); if (!geo) { mat.dispose(); continue; }
+    const m = new THREE.Mesh(keep(geo), keep(mat)); m.name = `camp_stadium_${key}`; m.castShadow = cast && !low; m.receiveShadow = true; g.add(m);
   }
   const solid = new THREE.Mesh(keep(boxes(L)), keep(new THREE.MeshLambertMaterial({ vertexColors: true })));
   solid.castShadow = quality !== 'low'; solid.receiveShadow = true; g.add(solid);
@@ -257,10 +298,7 @@ export function buildStadium(P: PitchDims, cx: number, cz: number, quality: 'low
   }
   const posts = new THREE.Mesh(keep(boxes(gl)), keep(new THREE.MeshLambertMaterial({ vertexColors: true }))); posts.castShadow = true; g.add(posts);
   const nets = netMesh(P); nets.name = 'camp_stadium_nets'; keep(nets.geometry); keep(nets.material as THREE.Material); g.add(nets);
-  // a soft fill from the open bowl (the sky over the stands, the light off the pitch): a body seen against the sun is not a silhouette. Part of
-  // the stadium's group, so it lights only while a stadium is shown (the city's own light is untouched)
-  const fill = new THREE.HemisphereLight(0xfff1dc, st.surface === 'sand' ? 0xb48a56 : 0x5f8a4e, 0.55); fill.name = 'camp_stadium_fill'; g.add(fill);
-  return { group: g, nets, terraces, entrance: E, dispose() { g.removeFromParent(); for (const d of disp) d.dispose(); } };
+  return { group: g, nets, terraces, entrance: E, night: on => { walls.night(on); }, dispose() { g.removeFromParent(); for (const d of disp) d.dispose(); } };
 }
 
 /** The two nets: back, sides and roof as one mesh of thin lines' texture (vertex positions in the group's space; a goal pushes them). */

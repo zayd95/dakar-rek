@@ -76,6 +76,13 @@ export class Sky {
     (this.u.uHaze.value as THREE.Color).lerp(g, 0.85 * c);
     (this.u.uSunColor.value as THREE.Color).multiplyScalar(1 - 0.85 * c);
   }
+  /** A show's own sky (src/minigames/showLight.ts), over the hour's. Call after update(). */
+  paint(zenith: number, horizon: number, haze: number, sun: number, sunDir: THREE.Vector3, night: boolean) {
+    this.zenith.set(zenith); this.horizon.set(horizon);
+    (this.u.uZenith.value as THREE.Color).copy(this.zenith); (this.u.uHorizon.value as THREE.Color).copy(this.horizon);
+    (this.u.uHaze.value as THREE.Color).set(haze); (this.u.uSunColor.value as THREE.Color).set(sun);
+    (this.u.uSunDir.value as THREE.Vector3).copy(sunDir); this.u.uNight.value = night ? 1 : 0;
+  }
   update(hour: number, sunDir: THREE.Vector3, sunVisible: number, camPos: THREE.Vector3) {
     let i = 0; while (i < KEYS.length - 2 && hour > KEYS[i + 1][0]) i++;
     const [h0, z0, o0, a0] = KEYS[i], [h1, z1, o1, a1] = KEYS[i + 1];

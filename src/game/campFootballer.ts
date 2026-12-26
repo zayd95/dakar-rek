@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { rimLight } from '../minigames/showLight';
 import { bindData, buildLibrary, type BindData, type ClipDef } from './footballClips';
 
 export type BodyId = 'A' | 'B' | 'C';
@@ -84,7 +85,7 @@ function kitMaterial(a: BodyAsset): THREE.MeshStandardMaterial & { userData: { k
         diffuseColor.rgb = mix(diffuseColor.rgb, kit * shade, w);
       }`);
   };
-  return m;
+  return rimLight(m, KIT_KEY);
 }
 const numberTex = new Map<string, THREE.CanvasTexture>();
 function numberTexture(n: number, ink: number): THREE.CanvasTexture {

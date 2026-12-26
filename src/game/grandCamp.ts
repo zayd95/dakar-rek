@@ -1,3 +1,4 @@
+import { LOOKS, showLight, type Moment } from '../minigames/showLight';
 import { Entrance } from './campEntrance';
 import { Captions, type CaptionVars } from './campCaptions';
 import { MatchStory, TRAIT_LABEL, goalStory, penStakes } from './campStory';
@@ -89,6 +90,9 @@ const COURT_ROWS: Record<string, readonly (readonly [number, number])[]> = {
 };
 /** The dots of a set piece's flight. */
 const ARC_N = 14;
+/** Each ground's best hour. */
+const BEST_MOMENT: Record<HubId, Moment> = { pikine: 'aprem', plateau: 'nocturne', corniche: 'coucher', mermoz: 'nocturne', almadies: 'coucher' };
+const LIGHT_AT = new THREE.Vector3();
 const ASSIST = ['Assistée', 'Semi-assistée', 'Manuelle'] as const;
 const ASSIST_DETAIL = ['✕ trouve le coéquipier visé, à chaque fois', 'Seulement un coéquipier dans la direction du stick · ✕ tenu pour doser', 'Le long du stick · ✕ tenu pour doser'] as const;
 /** ✕ (○) held this long is the strongest pass, semi-assisted or manual (s). */
@@ -225,7 +229,7 @@ class GrandCamp implements GameModule {
   /** The solo match's settings, and the passing settings (every match): the pass line shown; the help with a pass — 0 assisted (the teammate the
    *  line shows, every time), 1 semi-assisted (only a teammate the stick points at, the button held for the weight), 2 manual (along the stick, as
    *  hard as it was held). Whatever is chosen, the man a pass runs to is helped to it. */
-  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', mode: 'first5' as 'first5' | 'timed' | 'practice', walls: true, keepers: false as boolean, hints: true, tactic: 'possession' as Tactic };   // (Petit Camp has no keepers: `keepers` stays false)
+  private prefs = { level: 1 as 0 | 1 | 2, side: 5 as 3 | 5, guide: true, assist: 0 as 0 | 1 | 2, arch: 'striker' as Archetype, format: 'petit5' as CampFormat, formation: '', moment: '' as Moment | '', mode: 'first5' as 'first5' | 'timed' | 'practice', walls: true, keepers: false as boolean, hints: true, tactic: 'possession' as Tactic };   // (Petit Camp has no keepers: `keepers` stays false)
   /** Checks: what this device sent and saw. */
   private log = { sent: { pass: 0, through: 0, lob: 0, dribble: 0, shot: 0, switch: 0, tackle: 0, slide: 0 } as Record<CampAction, number>, taps: { x: 0, sq: 0, ci: 0, tr: 0, sprint: 0, skill: 0, switch: 0 } as Record<PadKey, number>, switches: 0, moments: [] as string[], made: 0, kicks: 0, gaps: [] as number[], lastGoal: null as string | null, results: 0, solo: 0 };
 
@@ -234,8 +238,8 @@ class GrandCamp implements GameModule {
     try { if (import.meta.env?.VITE_CAMP_STANDALONE === '1') void loadFootballers(ctx.quality() === 'high'); } catch { /* tests */ }
     this.ctx = ctx;
     try {
-      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; formation?: string; mode?: string; walls?: boolean; keepers?: boolean; hints?: boolean; tactic?: string } | null;
-      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed' || p.mode === 'practice') this.prefs.mode = p.mode; if (typeof p.walls === 'boolean') this.prefs.walls = p.walls; if (typeof p.hints === 'boolean') this.prefs.hints = p.hints; if (isTactic(p.tactic)) this.prefs.tactic = p.tactic; }
+      const p = JSON.parse(localStorage.getItem(PREF) ?? 'null') as { level?: number; side?: number; guide?: boolean; assist?: number; arch?: string; format?: string; moment?: string; formation?: string; mode?: string; walls?: boolean; keepers?: boolean; hints?: boolean; tactic?: string } | null;
+      if (p) { if (p.level === 0 || p.level === 1 || p.level === 2) this.prefs.level = p.level; if (p.side === 3 || p.side === 5) this.prefs.side = p.side; if (typeof p.guide === 'boolean') this.prefs.guide = p.guide; if (p.moment === 'aprem' || p.moment === 'coucher' || p.moment === 'nocturne') this.prefs.moment = p.moment; if (p.assist === 0 || p.assist === 1 || p.assist === 2) this.prefs.assist = p.assist; if (isArchetype(p.arch)) this.prefs.arch = p.arch; if (isCampFormat(p.format)) this.prefs.format = p.format; if (typeof p.formation === 'string') this.prefs.formation = p.formation; if (p.mode === 'first5' || p.mode === 'timed' || p.mode === 'practice') this.prefs.mode = p.mode; if (typeof p.walls === 'boolean') this.prefs.walls = p.walls; if (typeof p.hints === 'boolean') this.prefs.hints = p.hints; if (isTactic(p.tactic)) this.prefs.tactic = p.tactic; }
     } catch { /* defaults */ }
     campHooks.atPitch = () => this.atPitch(NEAR_M);
     campHooks.goToPitch = () => { const hub = campSession.client?.state.lobby?.terms.hub ?? this.hub ?? 'corniche'; onlineHooks.goToPlace?.({ id: PITCH_ID, hub, name: `Terrain de foot · ${placeName(hub)}`, icon: '⚽' }); };
@@ -307,9 +311,18 @@ class GrandCamp implements GameModule {
   private edgeDist(x: number, z: number) { const p = this.pitch!, D = this.dims(); return Math.hypot(Math.max(0, Math.abs(x - p.x) - D.ex), Math.max(0, Math.abs(z - p.z) - D.ez)); }
   /** The pitch played on now (the street's when no match: the district's own). */
   private dims(): PitchDims { return this.feed?.pitch() ?? this.local?.pitch() ?? PITCH; }
+  /** The time of day played at: the one chosen, else the ground's best hour (floodlights downtown and at Mermoz, the sun going down over the ocean). */
+  hourOfPlay(): Moment { return this.prefs.moment || BEST_MOMENT[this.hub ?? 'pikine']; }
+  /** The match's own light (src/minigames/showLight.ts), whatever the city's hour: on its ground only. */
+  private light(format: CampFormat | null) {
+    if (!format) { showLight.clear('camp'); return; }
+    const grand = FORMATS[format].experience === 'grand', at = grand ? STADIUM : COURT;
+    showLight.set('camp', LOOKS[this.hourOfPlay()], { focus: LIGHT_AT.set(at.x, 0, at.z), radius: grand ? 62 : 30 });
+  }
   /** Grand Camp's ground for a format: built (once per format) at STADIUM, the match's centre moved there; Petit Camp: the district's pitch. */
   private venue(ctx: GameCtx, format: CampFormat) {
     const F = FORMATS[format];
+    this.light(format);
     if (F.experience === 'grand') {
       this.buildVenue(ctx, format);
       this.pitch = { x: STADIUM.x, z: STADIUM.z };
@@ -337,19 +350,20 @@ class GrandCamp implements GameModule {
       if (open && CP.walls) { const B = buildBoards(CP, BOARD_LOOK[this.hub]?.[0] ?? 0x8a6a45, BOARD_LOOK[this.hub]?.[1] ?? 0xe9e2d0), c0 = this.court; c0.group.add(B.group); const d0 = c0.dispose.bind(c0); c0.dispose = () => { B.dispose(); d0(); }; }
       this.courtFor = key; ctx.extra.add(this.court.group);
     }
-    this.court.group.visible = true;
+    this.court.group.visible = true; this.court.night(this.hourOfPlay() === 'nocturne');
   }
   /** The district's stadium for a Grand Camp format (built once per format and district, shown). */
   private buildVenue(ctx: GameCtx, format: CampFormat) {
     const key = `${format}:${this.hub}`, F = FORMATS[format];
     if (!this.stadium || this.stadiumFor !== key) { this.stadium?.dispose(); this.stadium = buildStadium(F.pitch, STADIUM.x, STADIUM.z, ctx.quality(), STADIUMS[this.hub ?? 'pikine']); this.stadiumFor = key; ctx.extra.add(this.stadium.group); }
-    this.stadium.group.visible = true;
+    this.stadium.group.visible = true; this.stadium.night(this.hourOfPlay() === 'nocturne');
     this.showCourt(ctx, null);
   }
   /** The start screen's ground for a format: Grand Camp's stadium of the district (built, shown), else the district's pitch; its centre and size. */
   titleVenue(format: CampFormat): { x: number; z: number; hx: number; hz: number; stadium: boolean } | null {
     const ctx = this.ctx, F = FORMATS[format];
     if (!ctx || !this.cityPitch) return null;
+    this.light(format);
     if (F.experience === 'grand') { this.buildVenue(ctx, format); return { x: STADIUM.x, z: STADIUM.z, hx: F.pitch.hx, hz: F.pitch.hz, stadium: true }; }
     if (this.stadium) this.stadium.group.visible = false;
     this.showCourt(ctx, format);
@@ -359,6 +373,7 @@ class GrandCamp implements GameModule {
   venueName(format: CampFormat): string { return FORMATS[format].experience === 'grand' ? STADIUMS[this.hub ?? 'pikine'].name : COURTS[this.hub ?? 'pikine']?.name ?? `Terrain de ${placeName(this.hub)}`; }
   /** Back to the district's own pitch (the stadium hidden, kept for the next match). */
   private backHome() {
+    this.light(null);
     const away = this.stadium?.group.visible || this.court?.group.visible;
     if (this.court) this.court.group.visible = false;
     if (away) { if (this.stadium) this.stadium.group.visible = false; if (this.cityPitch && this.ctx) this.ctx.player.place(this.cityPitch.x - 6, this.cityPitch.z + PITCH.ez + 2, Math.PI); }

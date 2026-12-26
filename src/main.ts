@@ -1,3 +1,4 @@
+import { showLight } from './minigames/showLight';
 import './ui/style.css';
 import * as THREE from 'three';
 import { turnStep } from './core/turn';
@@ -469,6 +470,7 @@ function updateLighting(hour: number) {
     corridors.setNight(night);
     for (const m of world.signs) (m.material as THREE.MeshLambertMaterial).emissiveIntensity = night * 0.45;
   }
+  showLight.apply({ scene, sky, sun, hemi, renderer, at: pos });             // a mini game's own light, over the city's (src/minigames/showLight.ts)
 }
 
 // ------------------------------------------------------------------ hubs

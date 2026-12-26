@@ -35,7 +35,9 @@ const SHOES = 0x2e2620, BANNER_GREY = 0x808080;
 type Tint = 'shirt' | 'skin' | 'legs' | 'head' | number;
 const MARK: Record<'shirt' | 'skin' | 'legs' | 'head', [number, number, number]> = { shirt: [1, 1, 1], skin: [0, 0, 0], legs: [1, 0, 0], head: [0, 1, 0] };
 /** Parts of a figure the shader shapes per instance (aPart.x). */
-export const PART = { body: 0, head: 1, crown: 2, brim: 3, banner: 4, thigh: 5, shin: 6 } as const;
+export const PART = { body: 0, head: 1, crown: 2, brim: 3, banner: 4, thigh: 5, shin: 6, skirt: 7 } as const;
+/** Added to the print code of someone in a boubou or a long dress: the robe falls from the shoulders to the ankles (PART.skirt). */
+export const ROBE = 16;
 /** A seated figure drawn upright (at the rail) is lifted by this much: its feet on the ground. */
 export const UPRIGHT_LIFT = 0.81;
 /** Height of the crown box (a headwrap); short hair, a kufi or a cap are a share of it (looks.ts headShape). */
@@ -49,11 +51,54 @@ interface Box {
    * the banner: its texture coordinates (per vertex).
    */
   pivot?: [number, number];
+  /**
+   * The solid it is drawn as (a person has no corners): `limb` a tapered round section along y, `trunk` shoulders wider than the waist and a chest with
+   * some depth, `ball` a head or a hat, `robe` a cloth that flares to the ground, else a plain box. `top`: the share of the width kept at the top (limb).
+   */
+  solid?: 'limb' | 'trunk' | 'ball' | 'robe'; top?: number;
+}
+/**
+ * A round solid filling the box w × h × d, centred: rings of `seg` points from the bottom to the top, each [height 0–1, width factor, depth factor],
+ * closed at both ends, smooth normals. Same bounding box as the plain box it stands for, so every pose, pivot and scale of the rig is unchanged.
+ */
+function turned(w: number, h: number, d: number, rings: readonly (readonly [number, number, number])[], seg: number): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], uv: number[] = [];
+  for (const [t, fw, fd] of rings) for (let i = 0; i < seg; i++) { const a = ((i + 0.5) / seg) * Math.PI * 2; pos.push(Math.cos(a) * w * 0.54 * fw, (t - 0.5) * h, Math.sin(a) * d * 0.54 * fd); uv.push(i / seg, t); }
+  for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < seg; i++) { const a = r * seg + i, b = r * seg + ((i + 1) % seg), c = a + seg, e = b + seg; idx.push(a, c, b, b, c, e); }
+  const lo = pos.length / 3; pos.push(0, -h / 2, 0, 0, h / 2, 0); uv.push(0, 0, 0, 1);
+  const last = (rings.length - 1) * seg;
+  for (let i = 0; i < seg; i++) { idx.push(lo, i, (i + 1) % seg); idx.push(lo + 1, last + ((i + 1) % seg), last + i); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const TRUNK = [[0, 0.8, 0.9], [0.3, 0.84, 0.98], [0.72, 1, 1.02], [0.93, 0.94, 0.8], [1, 0.42, 0.5]] as const;
+const BALL = [[0, 0.5, 0.52], [0.2, 0.84, 0.86], [0.55, 1, 1], [0.84, 0.84, 0.86], [1, 0.4, 0.42]] as const;
+const CROWN = [[0, 0.98, 0.98], [0.45, 1.02, 1.02], [0.8, 0.82, 0.84], [1, 0.42, 0.44]] as const;
+const CLOTH = [[0, 1, 1], [0.35, 0.86, 0.9], [0.75, 0.68, 0.8], [1, 0.62, 0.74]] as const;
+function solidOf(b: Box, fine: boolean): THREE.BufferGeometry {
+  const seg = fine ? 7 : 6;
+  switch (b.solid) {
+    case 'limb': { const t = b.top ?? 1.12, k = b.d > b.h * 1.6; if (k) { const g = turned(b.w, b.d, b.h, [[0, 0.86, 0.86], [0.5, 1, 1], [1, 0.95, 0.95]], seg); return g.rotateX(Math.PI / 2); }
+      return turned(b.w, b.h, b.d, fine ? [[0, 0.82, 0.82], [0.5, (0.9 + t) / 2, (0.95 + t) / 2], [1, t, t]] : [[0, 0.85, 0.85], [1, t, t]], seg); }
+    case 'trunk': return turned(b.w, b.h, b.d, fine ? TRUNK : [TRUNK[0], TRUNK[2], TRUNK[4]], fine ? 8 : 6);
+    case 'ball': return turned(b.w, b.h, b.d, b.part === PART.crown ? CROWN : fine ? BALL : [BALL[0], BALL[2], BALL[4]], seg);
+    case 'robe': return turned(b.w, b.h, b.d, fine ? CLOTH : [CLOTH[0], CLOTH[3]], fine ? 9 : 6);
+    default: return new THREE.BoxGeometry(b.w, b.h, b.d);
+  }
+}
+/** How a part of a figure is drawn when it does not say: arms and legs are limbs, the shirt's block a trunk, heads and hats round. */
+function solid(b: Box): Box {
+  if (b.solid || b.part === PART.banner || b.part === PART.brim) return b;
+  if (b.part === PART.head || b.part === PART.crown) return { ...b, solid: 'ball' };
+  if (b.tint === 'shirt' && b.seg === 1) return { ...b, solid: 'trunk' };
+  if (typeof b.tint === 'number') return b;
+  return { ...b, solid: 'limb', top: b.tint === 'legs' && b.seg === 1 ? 1 : undefined };
 }
 /** `cloth`: mark the shirt and trousers for prints (the mid figures; silhouettes stay plain). */
 function build(boxes: Box[], cloth: boolean): THREE.BufferGeometry {
-  const parts = boxes.map(b => {
-    const g = new THREE.BoxGeometry(b.w, b.h, b.d);
+  const parts = boxes.map(solid).map(b => {
+    const g = solidOf(b, cloth);
     g.translate(b.x, b.y0 + b.h / 2, b.z);
     const n = g.attributes.position.count, col = new Float32Array(n * 3), rig = new Float32Array(n * 4), part = new Float32Array(n * 4);
     const c = typeof b.tint === 'number' ? new THREE.Color(b.tint).toArray() as [number, number, number] : MARK[b.tint];
@@ -110,6 +155,7 @@ function midStanding(): Box[] {
       { w: 0.085, h: 0.33, d: 0.095, x: s * SHOULDER_X, y0: J - UPPER_ARM - 0.33, z: 0, tint: 'skin', seg: 3, side: s, joint: J, hip: H },
     ]),
     { w: 0.36, h: 0.14, d: 0.24, x: 0, y0: 0.82, z: -0.01, tint: 'legs', seg: 1, hip: H },
+    { w: 0.56, h: 0.98, d: 0.42, x: 0, y0: 0.05, z: -0.01, tint: 'legs', seg: 0, part: PART.skirt, solid: 'robe' },
     { w: 0.38, h: 0.54, d: 0.22, x: 0, y0: 0.94, z: -0.02, tint: 'shirt', seg: 1, hip: H },
     { w: 0.19, h: 0.23, d: 0.21, x: 0, y0: 1.52, z: -0.01, tint: 'skin', seg: 1, hip: H, part: PART.head },
     { w: 0.205, h: CROWN_H, d: 0.225, x: 0, y0: 1.72, z: -0.015, tint: 'head', seg: 1, hip: H, part: PART.crown, pivot: [1.72, -0.015] },
@@ -134,6 +180,7 @@ function farStanding(): Box[] {
   const J = RIG_DIMS.standing.shoulder, H = RIG_DIMS.standing.hip, A = RIG_DIMS.farArm;
   return [
     { w: 0.32, h: 0.9, d: 0.18, x: 0, y0: 0, z: 0, tint: 'legs', seg: 0 },
+    { w: 0.54, h: 0.98, d: 0.4, x: 0, y0: 0.05, z: -0.01, tint: 'legs', seg: 0, part: PART.skirt, solid: 'robe' },
     { w: 0.38, h: 0.6, d: 0.22, x: 0, y0: 0.88, z: -0.02, tint: 'shirt', seg: 1, hip: H },
     { w: 0.19, h: 0.25, d: 0.21, x: 0, y0: 1.52, z: -0.01, tint: 'skin', seg: 1, hip: H, part: PART.head },
     { w: 0.2, h: CROWN_H, d: 0.22, x: 0, y0: 1.74, z: -0.01, tint: 'head', seg: 1, hip: H, part: PART.crown, pivot: [1.74, -0.01] },
@@ -185,7 +232,8 @@ vec3 rigNrm = vec3(normal);
 float crowdPart = aPart.x;
 float crowdFlags = floor(iLook.y + 0.01);
 bool crowdUpright = mod(floor(crowdFlags / 2.0), 2.0) > 0.5;
-float crowdCode = floor(crowdFlags / 4.0);
+float crowdCode = mod(floor(crowdFlags / 4.0), 16.0);
+float crowdRobe = step(15.5, floor(crowdFlags / 4.0));
 {
   // the look: headwear, a cap's brim, the banner, the build, the legs of someone standing at the rail
   if (crowdPart > 1.5 && crowdPart < 2.5) {
@@ -196,12 +244,16 @@ float crowdCode = floor(crowdFlags / 4.0);
     rigPos = bp + (rigPos - bp) * mod(crowdFlags, 2.0);
   } else if (crowdPart > 3.5 && crowdPart < 4.5) {
     if (iLook.w < 0.5) rigPos = vec3(0.0);
+  } else if (crowdPart > 6.5) {
+    // the robe: only on someone who wears one, swaying a little, thrown by the walk
+    if (crowdRobe < 0.5) rigPos = vec3(0.0, 0.9, 0.0);
+    else { float hem = clamp(1.0 - rigPos.y, 0.0, 1.0); rigPos.x = rigPos.x * iLook.z + hem * 0.02 * sin(uCrowdTime * 1.7 + iOsc.w); rigPos.z += hem * iMove.z * 0.16 * sin((uCrowdTime * iOsc.z + iOsc.w) * 2.0); }
   } else if (crowdPart < 0.5 || crowdPart > 4.5) {
     rigPos.x *= iLook.z;
     if (crowdUpright && crowdPart > 4.5 && crowdPart < 5.5) {
       vec3 hp = vec3(0.0, aPart.y, aPart.z);
       rigPos = hp + crowdRotX(rigPos - hp, 1.5708); rigNrm = crowdRotX(rigNrm, 1.5708);
-    } else if (crowdUpright && crowdPart > 5.5) rigPos += vec3(0.0, aPart.y, aPart.z);
+    } else if (crowdUpright && crowdPart > 5.5 && crowdPart < 6.5) rigPos += vec3(0.0, aPart.y, aPart.z);
   }
 }
 {
@@ -299,7 +351,7 @@ export function rigMaterial(): THREE.MeshLambertMaterial {
       .replace('#include <common>', `#include <common>\n${GLSL_FRAG_DECL}`)
       .replace('#include <color_fragment>', GLSL_FRAG);
   };
-  material.customProgramCacheKey = () => 'dakar-crowd-rig-v2';
+  material.customProgramCacheKey = () => 'dakar-crowd-rig-v3';
   return material;
 }
 
