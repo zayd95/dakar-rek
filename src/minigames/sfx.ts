@@ -1,4 +1,5 @@
 import { cue, type CueOpts } from './cues';
+import { soundGone, soundWoke } from './sounds';
 import { isMuted, onMuteChange } from '../core/audioSettings';
 
 /**
@@ -11,7 +12,7 @@ export class Sfx {
   private bed: { stop(): void } | null = null;
   /** Call from a tap: a phone only lets sound start there. */
   wake() {
-    if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = this.ac.createGain(); this.out.gain.value = isMuted() ? 0 : 0.5; const c = this.ac.createDynamicsCompressor(); this.out.connect(c).connect(this.ac.destination); }
+    if (!this.ac) { try { this.ac = new AudioContext(); } catch { return; } this.out = this.ac.createGain(); this.out.gain.value = isMuted() ? 0 : 0.5; const c = this.ac.createDynamicsCompressor(); this.out.connect(c).connect(this.ac.destination); soundWoke(this.ac); }
     if (this.ac.state === 'suspended') void this.ac.resume();
   }
   /** The context and the output, for a game that plays its own files through them (null until the first tap, or with no sound). */
@@ -57,5 +58,5 @@ export class Sfx {
   /** The end, by how many cowries. */
   fanfare(n: number) { const D = [[0, 2, 1], [0, 2, 4], [0, 2, 4, 5], [0, 2, 4, 5, 7, 9]][n]; D.forEach((d, i) => this.kora(d, i * 0.13)); if (n > 1) this.roll(); }
   quiet() { try { this.bed?.stop(); } catch { /* ended */ } this.bed = null; }
-  dispose() { this.quiet(); this.off(); void this.ac?.close(); this.ac = null; }
+  dispose() { this.quiet(); this.off(); if (this.ac) soundGone(this.ac); void this.ac?.close(); this.ac = null; }
 }

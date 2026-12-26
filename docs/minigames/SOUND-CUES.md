@@ -8,7 +8,7 @@ Written by the mini games' task, Dec 26, 2026. Code: branch `claude/camp-minigam
 - The library exports a player `{ play(id, opts, { ac, out }): boolean }`; one call to `useCues(player)` before the first game switches everything on. `ac` is the game's AudioContext (made on the first tap), `out` its output (sound setting and limiter already on it). Return **false** when there is nothing for a name: the made-up sound plays instead, so it can arrive bit by bit.
 - **Slow motion and hit stop:** play at normal speed. The picture freezes 0.03–0.16 s *after* the cue is said, so attacks must be instant: no silence at the head of a file.
 - **Phones:** short mono files (mp3), 3 to 6 takes for anything marked ★ (heard many times a minute), whole làmb set under about 1.5 MB if possible. It must read on an iPhone's own speaker: weight at 150–400 Hz, not only below 80.
-- Loops (drums, crowd beds) are not cues: `src/minigames/lamb/sound.ts` plays `public/assets/audio/arena/*.mp3`. Same file name, new recording; if a loop's length or tempo changes, change its line in `DRUMS` / `BEDS` at the top of that file. **The drums are the game's clock** (a strike on the beat hits harder), so they must loop without a gap and keep a steady tempo.
+- `src/minigames/sounds.ts` plugs the library in; a pack is one line there (`addPacks`) when a game loads. Loops (drums, crowd beds) are not cues: `src/minigames/lamb/sound.ts` plays `public/assets/audio/arena/*.mp3`. Same file name, new recording; if a loop's length or tempo changes, change its line in `DRUMS` / `BEDS` at the top of that file. **The drums are the game's clock** (a strike on the beat hits harder), so they must loop without a gap and keep a steady tempo.
 
 ## Làmb: the fight
 
@@ -91,6 +91,43 @@ Weakest first: the ball on sand, turf and concrete (dribble touch, pass, hard sh
 
 `key.seat` ★ (0.7), `key.turn` ★ ratchet under load, tighter as it closes (0.35–0.75), `key.slip` (0.6), `nut.wrong` (1), `nut.drop` ★ in a tin (1), `jack.pump` ★ (1), `wheel.off` (0.7), `wheel.on` (1). Bed: roadside.
 
-## Coming next, being built
+## Grill (`dibi.*`): built, in code now
 
-Grill and dance are being rebuilt; their ids will be added here (`dibi.*`, `simb.*`). Safe to record now: meat laid on hot iron, sizzle bed at three heats, fat flare, a cleaver on a wooden block (6 takes), paper wrapped, embers fanned; sabar hand and stick strokes as single hits (gin, tan, pax, 4 takes each), a man's lion roar at a simb (3 takes), children screaming with laughter as they run.
+The meat is read by ear as much as by eye: the sizzle should tell raw from golden from burning.
+
+| id | When | Strength |
+| --- | --- | --- |
+| `dibi.lay` ★ | a thick chop slapped on hot iron, then the hiss | 1 |
+| `dibi.sizzle` ★★ | small spits, 2 to 3 a second while anything cooks | 0.4 |
+| `dibi.gold` ★ | a side just turned golden: a small, clear signal to touch now | 0.5 |
+| `dibi.flip` / `dibi.flip.perfect` ★ | turned in the air, lands 0.42 s after / turned at the right instant, a reward | 0.6 / 1 |
+| `dibi.burn` | too late: it catches | 1 |
+| `dibi.throw` | burnt meat thrown away | 0.5 |
+| `dibi.block.land` ★ | lands on the wooden block | 0.6 |
+| `dibi.chop` ★★ | the cleaver through meat and bone into wood, up to 6 a second; the fifth finishes it, a little louder each | 0.68–1 |
+| `dibi.chop.empty`, `dibi.full` | cleaver on bare wood; no room left on the block | 0.5 |
+| `dibi.flare` / `dibi.fan` | fat catches, a flame jumps / beaten down with a cardboard fan, two strokes | 1 / 0.7 |
+| `dibi.client.stops`, `dibi.pay` ★, `dibi.client.leaves` | someone at the counter; coins and a note; goes with a « tchip » | 0.4 / 0.6–1 / 1 |
+| `dibi.cat.comes` / `.steal` / `.flee` | a street cat: a small miaow; the theft; it bolts | 0.6 / 1 / 1 |
+| `dibi.rush` | « Coup de feu ! », everything pays double | 1 |
+
+Bed wanted: embers and a street in Pikine at night, a radio far off (our own tune).
+
+## Simb, the false lion (`simb.*`): built, in code now
+
+A rhythm game: **these must start on the sample, and `at` (seconds from now) must be kept exactly.** The three strokes are the game: single clean hits, no reverb tail over 0.4 s, instantly told apart on a phone speaker.
+
+| id | When | Strength |
+| --- | --- | --- |
+| `simb.gin` ★★ | the open hand in the middle of the big drum, deep | 0.95–1 |
+| `simb.tan` ★★ | the stick, dry and high | 0.95–1 |
+| `simb.pax` ★★ | the slap on the edge, sharp | 0.95–1 |
+| `simb.pulse` / `simb.pulse.off` ★★ | the ground beat under everything, on and off the beat, 96 to 132 a minute: very light (a tama? a shaker?) | 0.22 |
+| `simb.count` | four strokes to count in | 0.8 |
+| `simb.miss`, `simb.clean` | a wrong stroke; a whole phrase without a fault | 0.6 / 1 |
+| `simb.hunt`, `simb.hunt.heart` ★ | the drums stop, the lion prowls; a heartbeat on each beat | 1 / 0.5 |
+| `simb.roar` | he catches the one without a ticket: a man's roar, theatrical, children squeal and laugh | 1 |
+| `simb.laugh`, `simb.late` | he pounced on the wrong child, the circle laughs; too late | 1 / 0.6 |
+| `simb.solo` | the last drum roll before the free solo | 1 |
+
+Bed wanted: a street in the Médina in the late afternoon, children, a ring of people.
