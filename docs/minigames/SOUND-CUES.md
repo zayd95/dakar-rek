@@ -73,7 +73,7 @@ Written by the mini games' task, Dec 26, 2026. Code: branch `claude/camp-minigam
 | `lamb.crowd.fall` + `lamb.crowd.fall.ululation` | he is down: everything at once | 1 |
 | `lamb.crowd.verdict` | decided on time | 0.8 |
 
-Loops there today: `drums-entrance` (120), `drums-bakk` (132), `drums-bout` (116, played at each rival's own tempo, 104 to 140), `drums-fete` (138, after a fall); `bed-stands`, `bed-hype`, `bed-roar`, mixed by how loud the ring is.
+Loops there today: `drums-entrance` (120), `drums-bakk` (132), `drums-bout` (116, played at each rival’s own tempo, 96 to 120), `drums-fete` (138, after a fall); `bed-stands`, `bed-hype`, `bed-roar`, mixed by how loud the ring is.
 
 ## Camp (already on recordings, `src/game/campSound.ts`)
 
