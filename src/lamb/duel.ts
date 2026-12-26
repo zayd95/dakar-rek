@@ -1,3 +1,4 @@
+import './duelPaper.css';
 import * as THREE from 'three';
 import { Wrestler, Humanoid, randomLook, lookFromOutfit, wrestlerReady, type Clip } from '../actors/humanoid';
 import type { Input } from '../core/input';
@@ -2839,7 +2840,7 @@ export class LambDuel {
       // (wide of the line between them, so the other man is never in the way)
       // (both from the player's side of the light: he turns his back to the player and dances to the camera and the stands)
       const front = (f === ai ? f.pos.clone().sub(o.pos) : o.pos.clone().sub(f.pos)).setY(0).normalize().applyAxisAngle(UP, (f === ai ? 0.35 : 0.75) + 0.45 * k);
-      view = { cam: f.pos.clone().addScaledVector(front, (portrait ? 2.9 : 2.3) - 0.4 * k).setY(0.75 + 0.25 * k), look: f.pos.clone().setY(1.1) };
+      view = { cam: f.pos.clone().addScaledVector(front, (portrait ? 3.9 : 3.3) - 0.5 * k).setY(0.7 + 0.3 * k), look: f.pos.clone().setY(1.12) };
       this.camFwd.copy(view.look).sub(view.cam).setY(0).normalize(); this.camRight.set(-this.camFwd.z, 0, this.camFwd.x);
     }
     const c = this.cine;
@@ -2863,7 +2864,7 @@ export class LambDuel {
         const load = c.phase === 'projection' ? Math.min(1, c.needle) : 0;
         const ang = 0.35 * Math.sin(this.t * 0.35) + 0.25 * load;
         const dir = side.clone().applyAxisAngle(UP, ang);
-        const dist = (portrait ? 2.9 : 2.3) * (1 - 0.22 * tk - 0.15 * load);
+        const dist = (portrait ? 3.6 : 3.0) * (1 - 0.22 * tk - 0.15 * load);
         view = { cam: mid.clone().addScaledVector(dir, dist).setY(1.2 - 0.25 * tk - 0.3 * load), look: mid.clone().setY(1.0 - 0.1 * load) };
       }
       this.camFwd.copy(view.look).sub(view.cam).setY(0).normalize(); this.camRight.set(-this.camFwd.z, 0, this.camFwd.x);

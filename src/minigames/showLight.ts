@@ -33,6 +33,13 @@ export const LOOKS: Record<Moment, ShowLook> = {
     zenith: 0x060b20, horizon: 0x232650, haze: 0x6a3f56, glow: 0x000000, fog: [24, 120], exposure: 1.12, rim: 0xbcd2ff, rimPower: 0.9 },
 };
 
+/**
+ * The bout's own hour: the end of the afternoon at the arena, when the big fights are fought. The camera films from the −z side (the player's side of the ring), so
+ * the sun stands behind it: two bodies modelled by a low warm light, the stands behind them a stop darker, the sky going to copper.
+ */
+export const LAMB_LOOK: ShowLook = { sun: [-0.55, 0.62, -0.72], sunColor: 0xffc27e, sunPower: 3.3, sky: 0xc4beff, ground: 0xe0924e, fill: 1.55,
+  zenith: 0x3b62b4, horizon: 0xffbd7c, haze: 0xffd9a0, glow: 0xffa050, fog: [40, 260], exposure: 1.06, rim: 0xffc890, rimPower: 1.15 };
+
 /** Shared with the footballers' and the wrestlers' materials (`rimLight`): one uniform for everybody. */
 export const RIM = { color: { value: new THREE.Color(0xffffff) }, power: { value: 0 } };
 

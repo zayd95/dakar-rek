@@ -1,3 +1,4 @@
+import { showLight } from '../minigames/showLight';
 import * as THREE from 'three';
 import type { GameCtx, GameModule } from '../game/modules';
 import type { HubWorld } from '../world/types';
@@ -341,7 +342,7 @@ class ArenaEvening {
     // the stands fill with the evening and empty after the gala
     this.fillT -= dt;
     if (this.fillT <= 0) { this.fillT = 0.4; this.syncCrowd(); }
-    const near = Math.hypot(ctx.player.pos.x - this.cx, ctx.player.pos.z - this.cz) < 70;
+    const near = Math.hypot(ctx.player.pos.x - this.cx, ctx.player.pos.z - this.cz) < 70 || showLight.current() === 'lamb';
     this.crowd.group.visible = near;
     this.show.visible = seen;
     const seatId = seat?.id ?? null;
@@ -384,7 +385,8 @@ class ArenaEvening {
       case 'entrance': case 'bout': case 'result': return Math.round(this.cap * this.sizeShare());
       case 'leaving': return Math.round(this.cap * Math.max(0, 1 - this.t / SHOW.leaving));
       case 'over': return 0;
-      default: return this.street === 'doors' ? Math.round(this.cap * this.sizeShare() * fillAt(this.ctx.hour())) : 0;
+      default: if (showLight.current() === 'lamb') return Math.round(this.cap * 0.85);   // a bout of the player's, any day: the neighbourhood comes
+        return this.street === 'doors' ? Math.round(this.cap * this.sizeShare() * fillAt(this.ctx.hour())) : 0;
     }
   }
   /** The stands' share when the show began (the hour's fill, at least about a third). */

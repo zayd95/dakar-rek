@@ -1,5 +1,5 @@
 import { miniGames } from './minigames/host';
-import { showLight } from './minigames/showLight';
+import { LAMB_LOOK, showLight } from './minigames/showLight';
 import './ui/style.css';
 import * as THREE from 'three';
 import { turnStep } from './core/turn';
@@ -1227,6 +1227,7 @@ function startDuel(boutMode: BoutMode = 'amical', styleId?: StyleId, after?: () 
   hideProxy(); emoteT = 0; previewT = 0;
   hud.closeModal();
   mode = 'scene';
+  showLight.set('lamb', LAMB_LOOK, { focus: new THREE.Vector3(at.cx, 0, at.cz), radius: 13 });     // the bout's own light, whatever the city's hour
   const rec = boutMode === 'entrainement' ? null : record(state.data.counters, boutMode);
   let style = boutMode === 'entrainement' ? PARTNER : STYLES[styleId ?? (boutMode === 'classe' ? rankedStyle(rec!.v + rec!.d + rec!.n) : 'costaud')];
   const crowd = boutMode === 'entrainement' ? 0 : quality === 'low' ? 12 : quality === 'medium' ? 18 : 24;
@@ -1331,7 +1332,7 @@ function stopScene() {
 function endScene() {
   if (!lambScene) return;
   const done = lambScene.onDone;
-  extra.remove(lambScene.group); lambScene.dispose(); lambScene = null; lambKick.set(0, 0, 0);
+  extra.remove(lambScene.group); lambScene.dispose(); lambScene = null; lambKick.set(0, 0, 0); showLight.clear('lamb');
   hud.setScene(null); mode = 'play'; input.enabled = true;
   npcLife.setVisible(true);
   if (playerBody) player.group.visible = false;

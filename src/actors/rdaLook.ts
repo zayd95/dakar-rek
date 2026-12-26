@@ -1,3 +1,4 @@
+import { rimLight } from '../minigames/showLight';
 import * as THREE from 'three';
 import { rdaPartsDefault, type Build, type RdaPartsOn } from './rdaFlag';
 
@@ -52,6 +53,7 @@ function skinMaterial(map: THREE.Texture | null, color: THREE.Color, faceMean: n
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * texture2D(map, vMapUv).rgb * faceGain, vFaceW);
       #endif`);
   };
+  rimLight(m, 'rda');                                                        // the bout's edge light (src/minigames/showLight.ts): none outside it
   return m;
 }
 
