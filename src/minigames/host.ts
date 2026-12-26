@@ -123,7 +123,7 @@ class MiniGames implements GameModule {
     this.over(`<section class="mg-paper mg-res" role="dialog" aria-label="Résultat"><div class="mg-band"></div><div class="mg-pic" style="background-image:url('${posterUrl(s.id)}')"></div>
       <div class="mg-tx"><span class="mg-k">${esc(g.title)}</span>${shells(n)}<div class="mg-pts">${esc(r.head ?? nb(r.points))}${r.head ? '' : `<small>${g.unit}</small>`}</div>${beat ? '<span class="mg-new">Nouveau record</span>' : ''}<p class="mg-line">${esc(r.line)}</p>
       <ul class="mg-rows">${r.rows.map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('')}</ul>
-      <div class="mg-acts" style="margin-top:auto">${s.job ? '' : '<button type="button" class="mg-no" data-mg="again">Rejouer</button>'}<button type="button" class="mg-go" data-mg="done">${s.job ? 'Toucher ma paie' : 'Continuer'}</button></div></div></section>`);
+      <div class="mg-acts" style="margin-top:auto">${s.job ? '' : r.again ? '<button type="button" class="mg-no" data-mg="done">Sortir</button>' : '<button type="button" class="mg-no" data-mg="again">Rejouer</button>'}${r.again && !s.job ? `<button type="button" class="mg-go" data-mg="again">${esc(r.again)}</button>` : `<button type="button" class="mg-go" data-mg="done">${s.job ? 'Toucher ma paie' : 'Continuer'}</button>`}</div></div></section>`);
   }
   /** Back to the city, exactly where the player stood (the city never moved). */
   private close(score: number | null, replay = false) {

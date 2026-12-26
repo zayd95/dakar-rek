@@ -18,11 +18,11 @@ import { BLOOD, Mess } from './wounds';
 let WALL: THREE.Texture | null = null;
 export async function loadLamb(low: boolean): Promise<void> { fetchPit(); await Promise.all([loadWall().then(t => { WALL = t; }), loadCombatClips(), bodyReady('rda') ? true : preloadBody('rda', rdaUrl(low ? 'medium' : 'high', import.meta.env.BASE_URL))]); }
 
-const THROW: Record<ThrowId, { name: string; a: ClipId; b: ClipId; gap: number; from: number; impact: number; end: number }> = {
+const THROW: Record<ThrowId, { name: string; a: ClipId; b: ClipId; gap: number; from: number; impact: number; end: number; /** How much higher than the clip he is carried. */ up?: number }> = {
   croc: { name: 'Croc-en-jambe', a: 'trip_a', b: 'trip_b', gap: 0.6, from: 0.5, impact: 1.5, end: 2.9 },
   balai: { name: 'Balayage', a: 'trip_a', b: 'trip_b', gap: 0.6, from: 0.5, impact: 1.5, end: 2.9 },
   hanche: { name: 'Coup de hanche', a: 'hip_throw', b: 'hip_b', gap: 0.55, from: 0.45, impact: 1.7, end: 2.9 },
-  souleve: { name: 'Soulevé de terre', a: 'lift_slam_a', b: 'lift_slam_b', gap: 0.62, from: 0.75, impact: 2.3, end: 3.8 },
+  souleve: { name: 'Soulevé de terre', a: 'hip_throw', b: 'hip_b', gap: 0.5, from: 0.3, impact: 1.7, end: 2.9, up: 0.34 },
   ramene: { name: 'Ramené au sable', a: 'push_a', b: 'fall_fwd', gap: 0.62, from: 0.3, impact: 1.0, end: 2.2 },
 };
 const CHARMS: Record<Charm, { name: string; line: string }> = { souffle: { name: 'Safara du souffle', line: 'Une fois : ton souffle revient d’un coup.' }, racine: { name: 'Ceinture des racines', line: 'Une fois : tu tiens debout quand tu devais tomber.' }, oeil: { name: 'L’œil du marabout', line: 'Une fois : le temps ralentit, tu vois tout venir.' } };
@@ -101,7 +101,8 @@ export function lamb(env: StageEnv): StageGame {
   function downStep(dt: number) {
     mt += J.real; const x = fl!; x.t += dt; const T = THROW[x.id], L = both[x.who], Wn = both[1 - x.who as 0 | 1];
     if (!x.hit && x.t > T.impact - 0.42 && x.t < T.impact - 0.36) J.slow(0.22, 1.1);
-    if (!x.hit && x.t >= T.impact) { x.hit = true; const p = L.body.point('chest', W); snd.fall(); J.hitStop(0.16); J.shake(0.95); J.buzz('big'); J.slow(0.3, 1.2); mess.dust(p.x, 0, p.z, 22, 1.8); mess.dust(p.x, 0, p.z, 8, 0.8); L.skin.sand = Math.min(1, L.skin.sand + 0.75); mess.stain(p.x, p.z, 0.9); if (f.m[x.who].vit < 60) { mess.stain(p.x + 0.1, p.z - 0.1, 0.35, true); mess.spray(L.body.point('head', W), 0, 0, 10, true, 0.7); } snd.drums('fete', 138); snd.shot('cheerBig', 1, 0); snd.shot('ululation', 0.8, 0); hype = 1; pit.crowd.burst(3, x.who === 1 ? 0 : 1); pit.crowd.burst(0.8); mt = 0; hud.big(x.who === 1 ? 'Daan na !' : 'À terre…', THROW[x.id].name); }
+    if (T.up) { const u = clamp((x.t - T.from - 0.25) / (T.impact - T.from - 0.25)); L.body.g.position.y = T.up * Math.sin(u * Math.PI) * (x.hit ? 0 : 1); Wn.body.g.position.y = 0; }
+    if (!x.hit && x.t >= T.impact) { x.hit = true; const p = L.body.point('chest', W); snd.fall(); J.hitStop(0.16); J.shake(0.95); J.buzz('big'); J.slow(0.3, 1.2); mess.dust(p.x, 0, p.z, 14, 1.8); mess.dust(p.x, 0, p.z, 5, 0.8); L.skin.sand = Math.min(1, L.skin.sand + 0.45); mess.stain(p.x, p.z, 0.9); if (f.m[x.who].vit < 60) { mess.stain(p.x + 0.1, p.z - 0.1, 0.35, true); mess.spray(L.body.point('head', W), 0, 0, 10, true, 0.7); } snd.drums('fete', 138); snd.shot('cheerBig', 1, 0); snd.shot('ululation', 0.8, 0); hype = 1; pit.crowd.burst(3, x.who === 1 ? 0 : 1); pit.crowd.burst(0.8); mt = 0; hud.big(x.who === 1 ? 'Daan na !' : 'À terre…', THROW[x.id].name); }
     if (x.hit && mt > 2.0 && Wn.body.clipLeft < 0.05 && !dead) { dead = true; Wn.body.clip('victory', { from: 0.35, to: 2.3, fade: 0.4, loop: true }); }
     const p = L.body.point('hips', W); f.cx += (p.x * 0.6 + Wn.body.g.position.x * 0.4 - f.cx) * Math.min(1, J.real * 2); f.cz += (p.z * 0.6 + Wn.body.g.position.z * 0.4 - f.cz) * Math.min(1, J.real * 2); orbit = x.hit ? Math.min(0.9, mt * 0.17) : 0; const st = x.hit ? Math.max(0, mt - 1.6) : 0; shoot((portrait ? 4 : 3.1) + Math.min(1.3, st * 0.5), portrait ? 1 : 0.5, x.hit ? 0.5 + mt * 0.05 : 0.7, x.hit ? 0.5 + Math.min(0.62, st * 0.3) : 0.85, 40, 3.5);
     if (x.hit && mt > 5.2) over(1 - x.who as 0 | 1, x.id);
@@ -109,7 +110,7 @@ export function lamb(env: StageEnv): StageGame {
   function over(w: 0 | 1 | null, how: ThrowId | 'time') {
     if (ended) return; ended = true; mode = 'done'; hud.show(false); const [a, b] = f.m, won = w === 0, mem = env.memory, style = stat.perfect * 60 + stat.near * 25 + a.saves * 80 + Math.round(a.vit * 2) + Math.round(Math.max(0, f.clock) * 3), pts = Math.round((won ? 600 + 250 * rung : 0) + (won ? style : style * 0.35) + stat.hits * 6);
     mem.set('n', mem.get('n') + 1); if (won) { mem.set('v', mem.get('v') + 1); mem.set('rung', rung + 1); } else mem.set('d', mem.get('d') + 1); const next = won ? RIVALS[rung + 1] : null, purse = won ? Math.round(R.purse * (1 + 0.5 * crown)) : 0; if (!won) mem.set('grudge', 1);
-    env.end({ score: won ? clamp(0.62 + 0.0004 * style, 0.65, 1) : w === null ? 0.4 : clamp(0.1 + (1 - Math.max(0, b.vit) / b.vit0) * 0.24, 0, 0.34), points: pts, head: won ? 'Victoire' : w === null ? 'Match nul' : 'Défaite', line: won ? (rung + 1 === RIVALS.length ? 'Tu es le roi du géew. Tout Dakar crie ton nom.' : next ? `${R.name} est au sol. ${next.name} t’attend.` : `${R.name} est au sol. Ta couronne tient.`) : w === null ? 'L’arbitre ne peut pas vous départager.' : `${R.name} t’a mis au sable. Il t’attend.`,
+    env.end({ score: won ? clamp(0.62 + 0.0004 * style, 0.65, 1) : w === null ? 0.4 : clamp(0.1 + (1 - Math.max(0, b.vit) / b.vit0) * 0.24, 0, 0.34), points: pts, again: won ? (next ? 'Combat suivant' : 'Défendre la couronne') : 'Revanche', head: won ? 'Victoire' : w === null ? 'Match nul' : 'Défaite', line: won ? (rung + 1 === RIVALS.length ? 'Tu es le roi du géew. Tout Dakar crie ton nom.' : next ? `${R.name} est au sol. ${next.name} t’attend.` : `${R.name} est au sol. Ta couronne tient.`) : w === null ? 'L’arbitre ne peut pas vous départager.' : `${R.name} t’a mis au sable. Il t’attend.`,
       rows: [['Comment', how === 'time' ? 'Décision au temps' : THROW[how].name], ['Durée', `${Math.max(1, Math.round(100 - f.clock))} s`], ['Coups portés', String(stat.hits)], ['Parades et esquives parfaites', String(stat.perfect)], ['Bilan', `${mem.get('v')} V, ${mem.get('d')} D`]], ...(purse ? { prize: purse, prizeLabel: 'Bourse' } : {}) });
   }
 

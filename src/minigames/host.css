@@ -92,3 +92,4 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
 @keyframes mg-word { 0% { transform: translate(-50%, -20%) scale(.4) rotate(-6deg); opacity: 0; } 22% { transform: translate(-50%, -50%) scale(1.12) rotate(-3deg); opacity: 1; } 65% { transform: translate(-50%, -60%) scale(1) rotate(-3deg); opacity: 1; } 100% { transform: translate(-50%, -120%) scale(.96) rotate(-3deg); opacity: 0; } }
 .mg-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; animation: mg-flash .25s linear both; } @keyframes mg-flash { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mg-word { animation-timing-function: linear; } .mg-flash { display: none; } }
+@media (max-height: 360px) and (orientation: landscape) { .mg-res .mg-rows li:nth-child(n+4) { display: none; } .mg-res .mg-shells svg { width: 25px; height: 32px; } }

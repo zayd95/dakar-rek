@@ -35,7 +35,9 @@ export interface GameCard {
 /** What a game says when it is over. `score` 0–1 is what the city pays on; `points` is what the player reads and beats. */
 export interface GameResult { score: number; points: number; /** What is read in place of the points (a match's score). */ head?: string; line: string; rows: readonly (readonly [string, string])[];
   /** Money won in the game itself (F CFA), paid by the host when it is not a job (a job pays by its own rules). */
-  prize?: number; prizeLabel?: string }
+  prize?: number; prizeLabel?: string;
+  /** Words for playing on (« Combat suivant »): then that is the big button, and « Sortir » the small one. */
+  again?: string }
 
 export interface StageEnv {
   /** The game's own screen, over its picture (cleared when it ends). */
