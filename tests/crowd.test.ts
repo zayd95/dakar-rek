@@ -141,7 +141,7 @@ describe('crowd figures', () => {
   it('builds the four figure kinds with the rig attributes and colour marks', () => {
     for (const k of ['midSeated', 'midStanding', 'farSeated', 'farStanding'] as const) {
       const g = figureGeometry(k);
-      expect(g.attributes.position.count).toBe(24 * figureBoxes(k));
+      expect(g.attributes.position.count).toBeGreaterThan(8 * figureBoxes(k)); expect(g.attributes.position.count).toBeLessThan(30 * figureBoxes(k));   // rounded solids now (rig.ts `solidOf`): no heavier than a box and a bit
       expect(g.attributes.aRig.itemSize).toBe(4);
       expect(g.attributes.color.itemSize).toBe(3);
       const segs = new Set<number>(), rig = g.attributes.aRig.array, col = g.attributes.color.array;

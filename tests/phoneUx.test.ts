@@ -79,13 +79,13 @@ describe('phone: the player\'s life hub', () => {
     expect(bare.grid.some(a => a.id === 'grandcamp')).toBe(false);           // Grand Camp only in a build with the server (main.ts configures it)
     // its routes for other modules (phoneHooks.openPhone): 'grandcamp' → the list, 'grandcamp:<match>' → that lobby (the shell's `app:arg`)
     expect(appById('grandcamp')).toMatchObject({ screen: 'camp' });
-    const keys = ['openVtc', 'openJobs', 'openAssets', 'openCredits', 'openBusiness', 'openHome', 'openPeople', 'openPlaces'] as const;
+    const keys = ['openVtc', 'openJobs', 'openAssets', 'openCredits', 'openBusiness', 'openHome', 'openPeople', 'openPlaces', 'openGames'] as const;
     for (const k of keys) phoneHooks[k] = () => {};
     campSession.configure({ key: () => null, profile: () => ({ name: 'Test', look: 0 }), account: () => null, wallet: () => 0, storage: () => null });
     try {
       const { dock, grid } = homeLayout();
       expect([...dock, ...grid].map(a => a.id).sort()).toEqual(APPS.map(a => a.id).sort());   // every app is on the home screen
-      expect(grid.slice(0, 8).map(a => a.id)).toEqual(['autour', 'notifs', 'profil', 'logement', 'vtc', 'travail', 'biens', 'banque']);   // what is used all day first
+      expect(grid.slice(0, 8).map(a => a.id)).toEqual(['autour', 'jeux', 'notifs', 'profil', 'logement', 'vtc', 'travail', 'biens']);   // what is used all day first
     } finally { for (const k of keys) delete phoneHooks[k]; campSession.reset(); }
   });
 });

@@ -1736,7 +1736,7 @@ class GrandCamp implements GameModule {
           if (k === 'goal') h.goal({ team: T[0], color: TEAM_COLORS[0], scorer: 'Moussa Diop', line: scoreText(T, [1, 0]), own: false, mine: false }, () => h.endGoal());
           else if (k === 'result') h.result({ title: 'Victoire !', line: scoreText(T, [2, 1]), win: true }); else h.banner('Petit pont !', 'good'); return true; },
         /** Each match body's gait this frame (the running checks): where it stands, how fast the match moves it, the gait's own reading. */
-        footballers: () => [...this.fbs.values()].map(b => ({ sid: b.fb.group.userData.campSid as number, ...b.fb.info() })),
+        footballers: () => [...this.fbs.values()].map(b => { const g = b.fb.group; return { sid: g.userData.campSid as number, x: g.position.x, y: g.position.y, z: g.position.z, f: g.rotation.y, ...b.fb.info() }; }),
         gaits: () => [...this.bodies.values()].map(b => ({ sid: b.sid, x: b.h.group.position.x, z: b.h.group.position.z, f: b.h.group.rotation.y, vx: b.p?.vx ?? 0, vz: b.p?.vz ?? 0, st: b.p?.st ?? 0, g: b.h.gaitInfo(), clip: (b.h as unknown as { clipName: string }).clipName })),
         /** A solo match now (the checks, the preview): the player is put at the pitch first. */
         solo: (o?: Parameters<GrandCamp['startSolo']>[0]) => this.startSolo(o),

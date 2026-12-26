@@ -71,7 +71,7 @@ export const APPS: AppDef[] = [
   { id: 'grandcamp', label: 'Grand Camp', emoji: '⚽', grad: '#86efac,#15803d', group: 'ville', order: 1.5, home: 24, screen: 'camp', show: () => campSession.enabled },
 
   // the playground (src/minigames/host.ts): every game of the city on one wall, with its place and its record
-  { id: 'jeux', label: 'Mini jeux', short: 'Jeux', emoji: '🎯', grad: '#ffc52e,#b3321f', group: 'ville', order: -0.5, home: 9.2, hook: () => phoneHooks.openGames },
+  { id: 'jeux', label: 'Mini jeux', short: 'Jeux', emoji: '🎯', grad: '#ffc52e,#b3321f', group: 'ville', order: -0.5, home: 9.7, hook: () => phoneHooks.openGames },
 
   { id: 'horloge', label: 'Horloge', emoji: '🕰️', grad: '#3f3f46,#09090b', group: 'outils', order: 0, home: 60, screen: 'horloge' },
   { id: 'calcul', label: 'Calculatrice', short: 'Calcul', emoji: '🧮', grad: '#71717a,#18181b', group: 'outils', order: 1, home: 61, screen: 'calcul' },

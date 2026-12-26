@@ -7,7 +7,7 @@ import { Crowd, personLook, type CrowdSlot } from '../src/crowd/crowd';
 import { ECURIE_LOOK, SIDE_SHARE, childLook, defaultLook, headShape, printCode, standLook, wearsSide, type CrowdLook } from '../src/crowd/looks';
 import { BANNER, BANNERS } from '../src/crowd/banners';
 import { LAP_EVERY, RAIL_R, bannerPlan, companionPlan } from '../src/crowd/standPlan';
-import { PART, figureGeometry, figureBoxes } from '../src/crowd/rig';
+import { PART, ROBE, figureGeometry, figureBoxes } from '../src/crowd/rig';
 import { rng } from '../src/core/rng';
 
 const seats = standSeats(0, 0, 'pikine:arena:stand');
@@ -137,7 +137,7 @@ describe('the stands drawn from one look per instance', () => {
       expect(parts.has(PART.brim)).toBe(k.startsWith('mid'));
       expect(parts.has(PART.thigh) && parts.has(PART.shin)).toBe(k.endsWith('Seated'));
       expect(cloth.has(1) && cloth.has(2)).toBe(k.startsWith('mid'));
-      expect(g.attributes.position.count).toBe(24 * figureBoxes(k));
+      expect(g.attributes.position.count).toBeLessThan(30 * figureBoxes(k));
       g.dispose();
     }
   });
@@ -194,7 +194,7 @@ describe('the stands drawn from one look per instance', () => {
     expect([...(mid.geometry.attributes.iCols.array as Float32Array).slice(0, 4)]).toEqual([0x5b3420, 0x1a7a44, 0xf4c20d, 0xf2e2b0]);
     const l = [...(mid.geometry.attributes.iLook.array as Float32Array).slice(0, 4)];
     expect(l[0]).toBeCloseTo(0.45, 5);                                         // a cap's crown
-    expect(l[1]).toBe(1 + 4 * (2 + 8));                                        // a brim, a wax print over the whole boubou
+    expect(l[1]).toBe(1 + 4 * (2 + 8 + ROBE));                                 // a brim, a wax print over the whole boubou, which falls to the ankles
     expect(l[2]).toBeCloseTo(1.12, 5);
     expect(l[3]).toBe(5);                                                      // banner 4 (+1)
     // colours survive the float packing exactly (24 bits)
