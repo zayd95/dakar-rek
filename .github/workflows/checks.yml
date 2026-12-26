@@ -53,6 +53,28 @@ jobs:
           path: shots/city-life/
           if-no-files-found: ignore
 
+  # the racing game's own page (docs/minigames/TIAKTIAK.md): from the city's phone and back, played by touch; then the page in WebKit
+  racer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run check:racer
+      - run: RACER_BROWSER=webkit npm run check:racer
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: racer-shots
+          path: shots/racer/
+          if-no-files-found: ignore
+
   online:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -94,7 +116,7 @@ jobs:
           if-no-files-found: ignore
 
   check:
-    needs: [unit, build, city, online, launch]
+    needs: [unit, build, city, racer, online, launch]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -103,5 +125,5 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "unit build city online launch: $RESULTS"
+          echo "unit build city racer online launch: $RESULTS"
           for r in $RESULTS; do [ "$r" = success ] || { echo "a suite did not pass"; exit 1; }; done

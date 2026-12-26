@@ -18,6 +18,7 @@
     "check:online": "node scripts/check-multiplayer.mjs",
     "check:launch": "node scripts/check-launch-controls.mjs --full",
     "check:city": "node scripts/check-city-life.mjs",
+    "check:racer": "node scripts/check-racer.mjs",
     "check:chat": "node scripts/check-chat.mjs"
   },
   "dependencies": {
