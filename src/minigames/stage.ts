@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from '../world/sky';
 import { RIM, type ShowLook } from './showLight';
+import type { Juice } from './juice';
 
 /**
  * What every stage starts from (docs/minigames/LOOK.md): a scene with its own sky, one sun that casts the shadows, the sky's and the ground's light, the dust.
@@ -24,13 +25,16 @@ export class Set3 {
     s.add(this.sky.mesh, this.sun, this.sun.target, this.hemi);
   }
   /** The camera's place and what it looks at; `shake` adds to it. */
-  view(p: [number, number, number], t: [number, number, number], fov: number) { this.base.set(...p); this.look.set(...t); this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+  view(p: [number, number, number], t: [number, number, number], fov: number) { this.base.set(...p); this.look.set(...t); this.fov = fov; if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } }
+  /** The host's juice (env.juice): its shake, punch and zoom reach this camera. */
+  juice: Juice | null = null; private fov = 45;
   shake(k: number) { this.kick = Math.max(this.kick, k); }
   /** Each frame, after the game moved what it moves: the camera breathes a little (nobody holds a phone's camera still). */
   frame(dt: number, sway = 0.02) {
     this.t += dt; this.kick *= Math.exp(-dt * 7); const k = this.kick, t = this.t;
     this.camera.position.set(this.base.x + Math.sin(t * 0.7) * sway + Math.sin(t * 61) * k, this.base.y + Math.sin(t * 0.9 + 1) * sway * 0.7 + Math.sin(t * 73) * k, this.base.z);
     this.camera.lookAt(this.look.x + Math.sin(t * 0.5) * sway, this.look.y, this.look.z);
+    if (this.juice) { const j = this.juice.offset(), c = this.camera; c.translateX(j.x); c.translateY(j.y); c.translateZ(-j.z); c.rotateZ(j.roll); const f = this.fov + j.fov; if (Math.abs(c.fov - f) > 0.02) { c.fov = f; c.updateProjectionMatrix(); } }
     this.sky.mesh.position.copy(this.camera.position);
     RIM.color.value.set(this.L.rim); RIM.power.value = this.L.rimPower;
   }

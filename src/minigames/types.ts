@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { HubId } from '../core/types';
 import type { Sfx } from './sfx';
+import type { Juice } from './juice';
 
 /**
  * The mini games of Dakar Rek (docs/minigames/README.md). The city is where you roam and take missions; a mini game is a game of its own that you walk into
@@ -11,7 +12,8 @@ import type { Sfx } from './sfx';
  *  - `world`: a game that already owns a ground in the world and its own screens — Camp, the bout, the dance floor, the grill: the host shows its title card,
  *    lets it run, keeps its record.
  */
-export type GameId = 'camp' | 'lamb' | 'peche' | 'sandaga' | 'garage' | 'dibi' | 'danse';
+/** A game's name: its folder under src/minigames/, its poster `public/assets/minigames/<id>.jpg`, its records `mg_<id>_*`. */
+export type GameId = string;
 
 export interface GameCard {
   id: GameId; kind: 'stage' | 'world';
@@ -26,10 +28,14 @@ export interface GameCard {
   ink: string; paper: string;
   /** What a score is counted in. */
   unit: string;
+  /** Its place on the wall: lower first (default 50); `big` takes a wide tile. */
+  order?: number; big?: boolean;
 }
 
 /** What a game says when it is over. `score` 0–1 is what the city pays on; `points` is what the player reads and beats. */
-export interface GameResult { score: number; points: number; /** What is read in place of the points (a match's score). */ head?: string; line: string; rows: readonly (readonly [string, string])[] }
+export interface GameResult { score: number; points: number; /** What is read in place of the points (a match's score). */ head?: string; line: string; rows: readonly (readonly [string, string])[];
+  /** Money won in the game itself (F CFA), paid by the host when it is not a job (a job pays by its own rules). */
+  prize?: number; prizeLabel?: string }
 
 export interface StageEnv {
   /** The game's own screen, over its picture (cleared when it ends). */
@@ -41,6 +47,12 @@ export interface StageEnv {
   end(r: GameResult): void;
   /** How many times it was played: the first time teaches. */
   played: number;
+  /** Hit stop, slow motion, shake, words, buzz (juice.ts). The `dt` your update gets is already slowed by it. */
+  juice: Juice;
+  /** Numbers this game keeps in the save, by its own keys (a career's rung, what is unlocked): `get` gives 0 for one never set. */
+  memory: { get(key: string): number; set(key: string, v: number): void };
+  /** The best points so far. */
+  best: number;
 }
 export interface StageGame {
   readonly scene: THREE.Scene; readonly camera: THREE.PerspectiveCamera;
@@ -57,3 +69,9 @@ export interface StageGame {
   dispose(): void;
 }
 export type StageMaker = (env: StageEnv) => StageGame;
+
+/**
+ * A game that plugs itself in: `src/minigames/<id>/game.ts` exports `game`, and the host finds it (no shared file to edit). `load` brings the code and whatever must be
+ * there before the first frame; `low` is true on anything but the high setting.
+ */
+export interface GameEntry { card: GameCard; load(low: boolean): Promise<StageMaker> }

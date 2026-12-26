@@ -85,3 +85,10 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
 .mg-list header .mg-no { flex: none; white-space: nowrap; }
 @media (max-width: 640px) { .mg .mg-tile { grid-column: span 5; } .mg .mg-tile.big, .mg .mg-tile:last-child { grid-column: span 10; aspect-ratio: 5 / 2; } }
 @media (min-width: 641px) { .mg-tile b { font-size: 20px; } .mg-tile small { font-size: 12px; } }
+
+/* juice (juice.ts): the words that jump out, the flash */
+.mg-word { position: absolute; z-index: 5; pointer-events: none; font: 400 clamp(26px, 8vmin, 44px)/1 var(--head); color: #fff3d6; -webkit-text-stroke: 6px #20160f; paint-order: stroke fill; white-space: nowrap; animation: mg-word .85s cubic-bezier(.2, 1.4, .3, 1) both; }
+.mg-word.good { color: #ffc52e; } .mg-word.bad { color: #ff8a70; } .mg-word.big { font-size: clamp(44px, 15vmin, 88px); -webkit-text-stroke-width: 9px; }
+@keyframes mg-word { 0% { transform: translate(-50%, -20%) scale(.4) rotate(-6deg); opacity: 0; } 22% { transform: translate(-50%, -50%) scale(1.12) rotate(-3deg); opacity: 1; } 65% { transform: translate(-50%, -60%) scale(1) rotate(-3deg); opacity: 1; } 100% { transform: translate(-50%, -120%) scale(.96) rotate(-3deg); opacity: 0; } }
+.mg-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; animation: mg-flash .25s linear both; } @keyframes mg-flash { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mg-word { animation-timing-function: linear; } .mg-flash { display: none; } }
