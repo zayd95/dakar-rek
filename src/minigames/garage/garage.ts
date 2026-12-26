@@ -48,18 +48,18 @@ export function garage(env: StageEnv): StageGame {
   const setPhase = (p: Phase) => { phase = p; pt = 0; cur = -1; ring.hidden = arrow.hidden = true; };
   const nearest = (x: number, y: number) => { let b = -1, d = 90; nuts.forEach((n, i) => { if (phase === 'loose' ? n.off : n.done) return; const [nx, ny] = at(nutAt(i)); const k = Math.hypot(nx - x, ny - y) - (i === hint ? 20 : 0); if (k < d) { d = k; b = i; } }); return b; };
   const choose = (i: number) => {
-    if (phase === 'tight' && last >= 0 && cur !== i && nuts[i].k === 0) { const d = Math.min((i - last + 5) % 5, (last - i + 5) % 5); if (d === 1 && nuts.filter(n => !n.done).some(n => { const j = nuts.indexOf(n), e = Math.min((j - last + 5) % 5, (last - j + 5) % 5); return e === 2; })) { crossErr++; wob = 0.5; sfx.bad(); tell('En croix, pas à côté !'); navigator.vibrate?.(50); } }
-    cur = i; brace.visible = true; sfx.steel(0.7);
+    if (phase === 'tight' && last >= 0 && cur !== i && nuts[i].k === 0) { const d = Math.min((i - last + 5) % 5, (last - i + 5) % 5); if (d === 1 && nuts.filter(n => !n.done).some(n => { const j = nuts.indexOf(n), e = Math.min((j - last + 5) % 5, (last - j + 5) % 5); return e === 2; })) { crossErr++; wob = 0.5; sfx.cue('garage.nut.wrong', { k: 1 }, () => { sfx.bad(); }); tell('En croix, pas à côté !'); navigator.vibrate?.(50); } }
+    cur = i; brace.visible = true; sfx.cue("garage.key.seat", { k: 0.7 }, () => sfx.steel(0.7));
   };
   const turn = (d: number) => {                                      // radians, + clockwise on the screen
     const n = nuts[cur]; if (!n) return; const want = phase === 'loose' ? -d : d;
-    if (want < 0) { wrongWay += -want; if (wrongWay > 1.4) { wrongWay = -3; tell(phase === 'loose' ? 'Dans l’autre sens pour dévisser' : 'Dans l’autre sens pour serrer'); sfx.wood(0.6); } return; }
-    wrongWay = Math.max(0, wrongWay - want); ang += d; n.k += want / (Math.PI * 2 * (phase === 'loose' ? 1.15 : 1.5)); tick += want; if (tick > 0.5) { tick = 0; sfx.steel(0.35 + n.k * 0.4); if (phase === 'tight' && n.k > LO) navigator.vibrate?.(6); }
+    if (want < 0) { wrongWay += -want; if (wrongWay > 1.4) { wrongWay = -3; tell(phase === 'loose' ? 'Dans l’autre sens pour dévisser' : 'Dans l’autre sens pour serrer'); sfx.cue('garage.key.slip', { k: 0.6 }, () => { sfx.wood(0.6); }); } return; }
+    wrongWay = Math.max(0, wrongWay - want); ang += d; n.k += want / (Math.PI * 2 * (phase === 'loose' ? 1.15 : 1.5)); tick += want; if (tick > 0.5) { tick = 0; sfx.cue('garage.key.turn', { k: 0.35 + n.k * 0.4 }, () => { sfx.steel(0.35 + n.k * 0.4); }); if (phase === 'tight' && n.k > LO) navigator.vibrate?.(6); }
     if (phase === 'loose') { n.m.position.z = 0.03 + n.k * 0.05; if (n.k >= 1) { n.off = true; n.fall = 0; hub.localToWorld(n.v.copy(n.m.position)); S.scene.attach(n.m); brace.visible = false; spark.burst(n.v.x, n.v.y, n.v.z, 6, 0.8, 0.5, 0.4); sfx.good(nuts.filter(x => x.off).length); navigator.vibrate?.(12); cur = -1; if (nuts.every(x => x.off)) { setPhase('off'); tell('Sors la vieille roue'); } } }
     else { n.m.position.z = 0.07 - Math.min(1, n.k) * 0.04; if (n.k > 1.06) finishNut(); }
   };
   const finishNut = () => { const n = nuts[cur]; if (!n || n.k < 0.2) return; if (n.k < LO) return; const i = cur; n.done = true; last = i; brace.visible = false; const ok = n.k <= HI; hub.localToWorld(V.copy(n.m.position)); if (ok) { perfect++; pop('Parfait', V); sfx.good(nuts.filter(x => x.done).length); spark.burst(V.x, V.y, V.z, 14, 1, 0.8, 0.5); } else { badTight++; pop('Trop serré', V); sfx.bad(); wob = 0.25; } cur = -1; if (nuts.every(x => x.done)) { setPhase('down'); tell('On descend !'); } };
-  const pump = () => { if (phase !== 'jack' || pt < 0.14) return; pumps++; pt = 0; sfx.steel(0.9); sfx.gin(0, 0.6); navigator.vibrate?.(10); if (pumps >= 6) { setPhase('loose'); tell('Tourne le doigt autour de l’écrou', 3); } };
+  const pump = () => { if (phase !== 'jack' || pt < 0.14) return; pumps++; pt = 0; sfx.cue('garage.jack.pump', { k: 1 }, () => { sfx.steel(0.9); sfx.gin(0, 0.6); }); navigator.vibrate?.(10); if (pumps >= 6) { setPhase('loose'); tell('Tourne le doigt autour de l’écrou', 3); } };
   const down = (e: PointerEvent) => {
     if (!on || over) return; e.preventDefault(); sfx.wake(); Object.assign(ptr, { down: true, x: e.clientX, y: e.clientY, id: e.pointerId }); taps++;
     if (phase === 'jack') pump();
@@ -85,7 +85,7 @@ export function garage(env: StageEnv): StageGame {
     ram.position.y = 0.2 + lift; lever.rotation.x = phase === 'jack' ? -0.55 * Math.max(0, 1 - pt / 0.28) : lerp(lever.rotation.x, 0, dt * 6); jack.visible = phase !== 'go' && phase !== 'end';
     // the wheels
     if (phase === 'off') {
-      if (held && ground(ptr.x, ptr.y, G)) { if (old.parent === hub) { S.scene.attach(old); sfx.gin(0, 0.7); } G.add(grab); old.position.x = lerp(old.position.x, G.x, 0.4); old.position.y = lerp(old.position.y, Math.max(RAD - 0.06, G.y), 0.4); old.position.z = lerp(old.position.z, 0.42, 0.25); old.rotation.z = -old.position.x / RAD; }
+      if (held && ground(ptr.x, ptr.y, G)) { if (old.parent === hub) { S.scene.attach(old); sfx.cue('garage.wheel.off', { k: 0.7 }, () => { sfx.gin(0, 0.7); }); } G.add(grab); old.position.x = lerp(old.position.x, G.x, 0.4); old.position.y = lerp(old.position.y, Math.max(RAD - 0.06, G.y), 0.4); old.position.z = lerp(old.position.z, 0.42, 0.25); old.rotation.z = -old.position.x / RAD; }
       hub.getWorldPosition(V); if (old.parent !== hub && Math.abs(old.position.x - V.x) > 0.45) { travel = 1; setPhase('on'); held = null; ptr.down = false; tell('La neuve, vite !'); sfx.roll(); }
       else if (!held && old.parent !== hub) toHub(old, 1 - Math.exp(-dt * 7));
     }
@@ -93,10 +93,10 @@ export function garage(env: StageEnv): StageGame {
     if (phase === 'on') {
       if (held && ground(ptr.x, ptr.y, G)) { G.add(grab); neu.position.x = lerp(neu.position.x, G.x, 0.4); neu.position.y = lerp(neu.position.y, Math.max(RAD, G.y), 0.4); neu.position.z = lerp(neu.position.z, 0.42, 0.25); neu.rotation.set(lerp(neu.rotation.x, 0, 0.2), lerp(neu.rotation.y, 0, 0.2), -(neu.position.x - home) / RAD * 0.9); }
       else if (neu.position.x < home - 0.02) { neu.position.x = lerp(neu.position.x, home, dt * 5); neu.position.y = lerp(neu.position.y, RAD, dt * 8); }
-      hub.getWorldPosition(V); if (Math.hypot(neu.position.x - V.x, neu.position.y - V.y) < 0.17) { hub.add(neu); neu.position.set(0, 0, 0.3); neu.rotation.set(0, 0, 0); held = null; ptr.down = false; sfx.gin(); sfx.steel(); S.shake(0.02); nuts.forEach((n, i) => { hub.add(n.m); const a = nutAngle(i); n.m.position.set(Math.cos(a) * LUG, Math.sin(a) * LUG, 0.07); n.m.rotation.set(0, 0, 0); n.k = 0; n.fall = -1; }); setPhase('tight'); tell('Serre en croix, lâche dans le vert', 3); }
+      hub.getWorldPosition(V); if (Math.hypot(neu.position.x - V.x, neu.position.y - V.y) < 0.17) { hub.add(neu); neu.position.set(0, 0, 0.3); neu.rotation.set(0, 0, 0); held = null; ptr.down = false; sfx.cue('garage.wheel.on', { k: 1 }, () => { sfx.gin(); }); sfx.steel(); S.shake(0.02); nuts.forEach((n, i) => { hub.add(n.m); const a = nutAngle(i); n.m.position.set(Math.cos(a) * LUG, Math.sin(a) * LUG, 0.07); n.m.rotation.set(0, 0, 0); n.k = 0; n.fall = -1; }); setPhase('tight'); tell('Serre en croix, lâche dans le vert', 3); }
     }
     if (phase === 'tight' && neu.position.z > 0) neu.position.z = Math.max(0, neu.position.z - dt * 1.6); if (phase === 'tight') neu.rotation.z = Math.sin(t * 30) * wob * 0.05;
-    for (const n of nuts) if (n.fall >= 0 && n.fall < 1) { n.fall = Math.min(1, n.fall + dt * 1.8); const k = n.fall, i = nuts.indexOf(n); n.m.position.set(lerp(n.v.x, 0.34 + Math.cos(i * 1.3) * 0.06, k), lerp(n.v.y, 0.035, k * k) + Math.sin(k * 3.14) * 0.12, lerp(n.v.z, 0.74 + Math.sin(i * 1.3) * 0.06, k)); n.m.rotation.set(k * 9 + 1.57 * k, k * 5, 0); if (n.fall >= 1) sfx.steel(1); }
+    for (const n of nuts) if (n.fall >= 0 && n.fall < 1) { n.fall = Math.min(1, n.fall + dt * 1.8); const k = n.fall, i = nuts.indexOf(n); n.m.position.set(lerp(n.v.x, 0.34 + Math.cos(i * 1.3) * 0.06, k), lerp(n.v.y, 0.035, k * k) + Math.sin(k * 3.14) * 0.12, lerp(n.v.z, 0.74 + Math.sin(i * 1.3) * 0.06, k)); n.m.rotation.set(k * 9 + 1.57 * k, k * 5, 0); if (n.fall >= 1) sfx.cue('garage.nut.drop', { k: 1 }, () => { sfx.steel(1); }); }
     if (phase === 'down' && pt > 1) { setPhase('go'); tell('Jërëjëf Modou !', 3); sfx.roll(); for (const f of [370, 466]) sfx.tone(f, f, 0.5, 0.12, 'square', 0.2); dust.burst(0.2, 0.05, 0.1, 40, 0.9, 1.4, 1.4); modou.h.hold = 'Celebrate'; modou.h.play('Celebrate', 0.2); modou.hands.down = 0; modou.hands.lean = 0; modou.hands.L = modou.hands.R = null; }
     if (phase === 'go') { const v = Math.min(5, pt * 2.4); car.position.x -= v * dt; hub.rotation.z += (v * dt) / RAD; car.position.y += Math.sin(t * 20) * 0.006; if (env.rnd() < dt * 20) dust.burst(car.position.x + 1.5, 0.06, 0.1, 3, 0.7, 0.8, 1.2); if (pt > 2.3) { finish(true); phase = 'end'; } }
     // the brace on its nut; what the finger should do

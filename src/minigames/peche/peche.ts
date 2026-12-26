@@ -105,9 +105,9 @@ export function peche(env: StageEnv): StageGame {
   let on = false, over = false, t = 0, pulled = 2, tension = 0, kg = 0, tears = 0, lost = 0, stun = 0, next = 5.5, speed = 0, big: Kind[] = [], phase = 0, waves = 0, tick = 0, best = 0, good = 0, near = false;
   const swell = () => Math.exp(-(sea.swellAt * sea.swellAt) / 14) * Math.min(1, sea.swellH / 1.05);
   const tear = () => {
-    tears++; stun = 1.15; tension = 0.2; S.shake(0.09); env.sfx.hiss(1800, 0.7, 0.35, 0.6); env.sfx.bad(); tell('Le filet a craqué !'); navigator.vibrate?.(60);
+    tears++; stun = 1.15; tension = 0.2; S.shake(0.09); env.sfx.cue('peche.net.snap', { k: 1 }, () => { env.sfx.hiss(1800, 0.7, 0.35, 0.6); env.sfx.bad(); }); tell('Le filet a craqué !'); navigator.vibrate?.(60);
     let n = 0; for (const f of fish) if (f.state === 0 && f.at > pulled - 1.4 && f.at < pulled + 5 && n < 7) { f.state = 2; f.t = -1; lost += FISH[f.kind].kg; n++; }
-    const v = new THREE.Vector3(G0 + 0.2, 0, NZ); boat.localToWorld(v); drops.burst(v.x, sea.height(v.x, v.z), v.z, 60, 4, 2.4); env.sfx.splash();
+    const v = new THREE.Vector3(G0 + 0.2, 0, NZ); boat.localToWorld(v); drops.burst(v.x, sea.height(v.x, v.z), v.z, 60, 4, 2.4); env.sfx.cue('peche.net.splash', { k: 1 }, () => { env.sfx.splash(); });
   };
   const finish = () => {
     if (over) return; over = true; hold = false;
@@ -133,7 +133,7 @@ export function peche(env: StageEnv): StageGame {
       if (f.state === 0) {                                   // in the net: it rises with it
         const v = 0.26 + (f.at - pulled) / 4.2;
         if (v > 1.05) s = 0; else if (v < 0.2) { f.state = 1; f.t = 0; f.from.copy(sheet(f.z, 0.2, N)); const a = (f.i * 2.399 + (f.kind === 'yaboy' ? 0 : 1)), r = Math.sqrt((f.i % 40) / 40) * 0.36, l = 1 + ((f.i / 40) | 0); f.to.set(f.kind === 'thiof' ? 0.1 - f.i * 0.2 : -0.38 + Math.cos(a) * r, 0.1 + l * 0.05 + (f.kind === 'thiof' ? 0.2 : 0), 1.62 + Math.sin(a) * r * 1.5 + (f.kind === 'thiof' ? -0.2 : 0));
-          kg += F.kg; best++; if (on) { env.sfx.tone(620 + (best % 6) * 70, 900, 0.06, 0.12, 'triangle'); if (F.kg > 1) { big.push(f.kind); boat.localToWorld(P.copy(f.from)); pop(`${F.name} +${F.kg}`, V.copy(P)); if (f.kind === 'thiof') { env.sfx.good(2); shine.burst(P.x, P.y + 0.1, P.z, 24, 2, 1.4); tell('Un thiof !'); } } } }
+          kg += F.kg; best++; if (on) { env.sfx.tone(620 + (best % 6) * 70, 900, 0.06, 0.12, 'triangle'); if (F.kg > 1) { big.push(f.kind); boat.localToWorld(P.copy(f.from)); pop(`${F.name} +${F.kg}`, V.copy(P)); if (f.kind === 'thiof') { env.sfx.cue('peche.catch.big', { k: 1 }, () => { env.sfx.good(2); }); shine.burst(P.x, P.y + 0.1, P.z, 24, 2, 1.4); tell('Un thiof !'); } } } }
         else { sheet(f.z, clamp01(v), N); const w = Math.sin(t * 17 + f.rot * 9) * 0.5 * (v < 0.72 ? 1 : 0.3); E.set(f.rot, w, 1.2 + w * 0.6); M.compose(V.set(N.x + 0.05, N.y, N.z), Q.setFromEuler(E), SC.setScalar(s)); m.setMatrixAt(f.i, M); continue; }
       }
       if (f.state === 1) { f.t += dt * 1.9; const k = clamp01(f.t); V.lerpVectors(f.from, f.to, ease(k)); V.y += Math.sin(k * Math.PI) * 0.5; V.x += Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.62; const fl = Math.max(0, 1 - f.t * 0.22) * Math.sin(t * 24 + f.i) * 0.5; E.set(1.45 + fl * 0.4, f.rot + fl, 0.05); M.compose(V, Q.setFromEuler(E), SC.setScalar(s)); }
@@ -154,7 +154,7 @@ export function peche(env: StageEnv): StageGame {
     // the swell: one after another, closer together as the light goes
     if (on && !over) { next -= dt; if (next <= 0 && sea.swellAt < -9) { sea.swellAt = 34; sea.swellH = 1.05 + Math.min(0.45, waves * 0.06); waves++; next = lerp(9.5, 6, clockT / TIME) + env.rnd() * 1.6; near = false; } }
     if (sea.swellAt > -60) sea.swellAt -= dt * 8.2; else if (!on && t > 1) { sea.swellAt = 40; sea.swellH = 0.5; }
-    if (on && !near && sea.swellAt < 15 && sea.swellAt > 0) { near = true; env.sfx.hiss(380, 0.5, 2.6, 0.55, 0, 1.4, 'lowpass'); if (waves < 3 && env.played < 3) tell('La vague arrive : lâche !', 2); }
+    if (on && !near && sea.swellAt < 15 && sea.swellAt > 0) { near = true; env.sfx.cue('peche.wave.coming', { k: 1 }, () => env.sfx.hiss(380, 0.5, 2.6, 0.55, 0, 1.4, 'lowpass')); if (waves < 3 && env.played < 3) tell('La vague arrive : lâche !', 2); }
     if (on && near && waves === 1 && sea.swellAt < -5 && sea.swellAt > -6.2 && !say) tell('Maintenant, tire !', 1.4);
     sea.update(dt);
     const y = sea.height(0, 0), py = (sea.height(0, -3.4) - sea.height(0, 3.4)) / 6.8, ry = (sea.height(1, 0) - sea.height(-1, 0)) / 2; boat.position.y = lerp(boat.position.y, y, 1 - Math.exp(-dt * 7)); boat.rotation.x = lerp(boat.rotation.x, py * 0.75, 1 - Math.exp(-dt * 5)); boat.rotation.z = lerp(boat.rotation.z, ry * 0.45 - tension * 0.05, 1 - Math.exp(-dt * 5));
@@ -165,7 +165,7 @@ export function peche(env: StageEnv): StageGame {
       if (pull) { tension += dt * (0.3 + sw * 2.1 + clamp01(pulled / NET) * 0.1); const fast = tension > GOOD && tension < RED; if (fast) good += dt; speed = lerp(speed, fast ? 1.75 : 1.15, 1 - Math.exp(-dt * 5)); if (tension >= 1) tear(); }
       else { tension -= dt * (stun > 0 ? 0.2 : 0.85); speed = lerp(speed, stun > 0 ? -0.5 : 0, 1 - Math.exp(-dt * 8)); }
       tension = clamp01(tension); pulled = Math.max(1, pulled + speed * dt);
-      if (pull) { tick -= dt * (0.6 + speed); if (tick <= 0) { tick = 0.62; env.sfx.tan(0, 0.5); env.sfx.hiss(500, 1.2, 0.2, 0.18); } }
+      if (pull) { tick -= dt * (0.6 + speed); if (tick <= 0) { tick = 0.62; env.sfx.cue('peche.rope.haul', { k: 0.6 }, () => { env.sfx.tan(0, 0.5); env.sfx.hiss(500, 1.2, 0.2, 0.18); }); } }
       if (speed > 0.4 && env.rnd() < dt * 16) { V.set(G0 + 0.3, 0, NZ + (env.rnd() - 0.5) * 2.8); boat.localToWorld(V); V.y = sea.height(V.x, V.z); drops.burst(V.x, V.y, V.z, 3, 1.8, 0.6, 0.5); }
     }
     phase += dt * (1 + Math.max(0, speed) * 3.4);

@@ -1,3 +1,4 @@
+import { cue, type CueOpts } from './cues';
 import { isMuted, onMuteChange } from '../core/audioSettings';
 
 /**
@@ -17,6 +18,8 @@ export class Sfx {
   out3(): { ac: AudioContext; out: GainNode } | null { return this.ac && this.out && this.ac.state === 'running' ? { ac: this.ac, out: this.out } : null; }
   private noise() { const a = this.ac!; if (!this.noiseBuf) { this.noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = a.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; return s; }
   private env(g: GainNode, t: number, peak: number, dur: number, atk = 0.004) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+  /** A moment by its name (cues.ts): the library's recording when there is one, else `made`. */
+  cue(id: string, o: CueOpts, made?: () => void) { cue(id, o, this.out3(), made); }
   /** A tone that falls from f0 to f1. */
   tone(f0: number, f1: number, dur: number, vol = 0.4, type: OscillatorType = 'sine', at = 0) {
     const a = this.ac; if (!a || !this.out) return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
