@@ -1,0 +1,33 @@
+# The mini games: the playground inside the city
+
+The city is where the player walks, works and meets people. Camp and the mini games are played inside it, each as a game of its own: it opens, it is played, it ends on the same
+result card, and the player is back in the street where they stood, with the pay or the prize.
+
+| Game | Where | Kind | Opened by | Result goes to |
+| --- | --- | --- | --- | --- |
+| Camp (Petit Camp 3v3, 5v5 · Grand Camp 7v7, 11v11) | the district's pitch or its stadium | world | pitch, wall | prize 1 000 / 2 000 / 4 000 F by level (×1.5 Grand Camp), three a day |
+| Làmb | Arène de Pikine | world | arena, écurie, wall | the bout's own rewards and record |
+| Le grand filet | Soumbédioune | stage | the fishing trip, wall | the trip's step |
+| L'étal de Sandaga | Plateau | stage | « Tenir l'étal », wall | the job's pay |
+| Garage Modou | Pikine | stage | the garage's jobs, wall | the job's pay |
+| Dibiterie | Chez Pathé | world | the grill; the wall marks the way | the job's pay |
+| La Vague | Ngor | world | the dance floor; the wall marks the way | the dance's own effects |
+
+Not reworked here: Tiak Tiak and VTC (driving, they belong to the city), the kickabout and the NPC's « Partie de foot », the écurie's drills.
+
+## How it is built
+
+- `src/minigames/host.ts`: `miniGames`, a `GameModule`. Poster, countdown, pause, result, record, and the wall « Terrain de jeu » (phone app « Mini jeux »). `frame()` is called first in
+  `frameStep` (src/main.ts): when it returns true a stage is on screen and the city is neither updated nor drawn.
+- A **stage** (`StageGame`, types.ts) brings its own scene and camera and calls `env.end({ score, points, line, rows })` once. A gesture that names one (`stage: 'peche'`…) is played on it, and its
+  score is what the job pays on, exactly as the cards did.
+- A **world** game is played in the city's own scene; it registers its opener in `miniGames.world[id]` and may end on the shared card, `miniGames.card(id, result, acts)`.
+- `showLight.ts`: each game's own light and sky, whatever the city's clock says. `showLight.set(id, look)` on opening, `clear(id)` on leaving.
+- Records are counters of the save (`mg_<id>_best`, `_cauris`, `_n`): no save migration. One to three cowries at 35, 65 and 88 % of the score.
+
+## Working on one
+
+- `npm run dev`, then `/minigames.html?g=peche|sandaga|garage` (`&hold`: no auto play): a stage alone, without the city.
+- `node scripts/check-minigames.mjs <url>`: the three jobs in the city, from the place to the pay.
+- `node scripts/build-games-preview.mjs [out]`: the whole game opened on the wall, for a private preview. It uploads nothing.
+- `node scripts/camp/pad-kits.mjs`: cleans the seams of the footballers' kits (already run on the files in the repo; it expects the original textures, so do not run it twice).
