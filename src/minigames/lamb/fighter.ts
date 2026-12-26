@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { Body } from './body';
+import { BUILDS, setBuild } from './builds';
 import { Gear, type GearSpec } from './gear';
 import { Mess, SPOTS, Skin, type Spot } from './wounds';
 import { T, type Fight, type Man } from './rules';
 
 /** One man on the sand: his body follows what the rules say he is doing (src/minigames/lamb/rules.ts), and keeps the marks. */
-export interface Dress extends GearSpec { skin: number; heavy: boolean }
+export interface Dress extends GearSpec { skin: number; heavy: boolean; build?: keyof typeof BUILDS }
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 export class Fighter {
   readonly body: Body; readonly skin: Skin; private readonly gear: Gear; private was = ''; private strikeSide: 1 | -1 = 1; private swayT = Math.random() * 5; private after = 0; yaw = 0; private readonly head = new THREE.Vector3(); private groanT = 0; private readonly mine = new THREE.Vector3(); private aside = 0; private lean = { x: 0, y: 0 }; private pushed = { x: 0, y: 0 }; /** Told when he heaves: a grunt, dust under his feet. */ onHeave: ((k: number) => void) | null = null; private heave = 0;
   constructor(parent: THREE.Object3D, readonly dress: Dress) {
-    this.body = new Body(dress.skin, dress.heavy, parent); const w = this.body.w; w.setWrestler({ ngembColor: 'noir', ngembPattern: 'uni', accessories: [] }, 'A', dress.skin); w.setBuild(dress.heavy ? 'heavy' : 'athletic'); w.setRdaParts({ armsWaist: false, chest: false }); if (!dress.heavy) w.group.traverse(o => { const m = o as THREE.Mesh, d = m.morphTargetDictionary; if (d && d.HeavyStudy !== undefined && m.morphTargetInfluences) { m.morphTargetInfluences[d.AthleticStudy] = 0.25; m.morphTargetInfluences[d.HeavyStudy] = 0.75; } }); this.gear = new Gear(w, dress); this.skin = new Skin(w);
+    this.body = new Body(dress.skin, dress.heavy, parent); const w = this.body.w; w.setWrestler({ ngembColor: 'noir', ngembPattern: 'uni', accessories: [] }, 'A', dress.skin); w.setBuild(dress.heavy ? 'heavy' : 'athletic'); w.setRdaParts({ armsWaist: false, chest: false }); if (!dress.heavy) w.group.traverse(o => { const m = o as THREE.Mesh, d = m.morphTargetDictionary; if (d && d.HeavyStudy !== undefined && m.morphTargetInfluences) { m.morphTargetInfluences[d.AthleticStudy] = 0.25; m.morphTargetInfluences[d.HeavyStudy] = 0.75; } }); if (dress.build) setBuild(w, BUILDS[dress.build]); this.gear = new Gear(w, dress); this.skin = new Skin(w); if (dress.build) this.skin.lean(Math.max(0, 1 - BUILDS[dress.build].mass));
     w.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !/^HeadRda/.test(m.name); m.userData.shared = true; } });
   }
   /** Marks a blow: where it landed, how hard. */

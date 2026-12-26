@@ -33,3 +33,7 @@ Asked before the first bout (« Avec le sang », « Sans le sang »), a switch o
 ## Respect
 
 The ngemb, the cords, the bàkk, the drums, the marabout's preparation are drawn as part of the evening, with invented names and no claim about a real person, a real écurie or a real formula. No killing, no humiliation: they are two athletes.
+
+## Les paires (Dec 26, 2026)
+
+`pair.ts` plays a recording of both men at once, made by weights in a simulator (`scripts/wrestlers/pairs/`): each hand that holds stays on the cloth it holds, and the thrown man is carried by the other's hip, not by a second animation. `builds.ts` gives four builds from one body (muscle and mass, two shapes of the mesh); the muscles themselves are drawn by the skin (`relief` in `wounds.ts`). First pair: `pair_hip.json`, four seconds of struggle on the ngemb and a hip throw. Bench: `/lamb-lab.html?pair=hip`. Not used by the fight yet.

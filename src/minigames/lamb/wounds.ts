@@ -20,8 +20,8 @@ export class Skin {
     this.pos = Array.from({ length: MAX }, () => new THREE.Vector4(0, -9, 0, 0)); this.kind = Array.from({ length: MAX }, () => new THREE.Vector4());
     const body = w.rda?.body, old = body?.material as THREE.MeshLambertMaterial | undefined; const mean = (body?.userData.rdaFaceMean as number[] | undefined) ?? [1, 1, 1];
     const m = this.mat = new THREE.MeshStandardMaterial({ map: old?.map ?? null, vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide }); if (old) m.color.copy(old.color).multiplyScalar(1.45);
-    const u = this.u = { wPos: { value: this.pos }, wKind: { value: this.kind }, sweat: { value: 0 }, sandK: { value: 0 }, blood: BLOOD, faceGain: { value: new THREE.Vector3(...mean.map(x => 1 / Math.max(1e-3, x))) }, fist: { value: 0 } };
-    m.customProgramCacheKey = () => 'lamb-skin-1';
+    const u = this.u = { wPos: { value: this.pos }, wKind: { value: this.kind }, sweat: { value: 0 }, sandK: { value: 0 }, blood: BLOOD, faceGain: { value: new THREE.Vector3(...mean.map(x => 1 / Math.max(1e-3, x))) }, fist: { value: 0 }, ripped: { value: 0.8 } };
+    m.customProgramCacheKey = () => 'lamb-skin-2';
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -33,7 +33,27 @@ export class Skin {
         varying float vFaceW; varying vec3 vRest; uniform vec4 wPos[${MAX}]; uniform vec4 wKind[${MAX}]; uniform float sweat, sandK, blood, fist; uniform vec3 faceGain;
         float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        float gWet, gSand;`)
+        float gWet, gSand; uniform float ripped;
+        float g1(float x, float c, float w) { float q = (x - c) / w; return exp(-q * q); }
+        // the muscles under the skin, in metres: what the mesh is too coarse to carry
+        float relief(vec3 p) {
+          float ax = abs(p.x), front = smoothstep(.0, .05, p.z), back = smoothstep(.01, -.05, p.z), arm = smoothstep(.155, .185, ax) * smoothstep(1.5, 1.44, p.y + (ax - .17) * .5), torso = (1. - arm) * smoothstep(.96, 1.02, p.y) * smoothstep(1.56, 1.5, p.y), h = 0.;
+          // chest: two plates with a hard lower edge, the groove between them, the collar bones
+          float edge = 1.305 + .055 * smoothstep(.07, .16, ax) + .012 * smoothstep(.05, .0, ax), plate = smoothstep(edge - .012, edge + .022, p.y) * smoothstep(1.47, 1.40, p.y) * smoothstep(.17, .13, ax) * smoothstep(.0, .022, ax);
+          h += torso * front * (.0085 * plate + .004 * g1(p.y, 1.485 - .10 * ax, .010) * smoothstep(.02, .04, ax));
+          // belly: the middle line and the steps, for a lean man
+          float bend = p.y + ax * ax * 3.2 + .006 * sin(p.x * 31.), side = 1. - pow(ax / .074, 4.), cell = .5 + .5 * cos((bend - 1.071) * 6.2832 / (.062 + .02 * smoothstep(1.1, 1.22, p.y))); float abd = max(side, 0.) * (.35 + .65 * sqrt(cell)) * smoothstep(0., .03, ax) * smoothstep(.99, 1.08, p.y) * smoothstep(1.30, 1.25, p.y); h += torso * front * ripped * .0046 * abd;
+          float rib = sin((p.y * 1.0 + ax * .85) * 150.) * .5 + .5; h += torso * ripped * .0022 * rib * smoothstep(.10, .125, ax) * smoothstep(1.13, 1.17, p.y) * smoothstep(1.31, 1.27, p.y);
+          // back: the spine's furrow between two cords, the blades, the wings that go down to the waist
+          h += torso * back * (-.0075 * g1(p.x, 0., .013) + .006 * g1(ax, .036, .020) * smoothstep(1.42, 1.3, p.y) + .0065 * g1(p.y - .25 * ax, 1.375, .05) * g1(ax, .105, .035) - .0045 * g1(p.y + .35 * ax + 1.6 * (ax - .1) * (ax - .1), 1.315, .022) * smoothstep(.03, .08, ax) * smoothstep(.19, .14, ax) + .005 * g1(p.y + 1.1 * ax, 1.44, .055) * smoothstep(.05, .1, ax));
+          // arms: the shoulder's cap ends in a point, biceps ahead, triceps behind, the forearm's two bundles
+          float u = 1.44 - p.y, s = (p.z - .026) / .05; h += arm * (.0055 * smoothstep(.128 - .05 * s * s, .108 - .05 * s * s, u) + .0045 * g1(u, .165, .055) * smoothstep(.1, .5, s) + .004 * g1(u, .15, .06) * smoothstep(-.1, -.5, s) - .0035 * g1(s, .0, .16) * g1(u, .19, .06) + .0035 * g1(u, .315, .05) * smoothstep(.05, .35, s) - .0025 * g1(s, .1, .14) * g1(u, .35, .07));
+          // legs: over the knee, and the calf in two
+          float leg = smoothstep(.60, .57, p.y); h += leg * (.005 * g1(p.y, .545, .035) * front * (1. - g1(ax, .105, .012)) + .005 * back * smoothstep(.27, .31, p.y) * smoothstep(.45, .40, p.y) * (1. - g1(ax, .105, .011)) + .003 * front * g1(ax, .105, .012) * smoothstep(.42, .36, p.y));
+          return h;
+        }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float hh = relief(vRest) * 1.25 * (1. - vFaceW); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 gr = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2); normal = normalize(abs(det) * normal - gr); }`)
         .replace('#include <map_fragment>', `#ifdef USE_MAP
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * texture2D(map, vMapUv).rgb * faceGain, vFaceW);
         #endif`)
@@ -67,6 +87,8 @@ export class Skin {
     rimLight(m, 'lamb'); m.userData.rim = true;
     if (body) { const g = body.geometry; if (!g.getAttribute('faceW')) g.setAttribute('faceW', g.getAttribute('_facew')); body.material = m; }
   }
+  /** How lean he is: 1 every muscle drawn, 0 smooth under the weight. */
+  lean(k: number) { this.u.ripped.value = k; }
   /** A new wound, or an old one that opens further. `cut` 0–1 blood, `swell` 0–1 bruise, `r` its size (m), `run` how far it runs (m). */
   mark(at: Spot, cut: number, swell: number, r = 0.022, run = 0.1) {
     let i = this.pos.findIndex((p, k) => k < Math.min(this.n, MAX) && Math.hypot(p.x - at[0], p.y - at[1], p.z - at[2]) < 0.02); if (i < 0) { i = this.n % MAX; this.n++; this.pos[i].set(at[0], at[1], at[2], r); this.kind[i].set(0, 0, 0.005, Math.random()); }

@@ -68,7 +68,7 @@ export interface Drive { k: number; z?: number }
 const N = 21;                                                                     // the springs: hip 3, trunk 3, head 2, hands 6, elbow 1, feet 4, spare 2
 const pack = (p: Pose, o: Float64Array) => { o[0] = p.hip[0]; o[1] = p.hip[1]; o[2] = p.hip[2]; o[3] = p.pitch; o[4] = p.roll; o[5] = p.twist; o[6] = p.nod; o[7] = p.look; for (let i = 0; i < 3; i++) { o[8 + i] = p.L[i]; o[11 + i] = p.R[i]; } o[14] = p.elbow; o[15] = p.fl[0]; o[16] = p.fl[1]; o[17] = p.fr[0]; o[18] = p.fr[1]; };
 
-const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'] as const;
+export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'] as const;
 export type Bone = (typeof BONES)[number];
 interface Foot { x: number; z: number; yaw: number; s: number; dur: number; fx: number; fz: number; fyaw: number; swing: boolean }
 const V = Array.from({ length: 8 }, () => new THREE.Vector3()), Q = Array.from({ length: 5 }, () => new THREE.Quaternion()), E = new THREE.Euler(0, 0, 0, 'YXZ'), UP = new THREE.Vector3(0, 1, 0);
