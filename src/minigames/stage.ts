@@ -94,3 +94,9 @@ export class Bits {
 }
 let DOT: THREE.CanvasTexture | null = null;
 export function dot(): THREE.Texture { return DOT ??= paint(32, 32, g => { const r = g.createRadialGradient(16, 16, 2, 16, 16, 15); r.addColorStop(0, '#fff'); r.addColorStop(0.7, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); }); }
+/** A tongue of fire, for an additive sprite. */
+let FL: THREE.CanvasTexture | null = null;
+export const flameTex = (): THREE.Texture => FL ??= paint(64, 128, g => { const q = g.createRadialGradient(32, 88, 2, 32, 78, 40); q.addColorStop(0, 'rgba(255,250,220,1)'); q.addColorStop(0.3, 'rgba(255,190,80,.95)'); q.addColorStop(0.65, 'rgba(240,90,20,.5)'); q.addColorStop(1, 'rgba(160,30,0,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(32, 4); g.bezierCurveTo(40, 40, 62, 60, 56, 94); g.bezierCurveTo(52, 124, 12, 124, 8, 94); g.bezierCurveTo(2, 62, 26, 46, 32, 4); g.fill(); });
+/** A puff of smoke or dust, for a soft sprite. */
+let PF: THREE.CanvasTexture | null = null;
+export const puffTex = (): THREE.Texture => PF ??= paint(64, 64, g => { for (let i = 0; i < 9; i++) { const a = i * 0.7, x = 32 + Math.cos(a) * 11, y = 32 + Math.sin(a) * 11, r = g.createRadialGradient(x, y, 1, x, y, 19); r.addColorStop(0, 'rgba(255,255,255,.3)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); } });

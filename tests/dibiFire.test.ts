@@ -11,5 +11,5 @@ describe('dibi: the fire', () => {
   it('left alone it burns, and the queue goes', () => { const f = new Fire(rnd(5)); f.tap(0); while (!f.over) f.update(1 / 60); expect(f.burnt).toBe(1); expect(f.lost).toBeGreaterThan(2); expect(f.money).toBe(0); });
   it('a flame has to be beaten down before the meat can be touched', () => { const f = new Fire(rnd(5)); f.tap(0); f.spots[0].flare = 2; f.tap(0); f.tap(0); expect(f.spots[0].flare).toBe(0); expect(f.spots[0].piece!.side).toBe(0); });
   it('the cat takes the meat unless it is chased', () => { const run = (chase: boolean) => { const f = new Fire(rnd(9)); f.tap(2); f.spots[2].piece!.c[0] = 0.75; f.cat = { t: 0.5, to: 2, flee: 0 }; if (chase) f.shoo(); for (let i = 0; i < 150; i++) f.update(1 / 60); return !!f.spots[2].piece; }; expect(run(false)).toBe(false); expect(run(true)).toBe(true); });
-  it('quick and sharp earns far more than slow and late', () => { const good = avg(0.25), mid = avg(0.5, 0.25), slow = avg(1.1, 0.4); if (process.env.SHOW) console.log(good, mid, slow); expect(good).toBeGreaterThan(mid * 1.15); expect(mid).toBeGreaterThan(slow * 1.2); });
+  it('quick and sharp earns far more than slow and late', () => { const good = avg(0.25), mid = avg(0.5, 0.25), slow = avg(1.1, 0.4); expect(good).toBeGreaterThan(mid * 1.15); expect(mid).toBeGreaterThan(slow * 1.2); });
 });

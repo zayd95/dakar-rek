@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rng } from '../../core/rng';
 import type { ShowLook } from '../showLight';
 import { CrowdWall, type Spot3 } from '../crowdWall';
-import { mat, paint, put } from '../stage';
+import { mat, paint, put, flameTex } from '../stage';
 
 /**
  * The pit: a ring of sandbags in the sand, a wall of people pressed against it, torches, the last sun. Three evenings of the same place (`place`): the quartier's ring at the end of the
@@ -63,6 +63,5 @@ export class Pit {
     for (let i = 0; i < this.cloths.length; i++) this.cloths[i].rotation.z = Math.sin(t * 0.9 + i) * 0.012;
   }
 }
-let FL: THREE.CanvasTexture | null = null;
-const flame = () => FL ??= paint(64, 128, g => { const q = g.createRadialGradient(32, 88, 2, 32, 78, 40); q.addColorStop(0, 'rgba(255,250,220,1)'); q.addColorStop(0.3, 'rgba(255,190,80,.95)'); q.addColorStop(0.65, 'rgba(240,90,20,.5)'); q.addColorStop(1, 'rgba(160,30,0,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(32, 4); g.bezierCurveTo(40, 40, 62, 60, 56, 94); g.bezierCurveTo(52, 124, 12, 124, 8, 94); g.bezierCurveTo(2, 62, 26, 46, 32, 4); g.fill(); });
+const flame = flameTex;
 const banner = (i: number, a: number, b: number) => paint(256, 64, g => { const c = (x: number) => `#${x.toString(16).padStart(6, '0')}`; g.fillStyle = c(a); g.fillRect(0, 0, 256, 64); g.fillStyle = c(b); g.fillRect(0, 0, 256, 8); g.fillRect(0, 56, 256, 8); for (let k = 0; k < 9; k++) { g.save(); g.translate(14 + k * 28.5, 32); g.rotate(Math.PI / 4); g.strokeStyle = c(b); g.lineWidth = 3; if ((k + i) % 2) g.strokeRect(-7, -7, 14, 14); else { g.fillStyle = c(b); g.fillRect(-6, -6, 12, 12); } g.restore(); } });
