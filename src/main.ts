@@ -2276,7 +2276,7 @@ if (DEBUG) {
     pause(on: boolean) { stepping = on; },
     step(dt = 1 / 60, n = 1) { for (let i = 0; i < n; i++) frameStep(performance.now(), dt, false); return { x: pos.x, y: pos.y, z: pos.z, yaw: facing, speed }; },
     /** Draw the frame again (after `cam` while paused). */
-    render() { if (freeCam) { camera.position.copy(freeCam.p); camera.lookAt(freeCam.t); } renderer.render(scene, camera); },
+    render() { if (miniGames.frame(0, renderer, true)) return; if (freeCam) { camera.position.copy(freeCam.p); camera.lookAt(freeCam.t); } renderer.render(scene, camera); },
     /** The player's gait (src/actors/gait.ts) and the soles' points in the world: heel and ball of each foot. */
     gait() {
       const b = playerBody; if (!b) return null;

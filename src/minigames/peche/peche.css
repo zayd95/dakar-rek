@@ -1,0 +1,11 @@
+/* Le grand filet: the whole screen hauls; the rope's strain is a rope, at the thumb's edge. */
+.pe-pad { position: absolute; inset: 0; display: grid; place-items: end center; padding: 0 0 calc(var(--b) + 14px); touch-action: none; cursor: pointer; }
+.pe-pad span { padding: 9px 20px 10px; border-radius: 8px; background: var(--sun); color: var(--night); font: 400 22px/1 var(--head); text-transform: uppercase; animation: pe-press 1.1s ease-in-out infinite; } .pe-pad span:empty { display: none; }
+@keyframes pe-press { 50% { transform: scale(.93); } }
+.pe-rope { position: absolute; z-index: 3; right: calc(var(--r) + 6px); top: calc(var(--t) + 64px); bottom: calc(var(--b) + 8px); width: 30px; max-height: 340px; border-radius: 8px; background: rgba(32, 22, 15, .62); overflow: hidden; pointer-events: none; box-shadow: 0 0 0 3px rgba(32, 22, 15, .62); }
+.pe-rope i { position: absolute; left: 0; right: 0; } .pe-rope .pe-good { bottom: 52%; height: 34%; background: rgba(120, 214, 120, .42); } .pe-rope .pe-red { top: 0; height: 14%; background: #d7301f; }
+.pe-rope .pe-fill { inset: 0 6px; transform-origin: bottom; transform: scaleY(0); border-radius: 5px; background: repeating-linear-gradient(118deg, #f3dca0 0 7px, #c79a52 7px 11px); }
+.pe-rope.hot { animation: pe-hot .12s linear infinite; box-shadow: 0 0 0 3px #d7301f; } .pe-rope.ok { box-shadow: 0 0 0 3px #78d678; }
+@keyframes pe-hot { 50% { transform: translateX(3px); } }
+.mg-ui:not(.pe-on) .pe-pad, .mg-ui:not(.pe-on) .pe-rope { visibility: hidden; }
+@media (orientation: portrait) { .pe-rope { top: auto; height: 300px; bottom: calc(var(--b) + 90px); } }

@@ -9,7 +9,7 @@ html.mg-on body > *:not(#c):not(.mg) { visibility: hidden !important; }
 .mg *, .mg *::before, .mg *::after { box-sizing: border-box; }
 .mg button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .mg button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
-.mg-ui { position: absolute; inset: 0; }
+.mg-ui { position: absolute; inset: 0; } .mg:has(> .mg-wall) .mg-ui { visibility: hidden; }
 
 /* the paper */
 .mg-wall { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--t) var(--r) var(--b) var(--l); background: radial-gradient(ellipse at 50% 40%, rgba(32, 22, 15, .18), rgba(32, 22, 15, .72)); animation: mg-fade .25s ease-out; }
