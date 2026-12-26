@@ -1,0 +1,10 @@
+/* L'étal de Sandaga: an order is a torn piece of the market's wrapping paper beside a face. */
+.sa-order { position: absolute; left: 0; top: 0; display: flex; gap: 5px; padding: 6px 9px 11px; border-radius: 8px 8px 8px 2px; background: var(--paper); box-shadow: 0 3px 10px rgba(32, 22, 15, .35); will-change: transform; pointer-events: none; animation: sa-in .28s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes sa-in { from { opacity: 0; scale: .5; } }
+.sa-order.out { opacity: 0; transition: opacity .2s; }
+.sa-order span { position: relative; width: 40px; height: 40px; } .sa-order img { width: 100%; height: 100%; display: block; }
+.sa-order b { position: absolute; right: -4px; bottom: -4px; min-width: 19px; padding: 1px 4px 2px; border-radius: 5px; background: var(--night); color: #fff6df; font: 400 14px/1.1 var(--head); text-align: center; }
+.sa-order .ok { opacity: .3; } .sa-order .ok b { background: #1f7a4d; opacity: 1; }
+.sa-order i { position: absolute; left: 9px; right: 9px; bottom: 5px; height: 4px; border-radius: 2px; background: #2c8a4e; transform-origin: left; } .sa-order.late i { background: #d7301f; } .sa-order.late { animation: sa-late .3s linear infinite; }
+@keyframes sa-late { 50% { rotate: 1.5deg; } }
+.sa-pad { position: absolute; inset: 0; touch-action: none; }

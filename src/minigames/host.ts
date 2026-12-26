@@ -7,6 +7,7 @@ import { GAMES, GAME_IDS, cowries, recordOf, writeRecord } from './catalog';
 import { Sfx } from './sfx';
 import type { GameId, GameResult, StageGame, StageMaker } from './types';
 import { clamp01 } from './stage';
+import { loadFolk } from './folk';
 
 /**
  * The host of the mini games (docs/minigames/README.md): the one way in and out. It shows a game's poster, runs its stage in place of the city (the frame is
@@ -14,10 +15,10 @@ import { clamp01 } from './stage';
  * of the city (a stall, a garage, a fishing trip: through the shared gestures of src/activity, so what a job pays, costs and counts is unchanged) or the
  * playground's wall (`openWall`), where a game is played for its own sake.
  */
-const STAGES: Partial<Record<GameId, () => Promise<StageMaker>>> = {
+const STAGES: Partial<Record<GameId, (low: boolean) => Promise<StageMaker>>> = {
   peche: () => import('./peche/peche').then(m => m.peche),
-  sandaga: () => import('./sandaga/sandaga').then(m => m.sandaga),
-  garage: () => import('./garage/garage').then(m => m.garage),
+  sandaga: low => Promise.all([import('./sandaga/sandaga'), loadFolk(low)]).then(([m]) => m.sandaga),
+  garage: low => Promise.all([import('./garage/garage'), loadFolk(low)]).then(([m]) => m.garage),
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const nb = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -60,7 +61,7 @@ class MiniGames implements GameModule {
     this.root(); this.s = { id, stage: null, phase: 'card', done: o.done ?? (() => {}), job: !!o.job, loading: true, wantStart: false };
     this.poster(id);
     const s = this.s;
-    void make().then(m => {
+    void make(this.ctx.quality() !== 'high').then(m => {
       if (this.s !== s) return;
       s.loading = false; this.ui!.innerHTML = ''; this.sfx ??= new Sfx();
       s.stage = m({ ui: this.ui!, quality: this.ctx!.quality(), sfx: this.sfx, rnd: Math.random, end: r => this.result(r), played: recordOf(this.ctx!.state.data.counters, id).played });
