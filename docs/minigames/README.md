@@ -6,7 +6,7 @@ result card, and the player is back in the street where they stood, with the pay
 | Game | Where | Kind | Opened by | Result goes to |
 | --- | --- | --- | --- | --- |
 | Camp (Petit Camp 3v3, 5v5 · Grand Camp 7v7, 11v11) | the district's pitch or its stadium | world | pitch, wall | prize 1 000 / 2 000 / 4 000 F by level (×1.5 Grand Camp), three a day |
-| Làmb | Arène de Pikine | world | arena, écurie, wall | the bout's own rewards and record |
+| Làmb | Le géew, Pikine | stage | wall, arena (« Combat amical ») | `lamb/` (docs/minigames/LAMB.md): 1 to 3 cowries, the purse, a ladder of eight |
 | Le grand filet | Soumbédioune | stage | the fishing trip, wall | the trip's step |
 | L'étal de Sandaga | Plateau | stage | « Tenir l'étal », wall | the job's pay |
 | Garage Modou | Pikine | stage | the garage's jobs, wall | the job's pay |
