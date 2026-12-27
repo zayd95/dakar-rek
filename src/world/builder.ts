@@ -31,6 +31,7 @@ import type { DistrictKit, Rect } from './almadies/contract';
 import { districtGlassMaterial } from './almadies/night';
 import { SITES, siteOfLot } from './almadies/plan';
 import { STREETSCAPE, buildStreetscape } from './almadies/streetscape';
+import { PITCH_STYLES, buildPitch, pitchClear } from './pitches';
 
 export const PITCH = 60, BLK = 46, ROAD = 14, NB = 4;
 export const HALF = (NB * PITCH + ROAD) / 2;
@@ -75,7 +76,7 @@ const SPECS: Record<HubId, HubSpec> = {
   plateau: {
     id: 'plateau', seed: 11, style: 'dense', ground: 0xcdbf9f, road: 0x4b4e54, walk: 0xc2baa8, blockGround: 0xada594,
     palette: [0xf1e6d2, 0xe8d8b8, 0xdcd0c0, 0xf4efe6, 0xc7d5df, 0xe3c9a6, 0xd9a47c], floors: [3, 7], palms: 6,
-    specials: { '1,1': 'mosque', '2,1': 'market', '2,2': 'station' },
+    specials: { '1,1': 'mosque', '2,1': 'market', '2,2': 'station', '2,3': 'pitch' },   // the city court south of the gare (src/world/pitches.ts)
     kiosks: [{ i: 1, j: 2, lot: 3, kind: 'gargote', name: 'Gargote Chez Fatou' }, { i: 1, j: 2, lot: 2, kind: 'dibiterie', name: 'Dibiterie de la Médina' }, { i: 3, j: 2, lot: 0, kind: 'cafe', name: 'Café Touba · Sandaga' }],
     spawnBlock: [2, 2],
   },
@@ -90,7 +91,7 @@ const SPECS: Record<HubId, HubSpec> = {
     id: 'almadies', seed: 37, style: 'villa', ground: 0xe3d3a3, road: 0x50535a, walk: 0xe0dccc, blockGround: 0xd9ceb0,
     palette: [0xeadcb9, 0xf3ead3, 0xe3cf9f, 0xf0e2c4, 0xdcc593, 0xf7efe2], floors: [2, 3], sea: 'north', palms: 30,
     // The north-side blocks are the Almadies district's again (resort, boutique hotel, villas: LD2.0-E); the nightlife venues stand on the beach side of the coast road (src/world/nightStreet.ts).
-    specials: { '2,0': 'port', '1,2': 'station' },
+    specials: { '2,0': 'port', '1,2': 'station', '0,3': 'pitch' },   // Ngor's sand pitch at the south-west corner (src/world/pitches.ts)
     kiosks: [{ i: 0, j: 1, lot: 0, kind: 'restaurant', name: 'Restaurant Le Pointe' }, { i: 3, j: 1, lot: 1, kind: 'cafe', name: 'Café Touba · Ngor' }],
     spawnBlock: [1, 2],
   },
@@ -101,7 +102,7 @@ const SPECS: Record<HubId, HubSpec> = {
     floors: [1, 2], palms: 2,
     // '1,0' (across the street from the starter room): an open block where the ownership module builds the Cité Jàmm —
     // Keur Meubles, the Résidence Jàmm, a family house, two plots and a billboard (src/economy/estate.ts)
-    specials: { '2,1': 'arena', '2,0': 'ecurie', '1,2': 'station', '1,0': 'plaza', '3,3': 'mosque' },   // the neighbourhood mosque: a quiet residential corner, away from the arena and the gare
+    specials: { '2,1': 'arena', '2,0': 'ecurie', '1,2': 'station', '1,0': 'plaza', '3,3': 'mosque', '2,2': 'pitch' },   // the neighbourhood mosque: a quiet residential corner, away from the arena and the gare; the terrain vague south of the arena (src/world/pitches.ts)
     kiosks: [
       { i: 1, j: 1, lot: 0, kind: 'home', name: 'Ma chambre' }, { i: 1, j: 1, lot: 1, kind: 'dibiterie', name: 'Dibiterie Chez Pathé' }, { i: 3, j: 2, lot: 2, kind: 'gargote', name: 'Gargote Mame Diarra' },
       { i: 0, j: 2, lot: 1, kind: 'cafe', name: 'Café Touba · Parcelles' }, { i: 3, j: 1, lot: 3, kind: 'garage', name: 'Garage Modou' }, { i: 3, j: 1, lot: 2, kind: 'maiga', name: 'Maïga du marché' },
@@ -115,7 +116,7 @@ const SPECS: Record<HubId, HubSpec> = {
     id: 'mermoz', seed: 71, style: 'mermoz', ground: 0xd8c49a, road: 0x4f5258, walk: 0xd6cdb6, blockGround: 0xc9b98f,
     palette: [0xf3e7d1, 0xe8d3b0, 0xdba57c, 0xd7e0e4, 0xf6f1e8, 0xe9c99a, 0x9db3cf, 0xc86b4f, 0xe7d9c3, 0x6f8fc0],
     floors: [2, 4], palms: 6,
-    specials: { '0,3': 'station' },
+    specials: { '0,3': 'station', '1,2': 'pitch' },   // the five-a-side behind Sacré-Cœur's street, a corner from the gare (src/world/pitches.ts)
     kiosks: [{ i: 0, j: 1, lot: 3, kind: 'cafe', name: 'Café Touba · Sacré-Cœur' }],
     spawnBlock: [0, 3],
   },
@@ -432,14 +433,14 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
     m.position.set(x, y, z); m.rotation.y = rotY; group.add(m); signs.push(m);
   };
   gamesDressing?.();                                                   // Dakar 2026 on the Corniche: the welcome arch's two signs (src/world/cornicheEsplanade.ts)
-  const palm = (x: number, z: number, s = 1, whitewash = false) => {
-    R(); // (was lean; kept so the hub layouts stay the same)
+  const palm = (x: number, z: number, s = 1, whitewash = false, rnd = R) => {
+    rnd(); // (was lean; kept so the hub layouts stay the same)
     const h = 6.2 * s;
     for (let k = 0; k < 2; k++) trunks.cyl(0.2 * s + (1 - k) * 0.06, 0.26 * s + (1 - k) * 0.06, h / 2 + 0.05, x, 0.1 + (k * h) / 2, z, k % 2 ? 0x9a7b55 : whitewash ? 0xf1eee6 : 0x8a6d4a, 5);
     const top = 0.1 + h;
     canopies.push({ x, z, r: 3.3 * s, y0: top - 0.7 * s, y1: top + 0.3 * s });
     for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + R() * 0.5;
+      const a = (k / 8) * Math.PI * 2 + rnd() * 0.5;
       const len = 3.4 * s;
       // each frond: two boxes drooping outward
       leaves.box(0.75 * s, 0.1 * s, len, x + Math.sin(a) * len * 0.45, top - 0.3 * s, z + Math.cos(a) * len * 0.45, k % 2 ? 0x2f7f3e : 0x3d9450, a);
@@ -997,6 +998,21 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
     canopies.splice(nc);
     for (const c of colliders.splice(n)) ghost(c.x0, c.z0, c.x1, c.z1, c.h);
   };
+  /**
+   * A block whose four lots give way to something else (a football pitch, src/world/pitches.ts): the lots' buildings are drawn as ever, their random
+   * numbers with them, and nothing of them is kept but their colliders, as ghosts while the streets are dressed. Every other building, tree, palm and
+   * stall of the district stays where it was.
+   */
+  const dryLots = (i: number, j: number) => {
+    const bs = [plain, fac, lampPosts, lampBulbs, glass, water, leaves, pave, blocks, metal, asphalt, tileRoof, tin, trunks, concrete, ringSand, terrazzo, roofSheet], marks = bs.map(b => b.mark());
+    const lists: unknown[][] = [canopies, roofs, people, seats, interactables, lotSolids, tradeSolids, medinaGoods, pools, landmarks, sites, smokeAt, ramps, climbs, rapides], lens = lists.map(l => l.length);
+    const n = colliders.length, ns = signs.length;
+    for (let lot = 0; lot < 4; lot++) buildLotBuilding(i, j, lot % 2, lot >> 1);
+    bs.forEach((b, q) => b.rollback(marks[q]));
+    lists.forEach((l, q) => { l.length = lens[q]; });
+    for (const m of signs.splice(ns)) { group.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    for (const c of colliders.splice(n)) ghost(c.x0, c.z0, c.x1, c.z1, c.h);
+  };
   const buildLotBuilding = (i: number, j: number, a: number, b: number, ordinary = false) => {
     const L = lotRect(i, j, a, b);
     const faces = lotFaces(a, b);
@@ -1451,8 +1467,9 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
 
   const specialAt = (i: number, j: number, kind: Special) => {
     const bx = blockMin(i), bz = blockMin(j), cx = bx + BLK / 2, cz = bz + BLK / 2;
-    const sandy = kind === 'pitch' || kind === 'arena' || kind === 'ecurie' || banlieue;
-    (sandy ? plain : pave).box(BLK, G + 0.02, BLK, cx, 0, cz, kind === 'pitch' ? (sp.sea === 'west' ? 0xa9705a : 0x5aa84f) : kind === 'arena' || kind === 'ecurie' ? 0xd9bb8a : banlieue ? 0xcfb48a : 0xc9c0ac);
+    const pitch = kind === 'pitch' ? PITCH_STYLES[id] : null;
+    const sandy = (pitch ? !pitch.paved : false) || kind === 'arena' || kind === 'ecurie' || (banlieue && !pitch);
+    (sandy ? plain : pave).box(BLK, G + 0.02, BLK, cx, 0, cz, pitch ? pitch.ground : kind === 'arena' || kind === 'ecurie' ? 0xd9bb8a : banlieue ? 0xcfb48a : 0xc9c0ac);
     const B = G + 0.02;
     switch (kind) {
       case 'mosque': {
@@ -1649,25 +1666,14 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
         break;
       }
       case 'pitch': {
-        const w = 40, d = 30;
-        if (sp.sea === 'west') {
-          // The Corniche's pitch is sand inside a yellow kerb, on an esplanade of red and purple pavers (the owner's drone reference, 11 Nov). Same size, same
-          // goals, same touchlines for the match (src/game/footballSim.ts PITCH): only what it is made of.
-          const YK = 0xf2c21b;
-          plain.box(w + 4, 0.02, d + 4, cx, B, cz, 0xd8bd8c);
-          for (let k = 0; k < 6; k++) plain.flat(5 + (k % 3) * 2.5, 3 + (k % 2) * 2, cx - 15 + k * 6.1, B + 0.04, cz - 8 + ((k * 7) % 5) * 4, 0xcdb07e, k * 0.5);   // trodden patches
-          for (const sz of [-1, 1]) plain.box(w + 4.8, 0.16, 0.4, cx, B, cz + sz * (d / 2 + 2.2), YK);
-          for (const sx of [-1, 1]) plain.box(0.4, 0.16, d + 4.8, cx + sx * (w / 2 + 2.2), B, cz, YK);
-          plain.box(w, 0.012, 0.18, cx, B + 0.055, cz - d / 2, 0xf3ead6); plain.box(w, 0.012, 0.18, cx, B + 0.055, cz + d / 2, 0xf3ead6);
-          plain.box(0.18, 0.012, d, cx - w / 2, B + 0.055, cz, 0xf3ead6); plain.box(0.18, 0.012, d, cx + w / 2, B + 0.055, cz, 0xf3ead6); plain.box(0.18, 0.012, d, cx, B + 0.055, cz, 0xf3ead6);
-          for (const sx of [-1, 1]) { plain.box(0.2, 2.4, 0.2, cx + sx * (w / 2), B, cz - 3, 0xffffff); plain.box(0.2, 2.4, 0.2, cx + sx * (w / 2), B, cz + 3, 0xffffff); plain.box(0.2, 0.2, 6, cx + sx * (w / 2), B + 2.4, cz, 0xffffff); }
-          break;
-        }
-        plain.box(w + 4, 0.02, d + 4, cx, B, cz, 0x4e9a45);
-        for (let k = 0; k < 8; k++) plain.box(w / 8, 0.01, d, cx - w / 2 + (k + 0.5) * (w / 8), B + 0.02, cz, k % 2 ? 0x5aa84f : 0x52a048); // mowing stripes
-        plain.box(w + 2, 0.02, 0.3, cx, B + 0.03, cz - d / 2, 0xffffff); plain.box(w + 2, 0.02, 0.3, cx, B + 0.03, cz + d / 2, 0xffffff);
-        plain.box(0.3, 0.02, d, cx - w / 2, B + 0.03, cz, 0xffffff); plain.box(0.3, 0.02, d, cx + w / 2, B + 0.03, cz, 0xffffff); plain.box(0.3, 0.02, d, cx, B + 0.03, cz, 0xffffff);
-        for (const sx of [-1, 1]) { plain.box(0.2, 2.4, 0.2, cx + sx * (w / 2), B, cz - 3, 0xffffff); plain.box(0.2, 2.4, 0.2, cx + sx * (w / 2), B, cz + 3, 0xffffff); plain.box(0.2, 0.2, 6, cx + sx * (w / 2), B + 2.4, cz, 0xffffff); }
+        // The district's football pitch (src/world/pitches.ts): the same pitch everywhere for the match (src/game/footballSim.ts PITCH), in the neighbourhood's
+        // own materials. The Corniche's was always there; the others stand on a block of ordinary lots, drawn unseen first (`dryLots`), and keep the play
+        // and the goals' backs clear of the street dressing (trees, palms and stalls at the block's edge).
+        if (pitch!.look !== 'corniche') { dryLots(i, j); keepClear.push(...pitchClear(cx, cz)); }
+        buildPitch({
+          plain, concrete, leaves, lampPosts, lampBulbs, lite, seats, hub: id, solid, sign: addSign, pool: (x, z, r) => pool(x, z, r),
+          tree: (x, z, s, flower, rnd) => tree(x, z, s, flower, rnd), palm: (x, z, s, rnd) => palm(x, z, s, false, rnd),
+        }, cx, cz, B, pitch!);
         break;
       }
       case 'port': {
@@ -1864,15 +1870,17 @@ export function* buildHubSteps(id: HubId, lite = false, shopDetail?: ShopDetail)
   // Pikine: rusty tin fences and patched walls in the alleys between yards, off the grid's straight lines.
   if (banlieue && !lite) {
     const lotBlocks: [number, number][] = [];
-    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) if (!sp.specials[`${i},${j}`] && !CITY_BLOCKS[id][`${i},${j}`]) lotBlocks.push([i, j]);
+    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) if ((!sp.specials[`${i},${j}`] || sp.specials[`${i},${j}`] === 'pitch') && !CITY_BLOCKS[id][`${i},${j}`]) lotBlocks.push([i, j]);
     const count = 8 + Math.floor(RP() * 5);
     for (let n = 0; n < count && lotBlocks.length; n++) {
       const [i, j] = lotBlocks[Math.floor(RP() * lotBlocks.length)], alongX = RP() < 0.5;
+      const onPitch = sp.specials[`${i},${j}`] === 'pitch', tm = tin.mark(), pm = plain.mark();    // (a fence drawn across the pitch's block is dropped, its random numbers kept)
       const mid = (alongX ? blockMin(j) : blockMin(i)) + LS + 1, at = (alongX ? blockMin(i) : blockMin(j)) + 2 + RP() * (BLK - 10);
       const len = 3 + RP() * 5, yaw = (alongX ? 0 : Math.PI / 2) + (RP() - 0.5) * 0.25, h = 1.3 + RP() * 0.7;
       const x = alongX ? at + len / 2 : mid + (RP() - 0.5) * 0.8, z = alongX ? mid + (RP() - 0.5) * 0.8 : at + len / 2;
       if (RP() < 0.65) { tin.box(len, h, 0.06, x, G - 0.02, z, pick([0x9a6a44, 0x7f5a3e, 0x8a5f40, 0xa07850], RP), yaw); for (let k = 0; k <= 2; k++) plain.box(0.1, h + 0.1, 0.1, x + Math.cos(yaw) * (k - 1) * len / 2, G - 0.02, z - Math.sin(yaw) * (k - 1) * len / 2, 0x4e3e30); }
       else plain.box(len, 0.9 + RP() * 0.6, 0.3, x, G - 0.02, z, pick([0xb8a27c, 0xa59c8c, 0xc2b08a], RP), yaw);
+      if (onPitch) { tin.rollback(tm); plain.rollback(pm); }
     }
   }
   const [si, sj] = sp.spawnBlock;

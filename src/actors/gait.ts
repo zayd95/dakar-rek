@@ -241,6 +241,11 @@ export class GaitState {
   stand = 1;
   /** Checks: steps taken (landings) and settling steps. */
   steps = 0; settles = 0;
+  /**
+   * Opt-in (null, the default: the gait as computed): the owner's last say on the frame's parameters, after the walk/run mix — `v` the ground
+   * speed (m/s of the rig). A football match's bodies run their own stride with it (src/game/campPose.ts).
+   */
+  tune: ((p: GaitParams, v: number) => void) | null = null;
 
   /** The left foot's phase (cycles). */
   get phase() { return this.feet[0].lam; }
@@ -286,6 +291,7 @@ export class GaitState {
     if (vs > RUN_ABOVE) this.runTarget = 1; else if (vs < WALK_BELOW) this.runTarget = 0;
     this.run += clamp(this.runTarget - this.run, -dt / 0.3, dt / 0.3);
     walkParams(v, this.pw); runParams(v, this.pr); mixParams(this.pw, this.pr, this.run, this.p);
+    if (this.tune) this.tune(this.p, v);
     if (!this.moving && v > MOVE_FROM) this.start();
     else if (this.moving && v < STOP_BELOW) this.stop();
     this.m += clamp((this.moving ? smoothstep(STOP_BELOW, 0.8, v) : 0) - this.m, -dt / 0.25, dt / 0.25);

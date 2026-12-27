@@ -20,11 +20,21 @@ export function updateFrameMeter(now: number) {
   }
   const c = frameStats.current();
   el.hidden = !c;
+  // a Grand Camp match keeps the bottom centre for its mini-map and SPRINT: the meter goes up to the top left, under the phone's corner
+  const match = !!document.querySelector('#campPad.on');
+  if (match !== (el.dataset.at === 'match')) {
+    el.dataset.at = match ? 'match' : '';
+    Object.assign(el.style, match
+      ? { left: 'max(8px, env(safe-area-inset-left, 0px))', top: 'calc(env(safe-area-inset-top, 0px) + 8px)', bottom: 'auto', transform: 'none', textAlign: 'left', fontSize: '10px' }
+      : { left: '50%', top: 'auto', bottom: 'calc(env(safe-area-inset-bottom,0px) + 24px)', transform: 'translateX(-50%)', textAlign: 'center', fontSize: '11px' });
+  }
   if (c) {
     const m = frameStats.memoryNow(), t = frameStats.recentTransition(now);
     const mem = m ? (m.heapMB !== undefined ? `${m.heapMB} Mo` : m.geometries !== undefined ? `${m.geometries} géom. · ${m.textures ?? '?'} tex.` : '') : '';
     const tr = t ? `quartier ${t.totalMs} ms (pire image ${t.worstAfterMs})` : '';
     const second = [mem, tr].filter(Boolean).join(' · ');                  // a second line, so the first stays readable on a phone's width
-    el.textContent = `${c.fps} img/s · 95 % < ${c.p95} ms · ${c.key}${second ? `\n${second}` : ''}`;
+    // (in a match, short: two lines in the corner, clear of the scoreboard — the 30 fallback said on the second)
+    el.textContent = match ? `${c.fps} img/s · 95 % < ${c.p95} ms\n${c.key.includes('repli') ? 'repli 30 img/s' : 'Grand Camp'}${m?.heapMB !== undefined ? ` · ${m.heapMB} Mo` : ''}`
+      : `${c.fps} img/s · 95 % < ${c.p95} ms · ${c.key}${second ? `\n${second}` : ''}`;
   }
 }

@@ -1,0 +1,6 @@
+/* the button the controller has chosen; « Manette connectée » */
+.pad-on { outline: 2px solid #d8b47f !important; outline-offset: 3px; box-shadow: 0 0 0 5px rgba(216, 180, 127, .18) !important; }
+.padnote { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); z-index: 2147482000; transform: translate(-50%, -10px); padding: 7px 14px; border-radius: 3px;
+  background: rgba(21, 18, 14, .88); color: #f2ece1; font: 600 11px/1.2 system-ui, -apple-system, sans-serif; letter-spacing: .16em; text-transform: uppercase;
+  box-shadow: inset 3px 0 0 #d8b47f; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+.padnote.on { opacity: 1; transform: translate(-50%, 0); }

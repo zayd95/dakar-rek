@@ -1,0 +1,1039 @@
+{
+ "note": "Grand Camp sound (src/game/campSound.ts). All files authored offline by scripts/audio/render-camp.mjs: synthesis (and espeak-ng speech synthesis for the calls), no recordings, no third-party samples. clips: name → [file, start s, length s]; names ending in -N are variants of one sound. beds: loops played from random offsets with cross-fades.",
+ "licence": "Project's own audio (synthesized for Dakar Rek). The calls are rendered with espeak-ng (GPL-3.0 program); the audio it outputs is not covered by its licence.",
+ "files": {
+  "bed-pikine.mp3": {
+   "what": "Neighbourhood bed. Pikine: a sandy street between breeze-block walls; distant traffic and motos, horns, children playing further up the street, a sheep, now and then a rooster.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 220525
+  },
+  "bed-plateau.mp3": {
+   "what": "Neighbourhood bed. Plateau: a concrete court between buildings; denser city traffic, a bus, horns, passers-by, the walls answering.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 220525
+  },
+  "bed-corniche.mp3": {
+   "what": "Neighbourhood bed. Corniche: a pitch above the sea; wind off the ocean, waves on the rocks below, the corniche road, gulls.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 220525
+  },
+  "bed-mermoz.mp3": {
+   "what": "Neighbourhood bed. Mermoz: a residential pitch; birds in the trees (sparrows, a laughing dove), light traffic far off, a dog, children further away.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 220525
+  },
+  "bed-almadies.mp3": {
+   "what": "Neighbourhood bed. Almadies / Ngor: a beach pitch; the surf rolling in, sea wind, gulls, a few people, a moto on the track behind.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 220525
+  },
+  "crowd-calm.mp3": {
+   "what": "The people round the touchline talking during play (men, boys, a few women; open air).",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 165537
+  },
+  "crowd-tense.mp3": {
+   "what": "The touchline roused: a dangerous moment, voices up, urging « hé ! », a whistle.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 135496
+  },
+  "react-goal.mp3": {
+   "what": "Crowd reaction: a goal's eruption: shouts, a held cheer, claps, whistles, an ululation.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 30588
+  },
+  "react-ooh.mp3": {
+   "what": "Crowd reaction: « ooooh »: a near miss, a save.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 14915
+  },
+  "react-laugh.mp3": {
+   "what": "Crowd reaction: « ohhh ! » then laughter: a petit pont, a humiliating dribble.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 19774
+  },
+  "react-applause.mp3": {
+   "what": "Crowd reaction: applause and a few « hé ! »: a save, a good move.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 17423
+  },
+  "react-cheer.mp3": {
+   "what": "Crowd reaction: a short cheer: a dribble.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 12564
+  },
+  "react-groan.mp3": {
+   "what": "Crowd reaction: « aaah » falling: a missed chance.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 14445
+  },
+  "react-tackle.mp3": {
+   "what": "Crowd reaction: a few « ho ! »: a hard tackle won.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 8959
+  },
+  "react-win.mp3": {
+   "what": "Crowd reaction: the end-of-match cheer: long, claps, ululations, whistles.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 39522
+  },
+  "react-lose.mp3": {
+   "what": "Crowd reaction: disappointment at the end: groans, a jeering whistle, a laugh.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 21027
+  },
+  "ball.mp3": {
+   "what": "Sprite: the foot on the ball (taps, passes, shots), the surface under the kick (sand, concrete, turf), bounces, tackles (with a grunt), a steel goalpost, the net.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 160992
+  },
+  "steps.mp3": {
+   "what": "Sprite: footsteps on sand, concrete and turf, six of each.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 47376
+  },
+  "whistle.mp3": {
+   "what": "Sprite: the referee's pea whistle, two short blasts and a long one.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 18396
+  },
+  "sabar-flourish-0.mp3": {
+   "what": "A sabar flourish (two bars: lead drum, accompaniment, bass drum, tama) for a goal or the end of a match.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 45976
+  },
+  "sabar-flourish-1.mp3": {
+   "what": "A sabar flourish (two bars: lead drum, accompaniment, bass drum, tama) for a goal or the end of a match.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 45976
+  },
+  "sabar-groove.mp3": {
+   "what": "A neighbour drumming sabar down the street (eight bars, heard through the air and the walls), played now and then under the bed.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 113187
+  },
+  "extras.mp3": {
+   "what": "Sprite: the neighbourhood's one-shots, sprinkled over the bed every 8-25 s: taxi horns, a car rapide, a truck, motos passing, children calling, a vendor's call, sheep, a rooster, a dog, gulls, a laughing dove, sparrows.",
+   "source": "synthesized by scripts/audio/render-camp.mjs",
+   "licence": "project's own",
+   "bytes": 222223
+  },
+  "calls.mp3": {
+   "what": "Sprite: the players' shouts (French and Wolof, three voices) by espeak-ng formant speech synthesis, shaped into outdoor shouts. See « lines ».",
+   "source": "espeak-ng 1.51 (voices fr / es with variants Hugo, Henrique, Marco) + processing in scripts/audio/render-camp.mjs",
+   "licence": "project's own (espeak-ng is GPL-3.0 software; its synthesized output is not covered by that licence)",
+   "bytes": 405341
+  }
+ },
+ "clips": {
+  "react-goal": [
+   "react-goal.mp3",
+   0,
+   5
+  ],
+  "react-ooh": [
+   "react-ooh.mp3",
+   0,
+   2.4
+  ],
+  "react-laugh": [
+   "react-laugh.mp3",
+   0,
+   3.2
+  ],
+  "react-applause": [
+   "react-applause.mp3",
+   0,
+   2.8
+  ],
+  "react-cheer": [
+   "react-cheer.mp3",
+   0,
+   2
+  ],
+  "react-groan": [
+   "react-groan.mp3",
+   0,
+   2.3
+  ],
+  "react-tackle": [
+   "react-tackle.mp3",
+   0,
+   1.4
+  ],
+  "react-win": [
+   "react-win.mp3",
+   0,
+   6.5
+  ],
+  "react-lose": [
+   "react-lose.mp3",
+   0,
+   3.4
+  ],
+  "tap-0": [
+   "ball.mp3",
+   0.25,
+   0.292
+  ],
+  "tap-1": [
+   "ball.mp3",
+   0.792,
+   0.3095
+  ],
+  "tap-2": [
+   "ball.mp3",
+   1.3515,
+   0.327
+  ],
+  "pass-0": [
+   "ball.mp3",
+   1.9285,
+   0.39
+  ],
+  "pass-1": [
+   "ball.mp3",
+   2.5685,
+   0.425
+  ],
+  "pass-2": [
+   "ball.mp3",
+   3.2435,
+   0.46
+  ],
+  "shot-0": [
+   "ball.mp3",
+   3.9535,
+   0.5475
+  ],
+  "shot-1": [
+   "ball.mp3",
+   4.751,
+   0.572
+  ],
+  "shot-2": [
+   "ball.mp3",
+   5.573,
+   0.5965
+  ],
+  "scuff-sand-0": [
+   "ball.mp3",
+   6.4195,
+   0.28
+  ],
+  "scuff-sand-1": [
+   "ball.mp3",
+   6.9495,
+   0.28
+  ],
+  "scuff-concrete-0": [
+   "ball.mp3",
+   7.4795,
+   0.12
+  ],
+  "scuff-concrete-1": [
+   "ball.mp3",
+   7.8495,
+   0.12
+  ],
+  "scuff-turf-0": [
+   "ball.mp3",
+   8.2195,
+   0.18
+  ],
+  "scuff-turf-1": [
+   "ball.mp3",
+   8.6495,
+   0.18
+  ],
+  "bounce-soft-0": [
+   "ball.mp3",
+   9.0795,
+   0.25
+  ],
+  "bounce-soft-1": [
+   "ball.mp3",
+   9.5795,
+   0.25
+  ],
+  "bounce-hard-0": [
+   "ball.mp3",
+   10.0795,
+   0.25
+  ],
+  "bounce-hard-1": [
+   "ball.mp3",
+   10.5795,
+   0.25
+  ],
+  "tackle-0": [
+   "ball.mp3",
+   11.0795,
+   0.6
+  ],
+  "tackle-1": [
+   "ball.mp3",
+   11.9295,
+   0.6
+  ],
+  "tackle-2": [
+   "ball.mp3",
+   12.7795,
+   0.6
+  ],
+  "post-0": [
+   "ball.mp3",
+   13.6295,
+   1.6
+  ],
+  "post-1": [
+   "ball.mp3",
+   15.4795,
+   1.6
+  ],
+  "net-0": [
+   "ball.mp3",
+   17.3295,
+   1.1
+  ],
+  "net-1": [
+   "ball.mp3",
+   18.6795,
+   1.1
+  ],
+  "step-sand-0": [
+   "steps.mp3",
+   0.2,
+   0.16
+  ],
+  "step-sand-1": [
+   "steps.mp3",
+   0.56,
+   0.16
+  ],
+  "step-sand-2": [
+   "steps.mp3",
+   0.92,
+   0.16
+  ],
+  "step-sand-3": [
+   "steps.mp3",
+   1.28,
+   0.16
+  ],
+  "step-sand-4": [
+   "steps.mp3",
+   1.64,
+   0.16
+  ],
+  "step-sand-5": [
+   "steps.mp3",
+   2,
+   0.16
+  ],
+  "step-concrete-0": [
+   "steps.mp3",
+   2.36,
+   0.16
+  ],
+  "step-concrete-1": [
+   "steps.mp3",
+   2.72,
+   0.16
+  ],
+  "step-concrete-2": [
+   "steps.mp3",
+   3.08,
+   0.16
+  ],
+  "step-concrete-3": [
+   "steps.mp3",
+   3.44,
+   0.16
+  ],
+  "step-concrete-4": [
+   "steps.mp3",
+   3.8,
+   0.16
+  ],
+  "step-concrete-5": [
+   "steps.mp3",
+   4.16,
+   0.16
+  ],
+  "step-turf-0": [
+   "steps.mp3",
+   4.52,
+   0.16
+  ],
+  "step-turf-1": [
+   "steps.mp3",
+   4.88,
+   0.16
+  ],
+  "step-turf-2": [
+   "steps.mp3",
+   5.24,
+   0.16
+  ],
+  "step-turf-3": [
+   "steps.mp3",
+   5.6,
+   0.16
+  ],
+  "step-turf-4": [
+   "steps.mp3",
+   5.96,
+   0.16
+  ],
+  "step-turf-5": [
+   "steps.mp3",
+   6.32,
+   0.16
+  ],
+  "whistle-short-0": [
+   "whistle.mp3",
+   0.25,
+   0.32
+  ],
+  "whistle-short-1": [
+   "whistle.mp3",
+   0.82,
+   0.36
+  ],
+  "whistle-long-0": [
+   "whistle.mp3",
+   1.43,
+   0.85
+  ],
+  "sabar-flourish-0": [
+   "sabar-flourish-0.mp3",
+   0,
+   4.536
+  ],
+  "sabar-flourish-1": [
+   "sabar-flourish-1.mp3",
+   0,
+   4.536
+  ],
+  "sabar-groove": [
+   "sabar-groove.mp3",
+   0,
+   18.778
+  ],
+  "horn-taxi-0": [
+   "extras.mp3",
+   0.25,
+   0.8
+  ],
+  "horn-taxi-1": [
+   "extras.mp3",
+   1.3,
+   0.8
+  ],
+  "horn-rapide-0": [
+   "extras.mp3",
+   2.35,
+   1.8
+  ],
+  "horn-truck-0": [
+   "extras.mp3",
+   4.4,
+   1.3
+  ],
+  "moto-0": [
+   "extras.mp3",
+   5.95,
+   7
+  ],
+  "moto-1": [
+   "extras.mp3",
+   13.2,
+   7
+  ],
+  "kid-0": [
+   "extras.mp3",
+   20.45,
+   1.6
+  ],
+  "kid-1": [
+   "extras.mp3",
+   22.3,
+   1.6
+  ],
+  "kid-2": [
+   "extras.mp3",
+   24.15,
+   1.6
+  ],
+  "vendor-0": [
+   "extras.mp3",
+   26,
+   3.4
+  ],
+  "sheep-0": [
+   "extras.mp3",
+   29.65,
+   1.2
+  ],
+  "sheep-1": [
+   "extras.mp3",
+   31.1,
+   1.2
+  ],
+  "rooster-0": [
+   "extras.mp3",
+   32.55,
+   1.8
+  ],
+  "dog-0": [
+   "extras.mp3",
+   34.6,
+   1.6
+  ],
+  "gull-0": [
+   "extras.mp3",
+   36.45,
+   1.8
+  ],
+  "gull-1": [
+   "extras.mp3",
+   38.5,
+   1.8
+  ],
+  "dove-0": [
+   "extras.mp3",
+   40.55,
+   1.3
+  ],
+  "birds-0": [
+   "extras.mp3",
+   42.1,
+   2
+  ],
+  "call-pass-passe-v0": [
+   "calls.mp3",
+   0.15,
+   0.5638
+  ],
+  "call-pass-passe-v1": [
+   "calls.mp3",
+   0.8638,
+   0.5393
+  ],
+  "call-pass-passe-v2": [
+   "calls.mp3",
+   1.5531,
+   0.7267
+  ],
+  "call-pass-icipasse-v0": [
+   "calls.mp3",
+   2.4298,
+   1.1744
+  ],
+  "call-pass-icipasse-v1": [
+   "calls.mp3",
+   3.7542,
+   1.0724
+  ],
+  "call-pass-icipasse-v2": [
+   "calls.mp3",
+   4.9766,
+   1.5373
+  ],
+  "call-pass-joxmako-v0": [
+   "calls.mp3",
+   6.6639,
+   1.015
+  ],
+  "call-pass-joxmako-v1": [
+   "calls.mp3",
+   7.8289,
+   0.9241
+  ],
+  "call-pass-joxmako-v2": [
+   "calls.mp3",
+   8.903,
+   1.3465
+  ],
+  "call-here-ici-v0": [
+   "calls.mp3",
+   10.3995,
+   1.146
+  ],
+  "call-here-ici-v1": [
+   "calls.mp3",
+   11.6956,
+   1.0533
+  ],
+  "call-here-ici-v2": [
+   "calls.mp3",
+   12.8989,
+   1.6358
+  ],
+  "call-here-seul-v0": [
+   "calls.mp3",
+   14.6847,
+   1.2431
+  ],
+  "call-here-seul-v1": [
+   "calls.mp3",
+   16.0778,
+   1.1178
+  ],
+  "call-here-seul-v2": [
+   "calls.mp3",
+   17.3456,
+   1.7118
+  ],
+  "call-here-yow-v0": [
+   "calls.mp3",
+   19.2074,
+   0.6608
+  ],
+  "call-here-yow-v1": [
+   "calls.mp3",
+   20.0182,
+   0.6113
+  ],
+  "call-here-yow-v2": [
+   "calls.mp3",
+   20.7795,
+   1.0528
+  ],
+  "call-shoot-tire-v0": [
+   "calls.mp3",
+   21.9824,
+   0.5379
+  ],
+  "call-shoot-tire-v1": [
+   "calls.mp3",
+   22.6703,
+   0.5124
+  ],
+  "call-shoot-tire-v2": [
+   "calls.mp3",
+   23.3327,
+   0.7498
+  ],
+  "call-shoot-frappe-v0": [
+   "calls.mp3",
+   24.2326,
+   0.6898
+  ],
+  "call-shoot-frappe-v1": [
+   "calls.mp3",
+   25.0724,
+   0.6489
+  ],
+  "call-shoot-frappe-v2": [
+   "calls.mp3",
+   25.8713,
+   0.8947
+  ],
+  "call-shoot-vasy-v0": [
+   "calls.mp3",
+   26.916,
+   0.8673
+  ],
+  "call-shoot-vasy-v1": [
+   "calls.mp3",
+   27.9333,
+   0.8201
+  ],
+  "call-shoot-vasy-v2": [
+   "calls.mp3",
+   28.9034,
+   1.2179
+  ],
+  "call-nice-bienjoue-v0": [
+   "calls.mp3",
+   30.2713,
+   0.7611
+  ],
+  "call-nice-bienjoue-v1": [
+   "calls.mp3",
+   31.1824,
+   0.7221
+  ],
+  "call-nice-bienjoue-v2": [
+   "calls.mp3",
+   32.0545,
+   1.0927
+  ],
+  "call-nice-dafaneex-v0": [
+   "calls.mp3",
+   33.2972,
+   0.8913
+  ],
+  "call-nice-dafaneex-v1": [
+   "calls.mp3",
+   34.3385,
+   0.8434
+  ],
+  "call-nice-dafaneex-v2": [
+   "calls.mp3",
+   35.332,
+   1.2578
+  ],
+  "call-nice-waaw-v0": [
+   "calls.mp3",
+   36.7398,
+   0.5985
+  ],
+  "call-nice-waaw-v1": [
+   "calls.mp3",
+   37.4883,
+   0.5747
+  ],
+  "call-nice-waaw-v2": [
+   "calls.mp3",
+   38.2131,
+   1.0936
+  ],
+  "call-oh-ohnon-v0": [
+   "calls.mp3",
+   39.4567,
+   0.5964
+  ],
+  "call-oh-ohnon-v1": [
+   "calls.mp3",
+   40.2031,
+   0.5753
+  ],
+  "call-oh-ohnon-v2": [
+   "calls.mp3",
+   40.9284,
+   0.9164
+  ],
+  "call-oh-aie-v0": [
+   "calls.mp3",
+   41.9947,
+   1.1941
+  ],
+  "call-oh-aie-v1": [
+   "calls.mp3",
+   43.3389,
+   1.0763
+  ],
+  "call-oh-aie-v2": [
+   "calls.mp3",
+   44.5652,
+   1.7153
+  ],
+  "call-oh-maisnon-v0": [
+   "calls.mp3",
+   46.4305,
+   0.652
+  ],
+  "call-oh-maisnon-v1": [
+   "calls.mp3",
+   47.2324,
+   0.6111
+  ],
+  "call-oh-maisnon-v2": [
+   "calls.mp3",
+   47.9935,
+   1.0434
+  ],
+  "call-mark-bulkobayi-v0": [
+   "calls.mp3",
+   49.1869,
+   1.0621
+  ],
+  "call-mark-bulkobayi-v1": [
+   "calls.mp3",
+   50.3991,
+   0.9634
+  ],
+  "call-mark-bulkobayi-v2": [
+   "calls.mp3",
+   51.5124,
+   1.5838
+  ],
+  "call-mark-marquele-v0": [
+   "calls.mp3",
+   53.2462,
+   0.7117
+  ],
+  "call-mark-marquele-v1": [
+   "calls.mp3",
+   54.1079,
+   0.67
+  ],
+  "call-mark-marquele-v2": [
+   "calls.mp3",
+   54.928,
+   0.988
+  ],
+  "call-goal-but-v0": [
+   "calls.mp3",
+   56.066,
+   1.1007
+  ],
+  "call-goal-but-v1": [
+   "calls.mp3",
+   57.3167,
+   1.0003
+  ],
+  "call-goal-but-v2": [
+   "calls.mp3",
+   58.467,
+   1.4438
+  ],
+  "call-goal-goal-v0": [
+   "calls.mp3",
+   60.0607,
+   0.7952
+  ],
+  "call-goal-goal-v1": [
+   "calls.mp3",
+   61.006,
+   0.7415
+  ],
+  "call-goal-goal-v2": [
+   "calls.mp3",
+   61.8975,
+   1.2902
+  ],
+  "call-goal-allez-v0": [
+   "calls.mp3",
+   63.3378,
+   1.0681
+  ],
+  "call-goal-allez-v1": [
+   "calls.mp3",
+   64.5559,
+   0.9646
+  ],
+  "call-goal-allez-v2": [
+   "calls.mp3",
+   65.6705,
+   1.6303
+  ]
+ },
+ "beds": {
+  "bed-pikine": {
+   "file": "bed-pikine.mp3",
+   "period": 40,
+   "xfade": 4
+  },
+  "bed-plateau": {
+   "file": "bed-plateau.mp3",
+   "period": 40,
+   "xfade": 4
+  },
+  "bed-corniche": {
+   "file": "bed-corniche.mp3",
+   "period": 40,
+   "xfade": 4
+  },
+  "bed-mermoz": {
+   "file": "bed-mermoz.mp3",
+   "period": 40,
+   "xfade": 4
+  },
+  "bed-almadies": {
+   "file": "bed-almadies.mp3",
+   "period": 40,
+   "xfade": 4
+  },
+  "crowd-calm": {
+   "file": "crowd-calm.mp3",
+   "period": 30,
+   "xfade": 3
+  },
+  "crowd-tense": {
+   "file": "crowd-tense.mp3",
+   "period": 24,
+   "xfade": 3
+  }
+ },
+ "lines": {
+  "pass-passe": {
+   "kind": "pass",
+   "text": "Passe !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "pass-icipasse": {
+   "kind": "pass",
+   "text": "Ici, passe !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "pass-joxmako": {
+   "kind": "pass",
+   "text": "Jox ma ko !",
+   "lang": "wo",
+   "meaning": "give it to me",
+   "voices": 3
+  },
+  "here-ici": {
+   "kind": "here",
+   "text": "Ici ! Ici !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "here-seul": {
+   "kind": "here",
+   "text": "Seul ! Seul !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "here-yow": {
+   "kind": "here",
+   "text": "Yow !",
+   "lang": "wo",
+   "meaning": "hey, you! (calling a team-mate)",
+   "voices": 3
+  },
+  "shoot-tire": {
+   "kind": "shoot",
+   "text": "Tire !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "shoot-frappe": {
+   "kind": "shoot",
+   "text": "Frappe !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "shoot-vasy": {
+   "kind": "shoot",
+   "text": "Vas-y !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "nice-bienjoue": {
+   "kind": "nice",
+   "text": "Bien joué !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "nice-dafaneex": {
+   "kind": "nice",
+   "text": "Dafa neex !",
+   "lang": "wo",
+   "meaning": "it's sweet! (that was lovely)",
+   "voices": 3
+  },
+  "nice-waaw": {
+   "kind": "nice",
+   "text": "Waaw !",
+   "lang": "wo",
+   "meaning": "yes! (approval)",
+   "voices": 3
+  },
+  "oh-ohnon": {
+   "kind": "oh",
+   "text": "Oh non !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "oh-aie": {
+   "kind": "oh",
+   "text": "Aïe aïe aïe !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "oh-maisnon": {
+   "kind": "oh",
+   "text": "Mais non !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "mark-bulkobayi": {
+   "kind": "mark",
+   "text": "Bul ko bayi !",
+   "lang": "wo",
+   "meaning": "don't let him go! (a defender's shout)",
+   "voices": 3
+  },
+  "mark-marquele": {
+   "kind": "mark",
+   "text": "Marque-le !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "goal-but": {
+   "kind": "goal",
+   "text": "But ! But !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "goal-goal": {
+   "kind": "goal",
+   "text": "Gooool !",
+   "lang": "fr",
+   "voices": 3
+  },
+  "goal-allez": {
+   "kind": "goal",
+   "text": "Allez ! Allez !",
+   "lang": "fr",
+   "voices": 3
+  }
+ },
+ "hubs": {
+  "pikine": [
+   "horn-taxi",
+   "horn-rapide",
+   "moto",
+   "kid",
+   "sheep",
+   "rooster",
+   "vendor"
+  ],
+  "plateau": [
+   "horn-taxi",
+   "horn-rapide",
+   "horn-truck",
+   "moto",
+   "vendor",
+   "dove"
+  ],
+  "corniche": [
+   "gull",
+   "horn-taxi",
+   "moto",
+   "kid"
+  ],
+  "mermoz": [
+   "dove",
+   "birds",
+   "dog",
+   "kid",
+   "horn-taxi"
+  ],
+  "almadies": [
+   "gull",
+   "moto",
+   "dog",
+   "kid"
+  ]
+ }
+}

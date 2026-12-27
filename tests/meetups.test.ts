@@ -3,7 +3,7 @@ import { stubCanvas } from './hubstub';
 import { CITY_DAY_MS, cityTimeAt } from '../src/core/clock';
 import { HUB_IDS, type HubId } from '../src/core/types';
 import {
-  CITY_MINUTE_MS, MEET_EARLY_MS, MEET_LATE_MS, MEET_PLACES, PITCH_ID, hereDue, homeMeetHost, inWindow, joinsOther, liftDue, meetTime, meetWindow, metNow, placeRadius,
+  CITY_MINUTE_MS, MEET_EARLY_MS, MEET_LATE_MS, MEET_PLACES, PITCH_ID, hereDue, homeMeetHost, inWindow, joinsOther, liftDue, meetTime, meetWindow, metNow, placeRadius, pitchIdOf, pitchName,
 } from '../src/online/meetups';
 import { hubLayout } from '../src/world/builder';
 import type { MeetItem } from '../src/online/protocol';
@@ -91,12 +91,18 @@ describe('the places of the catalogue', () => {
     }
     for (const h of HUB_IDS) expect(MEET_PLACES.some(p => p.hub === h)).toBe(true);
   });
-  it('the Corniche has its football pitch (the directory entry this module adds stands on it)', () => {
-    expect(hubLayout('corniche').specials.some(s => s.kind === 'pitch')).toBe(true);
+  it('every district has its football pitch, one each (the directory entry this module adds stands on it), the Corniche\'s where it always was', () => {
+    for (const h of HUB_IDS) {
+      expect(hubLayout(h).specials.filter(s => s.kind === 'pitch'), h).toHaveLength(1);
+      const p = MEET_PLACES.find(m => m.id === pitchIdOf(h))!;
+      expect(p.hub).toBe(h); expect(p.name).toBe(pitchName(h)); expect(p.radius).toBe(26);
+    }
+    expect(pitchIdOf('corniche')).toBe(PITCH_ID);
+    expect(hubLayout('corniche').specials.find(s => s.kind === 'pitch')).toMatchObject({ x: -90, z: 30 });
   });
   // the ids the world itself builds (src/world/builder.ts, src/world/city.ts) are in the built districts; the others are added by modules once the
   // district is loaded (the arena's ticket window: src/arena, La Vague: src/venues/club.ts, the pitch: this module), checked in the game by scripts/check-visit.mjs
-  const MODULE_PLACES = new Set(['pikine:arena:guichet', 'almadies:city:club', PITCH_ID]);
+  const MODULE_PLACES = new Set(['pikine:arena:guichet', 'almadies:city:club', ...HUB_IDS.map(pitchIdOf)]);
   it('every other id is an interactable of the built district, with the catalogue’s name', async () => {
     const { buildHub } = await import('../src/world/builder');
     const byHub = new Map<HubId, { id: string; name: string }[]>();

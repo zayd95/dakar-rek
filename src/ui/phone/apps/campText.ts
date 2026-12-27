@@ -22,8 +22,15 @@ export const TEAM_COLORS: readonly [number, number] = [0xc8302a, 0xf2c12e];
 
 // ------------------------------------------------------------------ the organizer's form
 /** The form as the phone keeps it while it is filled: a fee chip or a typed amount, the size, the distribution, public or private. */
-export interface CampForm { fee: number; typed: string; size: CampSize; dist: CampDist; open: boolean }
-export const campFormDefault = (): CampForm => ({ fee: CAMP_FEE_DEFAULT, typed: '', size: 10, dist: 'team', open: true });
+export interface CampForm { fee: number; typed: string; size: CampSize; dist: CampDist; open: boolean; level: 0 | 1 | 2 }
+export const campFormDefault = (): CampForm => ({ fee: CAMP_FEE_DEFAULT, typed: '', size: 10, dist: 'team', open: true, level: 1 });
+export const LEVEL_LABEL: readonly [string, string, string] = ['Facile', 'Normal', 'Difficile'];
+/** The pitch of a district, as the phone names it. */
+export const campPlace = (hub: HubId) => `Terrain de foot · ${HUB_SHORT[hub] ?? hub}`;
+const HUB_SHORT: Record<string, string> = { pikine: 'Pikine', plateau: 'Plateau', corniche: 'Corniche', mermoz: 'Mermoz', almadies: 'Almadies · Ngor' };
+/** « de la Corniche », « du Plateau »…: the district of a match's pitch inside a sentence (« au terrain de la Corniche », « Matchs du Plateau »). */
+const HUB_OF: Record<string, string> = { pikine: 'de Pikine', plateau: 'du Plateau', corniche: 'de la Corniche', mermoz: 'de Mermoz', almadies: 'des Almadies' };
+export const campOf = (hub: HubId | null | undefined) => HUB_OF[hub ?? CAMP_HUB] ?? HUB_OF[CAMP_HUB];
 export const FEE_CHIPS: readonly number[] = CAMP_FEE_CHIPS;
 export const feeLabel = (fee: number) => (fee === 0 ? 'Gratuit' : F(fee));
 export const sizeLabel = (n: CampSize) => `${n / 2} contre ${n / 2}`;
@@ -46,7 +53,7 @@ export function formFee(f: CampForm): { ok: true; fee: number } | { ok: false; w
 /** The terms the form makes, or why it cannot be sent yet. Every match is organized at the Corniche's pitch. */
 export function formTerms(f: CampForm, hub: HubId = CAMP_HUB): { ok: true; terms: CampTerms } | { ok: false; why: string } {
   const fee = formFee(f);
-  return fee.ok ? { ok: true, terms: { fee: fee.fee, size: f.size, dist: f.dist, open: f.open, hub } } : fee;
+  return fee.ok ? { ok: true, terms: { fee: fee.fee, size: f.size, dist: f.dist, open: f.open, hub, level: f.level } } : fee;
 }
 /**
  * The live summary under the form (and on a listing, in a lobby): the pool if every place is filled, what one winner gets, no commission. The owner's
@@ -73,7 +80,7 @@ export function rulesLines(t: CampTerms): string[] {
       : 'Un seul gagnant : le meilleur buteur de l’équipe gagnante prend toute la cagnotte (à égalité, le premier à avoir marqué).');
     out.push('Match nul : chaque mise est rendue.');
   } else out.push('Match gratuit : rien n’est pris, rien n’est gagné.');
-  out.push(`Premier à ${CAMP_MATCH.goals} buts, ${Math.round(CAMP_MATCH.seconds / 60)} minutes au plus, au terrain de la Corniche.`);
+  out.push(`Premier à ${CAMP_MATCH.goals} buts, ${Math.round(CAMP_MATCH.seconds / 60)} minutes au plus, au terrain ${campOf(t.hub)}.`);
   out.push(t.open ? 'Public : ouvert à tous les joueurs du quartier.' : 'Privé : sur invitation de l’organisateur.');
   return out;
 }
@@ -88,7 +95,7 @@ export function listingView(l: CampListing): ListingView {
 }
 
 // ------------------------------------------------------------------ a lobby's buttons
-export type CampActId = 'join' | 'team' | 'ready' | 'unready' | 'go' | 'leave' | 'invite' | 'remove' | 'cancel' | 'rename' | 'play' | 'abandon';
+export type CampActId = 'join' | 'team' | 'ready' | 'unready' | 'go' | 'start' | 'leave' | 'invite' | 'remove' | 'cancel' | 'rename' | 'play' | 'abandon';
 export interface CampAct {
   id: CampActId; label: string; kind: 'primary' | 'secondary' | 'danger' | 'quiet'; sub?: string;
   /** Set: shown greyed, with this sentence (why it cannot be pressed now). */
@@ -128,12 +135,16 @@ export function lobbyActions(c: LobbyCtx): CampAct[] {
   const pending = seat.hold === 'pending', ready = seat.ready || seat.hold === 'held';
   if (pending) out.push({ id: 'ready', label: 'Mise en attente…', kind: 'primary', why: 'En attente de la réponse du serveur.' });
   else if (ready) out.push({ id: 'unready', label: 'Pas prêt', kind: 'secondary', ...(fee ? { sub: `Ta mise de ${F(fee)} t’est rendue` } : {}) });
-  else if (!c.atPitch) out.push({ id: 'go', label: 'Aller au terrain', kind: 'primary', sub: CAMP_PLACE }, { id: 'ready', label: 'Prêt', kind: 'secondary', why: 'Va d’abord au terrain de la Corniche.' });
+  else if (!c.atPitch) out.push({ id: 'go', label: 'Aller au terrain', kind: 'primary', sub: campPlace(l.terms.hub) }, { id: 'ready', label: 'Prêt', kind: 'secondary', why: `Va d’abord au terrain (${HUB_SHORT[l.terms.hub] ?? l.terms.hub}).` });
   else out.push({ id: 'ready', label: 'Prêt', kind: 'primary', sub: fee ? `Ta mise de ${F(fee)} sera prise` : 'Match gratuit' });
   const other = seat.team === 0 ? 1 : 0;
   out.push({ id: 'team', label: `Changer d’équipe`, kind: 'secondary', sub: `Passer chez les ${l.teams[other]}`,
     ...(pending || ready ? { why: 'Passe « Pas prêt » d’abord.' } : count(l, other) >= l.terms.size / 2 ? { why: `Les ${l.teams[other]} sont au complet.` } : {}) });
   if (org) {
+    // Grand Camp 2: the organizer kicks off with the players present; the AI takes the places nobody holds
+    const everyone = l.players.every(p => p.ready || p.hold === 'held'), full = l.players.length >= l.terms.size;
+    if (!full) out.push({ id: 'start', label: 'Lancer le match', kind: ready ? 'primary' : 'secondary', sub: `L’IA complète les équipes (${l.terms.size - l.players.length} place${l.terms.size - l.players.length > 1 ? 's' : ''})`,
+      ...(!ready ? { why: 'Passe « Prêt » d’abord.' } : !everyone ? { why: 'Tous les joueurs présents doivent être prêts.' } : {}) });
     out.push({ id: 'invite', label: 'Inviter', kind: 'secondary', sub: 'Tes amis de Messages, les joueurs autour' });
     out.push({ id: 'remove', label: 'Retirer un joueur', kind: 'secondary', ...(l.players.length < 2 ? { why: 'Personne à retirer.' } : {}) });
     out.push({ id: 'cancel', label: 'Annuler le match', kind: 'danger', ...(l.pool > 0 ? { sub: 'Chaque mise est rendue' } : {}) });
@@ -198,9 +209,9 @@ export function momentOf(e: CampEvent, teams: readonly [string, string], name: (
     case 'half': return { icon: '⏸️', big: true, title: 'Mi-temps', line: sc };
     case 'full': return { icon: '🏁', big: true, title: 'Fin du match', line: sc };
     case 'kickoff': return e.c === 0 ? { icon: '🟢', big: false, title: 'Coup d’envoi', line: sc } : null;
-    case 'drop': { const w = e.who !== undefined ? name(e.who) : null; return w && e.who !== mySid ? { icon: '📶', big: false, title: `${w} a perdu la connexion`, line: 'Sa place l’attend 60 s' } : null; }
+    case 'drop': { const w = e.who !== undefined ? name(e.who) : null; return w && e.who !== mySid ? { icon: '📶', big: false, title: `${w} a perdu la connexion`, line: 'L’IA joue à sa place en attendant' } : null; }
     case 'back': { const w = e.who !== undefined ? name(e.who) : null; return w && e.who !== mySid ? { icon: '↩️', big: false, title: `${w} est de retour`, line: '' } : null; }
-    case 'gone': { const w = e.who !== undefined ? name(e.who) : null; return w && e.who !== mySid ? { icon: '🚪', big: false, title: `${w} a quitté le match`, line: 'Son équipe joue à un de moins' } : null; }
+    case 'gone': { const w = e.who !== undefined ? name(e.who) : null; return w && e.who !== mySid ? { icon: '🚪', big: false, title: `${w} a quitté le match`, line: 'L’IA prend sa place' } : null; }
     default: return null;
   }
 }
@@ -216,6 +227,7 @@ export function resultView(r: CampResult | null, o: { me: Tag | null; team: 0 | 
     lines: [settled && mine > 0 ? `Ta mise t’est rendue : ${F(mine)}` : r.fee > 0 ? 'Aucune mise n’avait été prise.' : 'Match gratuit : rien à rendre.'] });
   switch (r.end) {
     case 'draw': return back('Match nul');
+    case 'friendly': return { ...back(r.winner === null ? 'Match nul contre l’IA' : o.team === r.winner ? 'Victoire contre l’IA !' : 'Défaite contre l’IA'), icon: r.winner !== null && o.team === r.winner ? '🏆' : '⚽', score: sc, tone: r.winner === null ? 'even' : o.team === r.winner ? 'win' : 'lose' };
     case 'cancel': return back('Match annulé');
     case 'empty': return back('Match annulé : plus personne');
     case 'timeout': return back('Match annulé : pas commencé à temps');
@@ -238,8 +250,8 @@ const INVITE = /Grand Camp\b[\s\S]*?·\s*match\s+([0-9a-f]{16})\s*$/;
  * The text an invitation sends in the conversation (src/online/client.ts `say`): a 1.0 client reads it as it is; a 1.0.1 client finds the match id at
  * its end and turns it into « Voir le match ». The invitation itself is the server's list (the organizer's `invite`); the text only points to it.
  */
-export function campInviteText(t: Pick<CampTerms, 'fee' | 'size'>, match: string): string {
-  return `Je t’invite à mon Grand Camp au terrain de la Corniche : ${t.fee ? `mise ${F(t.fee)}` : 'match gratuit'}, ${sizeLabel(t.size)} · match ${match}`;
+export function campInviteText(t: Pick<CampTerms, 'fee' | 'size'> & { hub?: HubId }, match: string): string {
+  return `Je t’invite à mon Grand Camp au terrain ${campOf(t.hub)} : ${t.fee ? `mise ${F(t.fee)}` : 'match gratuit'}, ${sizeLabel(t.size)} · match ${match}`;
 }
 /** An invitation's text: its match, and the words to show (the id put aside). Null for any other text. */
 export function parseCampInvite(text: string): { match: string; text: string } | null {

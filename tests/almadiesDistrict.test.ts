@@ -33,16 +33,16 @@ describe('the plan', () => {
     expect([GRID.pitch, GRID.blk, GRID.road, GRID.nb, HALF]).toEqual([PITCH, BLK, ROAD, NB, BHALF]);
     expect(GRID.lot * 2 + GRID.gap).toBe(BLK);
   });
-  it('is 30 sites on the 41 free lots, each lot once, none of the kept ones', () => {
-    expect(SITES).toHaveLength(30);
+  it('is 26 sites on the 37 free lots, each lot once, none of the kept ones', () => {
+    expect(SITES).toHaveLength(26);
     const seen = new Map<string, string>();
     for (const s of SITES) for (const l of s.lots) {
       const key = `${s.block},${l}`;
       expect(seen.has(key), `${key} twice (${seen.get(key)} and ${s.id})`).toBe(false);
       seen.set(key, s.id);
     }
-    expect(seen.size).toBe(41);
-    const special = new Set(['2,0', '1,2', '2,2', '3,2', '0,2']);                                     // the port, the station, the mall, the square, Prestige Auto
+    expect(seen.size).toBe(37);
+    const special = new Set(['2,0', '1,2', '2,2', '3,2', '0,2', '0,3']);                              // the port, the station, the mall, the square, Prestige Auto, the football pitch
     for (const [key] of seen) { const [i, j] = key.split(',').map(Number); expect(special.has(`${i},${j}`), key).toBe(false); }
     for (const [block, lots] of Object.entries(KEPT_LOTS)) for (const l of lots) expect(seen.has(`${block},${l}`), `${block} lot ${l}`).toBe(false);
     for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {                                        // every lot of every other block is the district's, bar the kept ones
@@ -120,8 +120,8 @@ describe('every design', () => {
 describe('the district in the hub', () => {
   it('draws every site of the plan, its colliders inside its own rectangle, a gate apron kept open before each', () => {
     const t = testKit(), dist = buildDistrict(t.kit);
-    expect(dist.sites).toHaveLength(30);
-    expect(dist.keepClear.filter(k => k.why.startsWith('district_gate:'))).toHaveLength(30);
+    expect(dist.sites).toHaveLength(26);
+    expect(dist.keepClear.filter(k => k.why.startsWith('district_gate:'))).toHaveLength(26);
     for (const c of dist.colliders) expect(SITES.some(s => within(c, s.rect)), JSON.stringify(c)).toBe(true);
     // the whole district's cost, gross, on the medium preset (the budget: docs/ld2/LD2_E.md decision 5)
     expect(trisOf(t)).toBeLessThanOrEqual(110_000);
@@ -137,7 +137,8 @@ describe('the district in the hub', () => {
     expect(now.batches.map(b => b.n)).toEqual(was.batches.map(b => b.n));
     expect(now.batches).toEqual(was.batches);
     expect(now.colliders).toEqual(was.colliders);
-    expect(now.canopies).toEqual(was.canopies);
+    // (the one street palm that stood in the lane behind the west goal of Ngor's pitch, block 0,3, is not planted any more: src/world/pitches.ts `pitchClear`)
+    expect(now.canopies).toEqual(was.canopies.filter(c => c !== '-112.10,90.69,3.00,5.10,6.00'));
     expect(now.interactables).toEqual(was.interactables);
     expect(now.seats).toEqual(was.seats);
     expect(now.people).toEqual(was.people);

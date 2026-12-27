@@ -16,7 +16,11 @@ beforeAll(async () => {
 const M = 'a1b2c3d4e5f60718', M2 = '0f1e2d3c4b5a6978';
 const tag = (i: number) => i.toString(16).padStart(16, '0');
 const terms = (o: Record<string, unknown> = {}) => ({ fee: 1000, size: 6, dist: 'team', open: true, hub: 'corniche', ...o });
-type Priv = { game: { sim: { score: number[] }; stop(): void; seats: Map<number, { seq: number; body: { x: number; z: number } }>; snapshot(): { players: { sid: number }[] } } | null; stopTimer(): void; tick(): void; lobby: { data: Record<string, unknown> } | null };
+type Body = { id: number; x: number; z: number; team: 0 | 1; keeper: boolean; human: boolean };
+type Priv = {
+  game: { sim: { score: number[]; players: Body[]; get(sid: number): Body | null }; stop(): void; seats: Map<number, { seq: number; on: boolean; gone: boolean }>; cast: { sid: number; team: 0 | 1; keeper: boolean; ai: boolean }[]; perSide: number; snapshot(): { players: { sid: number }[] } } | null;
+  stopTimer(): void; tick(): void; lobby: { data: Record<string, unknown> } | null;
+};
 const priv = (m: MatchHandle) => m.obj as unknown as Priv;
 let undo: (() => void) | null = null;
 afterEach(() => { undo?.(); undo = null; });
@@ -79,19 +83,131 @@ describe('Grand Camp server: a reload mid-match plays on (review C2)', () => {
     let now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     try {
-      const sid = m.seat(tag(2))!.sid, seat = () => p.game!.seats.get(sid)!;
+      const sid = m.seat(tag(2))!.sid, seat = () => p.game!.seats.get(sid)!, body = () => p.game!.sim.get(sid)!;
       for (let s = 1; s <= 400; s++) { now += 50; await m.raw(ws[1], JSON.stringify({ type: 'in', s, mx: 0, mz: 0.3, f: 0 })); p.tick(); }   // 20 s of play
       expect(seat().seq).toBe(400);
       const b = await m.connect(tag(2), M, 'Joueur 2');                                  // the reloaded page: a new CampClient, its counter at 0
       expect(ws[1].closed?.code).toBe(4000);
       expect(b.last('start')).toBeDefined();
-      const at = { ...seat().body };
+      expect(seat()).toMatchObject({ on: true, gone: false }); expect(body().human).toBe(true);   // never handed to the AI: the place was taken over, not dropped
+      const at = { x: body().x, z: body().z };
       for (let s = 1; s <= 40; s++) { now += 50; await m.raw(b, JSON.stringify({ type: 'in', s, mx: 0, mz: -1, f: Math.PI })); p.tick(); }
       expect(seat().seq).toBe(40);
-      expect(Math.hypot(seat().body.x - at.x, seat().body.z - at.z)).toBeGreaterThan(5);
+      expect(Math.hypot(body().x - at.x, body().z - at.z)).toBeGreaterThan(5);
       await m.raw(ws[1], JSON.stringify({ type: 'in', s: 900, mx: 1, mz: 0, f: 0 }));     // a frame of the old page, late
       expect(seat().seq).toBe(40);
     } finally { clock.mockRestore(); }
+  });
+});
+
+describe('Grand Camp 2 server: « Lancer le match » — the AI takes the places nobody holds', () => {
+  /** A lobby of `teams.length` people (player i + 1 in team `teams[i]`), each with 10 000 F; `ready`: all of them « Prêt ». */
+  async function few(rig: CampRig, teams: (0 | 1)[], o: { fee?: number; ready?: boolean; size?: number; level?: number } = {}) {
+    const m = await rig.match(), ws: FakeSocket[] = [];
+    for (let i = 1; i <= teams.length; i++) { rig.ledger.account(tag(i)); ws.push(await m.connect(tag(i), M, `Joueur ${i}`)); }
+    expect((await m.req(ws[0], { type: 'create', terms: terms({ fee: o.fee ?? 0, size: o.size ?? 6, ...(o.level !== undefined ? { level: o.level } : {}) }) }))?.ok).toBe(true);
+    if (teams[0] === 1) expect((await m.req(ws[0], { type: 'team', team: 1 }))?.ok).toBe(true);
+    for (let i = 1; i < teams.length; i++) expect((await m.req(ws[i], { type: 'join', team: teams[i] }))?.ok).toBe(true);
+    if (o.ready) for (const w of ws) expect((await m.req(w, { type: 'ready' }))?.ok).toBe(true);
+    return { m, ws };
+  }
+  type Roster = { sid: number; tag: string; team: 0 | 1; ai?: true; keeper?: true }[];
+  it('only the organizer, only once ready; then kick-off waits for every player present to be ready — and the roster names the AI’s bodies and both keepers', async () => {
+    const rig = new CampRig(Camp), { m, ws } = await few(rig, [0, 0]);
+    expect(await m.req(ws[1], { type: 'go' })).toMatchObject({ ok: false, reason: 'not-org' });
+    expect(await m.req(ws[0], { type: 'go' })).toMatchObject({ ok: false, reason: 'not-ready' });
+    expect((await m.req(ws[0], { type: 'ready' }))?.ok).toBe(true);
+    expect(priv(m).game).toBeNull();                                                    // two of six places, no word from the organizer: no match
+    expect((await m.req(ws[0], { type: 'go' }))?.ok).toBe(true);
+    expect(priv(m).game).toBeNull();                                                    // player 2 is here and not ready: waited for
+    expect(ws[0].last('start')).toBeUndefined();
+    expect((await m.req(ws[1], { type: 'ready' }))?.ok).toBe(true);
+    const p = started(m), g = p.game!;
+    expect(g.perSide).toBe(3);
+    for (const w of ws) {
+      const roster = w.last<{ roster: Roster }>('start')!.roster;
+      expect(roster.length).toBe(8);                                                    // 3 a side and a keeper each
+      expect(roster.filter(r => !r.ai).map(r => [r.tag, r.team])).toEqual([[tag(1), 0], [tag(2), 0]]);
+      expect(roster.filter(r => r.ai).every(r => r.tag === '')).toBe(true);
+      expect(roster.filter(r => r.keeper).map(r => r.team).sort()).toEqual([0, 1]);
+      expect(roster.filter(r => r.team === 0).length).toBe(4); expect(roster.filter(r => r.team === 1).length).toBe(4);
+      expect(new Set(roster.map(r => r.sid)).size).toBe(8);
+      expect(roster.map(r => r.sid).sort((a, b) => a - b)).toEqual(g.cast.map(c => c.sid).sort((a, b) => a - b));
+    }
+    expect(m.shown(tag(1))).toMatchObject({ team: 0 }); expect(priv(m).lobby!.data.state).toBe('play');
+    expect((await m.req(ws[0], { type: 'go' }))).toMatchObject({ ok: false, reason: 'started' });
+    // the match plays: every body in every snapshot, the AI's moving by themselves
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const at = new Map(g.sim.players.map(b => [b.id, { x: b.x, z: b.z }]));
+      // (the kick-off is a person's, who does nothing: after its wait the ball is played for him and the match goes on)
+      for (let i = 0; i < 20 * 12; i++) { now += 50; p.tick(); }
+      expect(ws[0].last<{ p: number[][] }>('s')!.p.length).toBe(8);
+      const moved = g.sim.players.filter(b => !b.human && Math.hypot(b.x - at.get(b.id)!.x, b.z - at.get(b.id)!.z) > 1);
+      expect(moved.length).toBeGreaterThanOrEqual(3);
+      expect(ws[1].msgs().some(x => x.type === 'ev')).toBe(true);
+    } finally { clock.mockRestore(); }
+  });
+  it('a match of one: the organizer alone against the AI at the level of the terms; a player who drops mid-match stays on the pitch (the AI plays the body)', async () => {
+    const rig = new CampRig(Camp), { m, ws } = await few(rig, [0], { ready: true, size: 10, level: 2 });
+    expect(priv(m).game).toBeNull();
+    expect((await m.req(ws[0], { type: 'go' }))?.ok).toBe(true);
+    const p = started(m), g = p.game!, sid = m.seat(tag(1))!.sid;
+    expect(g.perSide).toBe(5); expect(g.cast.length).toBe(12); expect(g.cast.filter(c => !c.ai).map(c => c.sid)).toEqual([sid]);
+    expect((g.sim as unknown as { level: number }).level).toBe(2);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      for (let i = 0; i < 10; i++) { now += 50; p.tick(); }
+      await m.drop(ws[0]);
+      expect(g.seats.get(sid)).toMatchObject({ on: false, gone: false }); expect(g.sim.get(sid)!.human).toBe(false);
+      expect(g.snapshot().players.map(q => q.sid)).toContain(sid);                      // not taken off
+      const back = await m.connect(tag(1), M, 'Joueur 1');
+      expect(g.seats.get(sid)).toMatchObject({ on: true }); expect(g.sim.get(sid)!.human).toBe(true);
+      expect(back.last<{ roster: Roster }>('start')!.roster.length).toBe(12);
+      const kinds = back.msgs().filter(x => x.type === 'ev').flatMap(x => (x.e as { k: string; who?: number }[])).filter(e => e.who === sid).map(e => e.k);
+      expect(kinds).toEqual(expect.arrayContaining(['drop', 'back']));
+    } finally { clock.mockRestore(); }
+  });
+  it('people on one side only (a friendly against the AI): won or lost, every fee comes back and nobody is paid', async () => {
+    for (const score of [[3, 0], [0, 3]] as [number, number][]) {
+      const rig = new CampRig(Camp), { m, ws } = await few(rig, [0, 0], { fee: 1000, ready: true });
+      expect((await m.req(ws[0], { type: 'go' }))?.ok).toBe(true);
+      started(m);
+      for (let i = 1; i <= 2; i++) expect(rig.ledger.balance(tag(i))).toBe(9000);
+      await fullTime(m, score);
+      const res = ws[0].last<{ result: { end: string; score: number[]; money: string; total: number; payouts: { tag: string; amount: number }[] } }>('result')!.result;
+      expect(res).toMatchObject({ money: 'settled', total: 2000, score });
+      expect(res.payouts.map(x => [x.tag, x.amount])).toEqual([[tag(1), 1000], [tag(2), 1000]]);
+      for (let i = 1; i <= 2; i++) expect(rig.ledger.balance(tag(i))).toBe(10_000);
+      expect(ws[1].money().filter(x => x.step === 'payout')).toEqual([]);
+      expect(ws[1].money().filter(x => x.step === 'refund').map(x => x.amount)).toEqual([1000]);
+    }
+  });
+  // SUSPECTED BUG (server/camp.ts:424, `settle`): a friendly's result never says `end: 'friendly'`. CampLobby.outcome answers { kind: 'refund', why:
+  // 'friendly' } but the lobby's end stays 'win', and the line `end: s && s.kind === 'refund' && end === 'win' ? 'stopped' : end` then turns a WON
+  // (or lost) paid friendly into 'stopped': the phone shows « Match arrêté par le serveur » (campText.ts resultView) instead of « Victoire contre
+  // l’IA ! » / « Défaite contre l’IA ». With a free match `s` is null and the end stays 'win' (« Victoire ! Les Rouge gagnent »): 'friendly' is never
+  // sent, so resultView's 'friendly' case is dead code. Seen here: `res.end` is 'stopped' with fee 1000, 'win' with fee 0. Un-skip once fixed.
+  it('a friendly’s result says so (`end: friendly`, the winner and the score kept): « Victoire contre l’IA ! », never « Match arrêté par le serveur »', async () => {
+    for (const fee of [1000, 0]) {
+      const rig = new CampRig(Camp), { m, ws } = await few(rig, [0, 0], { fee, ready: true });
+      expect((await m.req(ws[0], { type: 'go' }))?.ok).toBe(true);
+      started(m);
+      await fullTime(m, [3, 1]);
+      expect(ws[0].last<{ result: Record<string, unknown> }>('result')!.result).toMatchObject({ end: 'friendly', winner: 0, score: [3, 1] });
+    }
+  });
+  it('people on both sides, the AI filling in: a match for the pool — the people of the winning team share it, the AI takes nothing', async () => {
+    const rig = new CampRig(Camp), { m, ws } = await few(rig, [0, 0, 1], { fee: 1000, ready: true });
+    expect((await m.req(ws[0], { type: 'go' }))?.ok).toBe(true);
+    started(m);
+    await fullTime(m, [2, 4]);
+    const res = ws[0].last<{ result: { end: string; winner: number; total: number; payouts: { tag: string; amount: number }[] } }>('result')!.result;
+    expect(res).toMatchObject({ end: 'win', winner: 1, total: 3000 });
+    expect(res.payouts.map(x => [x.tag, x.amount])).toEqual([[tag(3), 3000]]);
+    expect([1, 2, 3].map(i => rig.ledger.balance(tag(i)))).toEqual([9000, 9000, 12_000]);
   });
 });
 

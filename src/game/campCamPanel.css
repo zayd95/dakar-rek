@@ -1,0 +1,40 @@
+/* Petit Camp & Grand Camp — the shared palette (warm sand, charcoal, off-white; Senegal's colours only as small accents) and the camera panel. */
+:root {
+  --cx-ink: #15120e; --cx-ink2: #1f1a14; --cx-ink3: #2b241c;
+  --cx-paper: #f2ece1; --cx-mute: rgba(242, 236, 225, .62); --cx-faint: rgba(242, 236, 225, .14);
+  --cx-sand: #d8b47f; --cx-sand2: #b88a4e;
+  --cx-green: #1d8a55; --cx-gold: #e0b43a; --cx-red: #c2452f;
+  --cx-glass: rgba(21, 18, 14, .78); --cx-line: rgba(242, 236, 225, .12);
+  --cx-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.cc { display: flex; flex-direction: column; gap: 10px; color: var(--cx-paper); font-family: var(--cx-sans); }
+.cc-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(242, 236, 225, .06); }
+.cc-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 6px; background: transparent; color: var(--cx-mute); font: 600 12px/1 var(--cx-sans); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.cc-tabs button.on { background: var(--cx-paper); color: var(--cx-ink); }
+
+.cc-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cc-pre { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 58px; padding: 10px 10px 9px; border: 1px solid var(--cx-line); border-radius: 8px;
+  background: rgba(242, 236, 225, .04); color: var(--cx-paper); text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.cc-pre b { font: 700 14px/1 var(--cx-sans); letter-spacing: .02em; }
+.cc-pre small { font: 500 10.5px/1.25 var(--cx-sans); color: var(--cx-mute); }
+.cc-pre.on { border-color: var(--cx-sand); background: rgba(216, 180, 127, .14); box-shadow: inset 0 -2px 0 var(--cx-sand); }
+
+.cc-slide, .cc-row { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 2px; }
+.cc-slide span, .cc-row span { flex: 0 0 auto; min-width: 96px; font: 600 11px/1 var(--cx-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--cx-mute); }
+.cc-row { justify-content: space-between; }
+.cc-slide input { flex: 1; -webkit-appearance: none; appearance: none; height: 44px; background: transparent; margin: 0; cursor: pointer; }
+.cc-slide input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--cx-sand) var(--v, 50%), var(--cx-faint) var(--v, 50%)); }
+.cc-slide input::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--cx-sand) var(--v, 50%), var(--cx-faint) var(--v, 50%)); }
+.cc-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9.5px; border-radius: 50%; background: var(--cx-paper); border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.cc-slide input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--cx-paper); border: 0; }
+.cc-sw { position: relative; width: 48px; height: 28px; border: 0; border-radius: 14px; background: var(--cx-faint); cursor: pointer; transition: background .15s; }
+.cc-sw i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--cx-paper); transition: transform .18s; }
+.cc-sw.on { background: var(--cx-green); } .cc-sw.on i { transform: translateX(20px); }
+.cc-reset { align-self: flex-start; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--cx-sand); font: 600 12px/1 var(--cx-sans); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+
+@media (max-height: 430px) {
+  .cc { gap: 6px; }
+  .cc-pre { min-height: 48px; padding: 8px; } .cc-pre small { display: none; }
+  .cc-slide, .cc-row { min-height: 40px; }
+}

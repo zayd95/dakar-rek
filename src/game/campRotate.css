@@ -1,0 +1,16 @@
+/* « Tournez votre téléphone »: CAMP's charcoal, ivory and sand — a phone outline turning onto its side, two lines */
+.crt { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+  background: radial-gradient(120% 80% at 50% 38%, #221c15 0%, #15120e 62%); color: #f2ece1; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+  animation: crtIn .35s ease-out both; }
+.crt[hidden] { display: none; }
+.crt-in { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; }
+.crt-phone { width: 92px; height: 92px; margin-bottom: 26px; fill: none; stroke: #d8b47f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 50%;
+  animation: crtTurn 2.6s cubic-bezier(.65, 0, .35, 1) infinite; }
+.crt-phone circle { fill: #d8b47f; stroke: none; }
+.crt-in b { font-family: 'CT Anton', 'AvenirNextCondensed-Bold', 'Arial Narrow', Impact, sans-serif; font-weight: 400; font-size: 26px; line-height: 1.05; letter-spacing: .1em; text-transform: uppercase; }
+.crt-in span { margin-top: 10px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 13.5px; letter-spacing: .02em; color: rgba(242, 236, 225, .62); }
+.crt-in b::after { content: ''; display: block; width: 28px; height: 2px; margin: 14px auto 0; background: #d8b47f; opacity: .7; }
+@keyframes crtTurn { 0%, 18% { transform: rotate(0deg); } 50%, 72% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+@keyframes crtIn { from { opacity: 0; } }
+html.crt-on, html.crt-on body { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .crt-phone { animation: none; transform: rotate(-90deg); } .crt { animation: none; } }

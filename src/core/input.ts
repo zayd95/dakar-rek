@@ -1,3 +1,4 @@
+import { readPad } from './gamepad';
 export class Input {
   keys = new Set<string>();
   joy = { x: 0, y: 0 };
@@ -44,6 +45,9 @@ export class Input {
     if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
     if (k.has('KeyW') || k.has('ArrowUp')) y += 1;
     if (k.has('KeyS') || k.has('ArrowDown')) y -= 1;
+    // a controller's left stick (Grand Camp 2: the pitch is played with one too), past a small dead zone
+    const g = readPad();
+    if (g) { const gx = g.lx, gy = -g.ly; if (Math.hypot(gx, gy) > 0.18) { x += gx; y += gy; } }
     const l = Math.hypot(x, y);
     return l > 1 ? { x: x / l, y: y / l } : { x, y };
   }

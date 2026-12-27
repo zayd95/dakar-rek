@@ -1,10 +1,20 @@
+import { isCampFormat, pitchFor } from '../multiplayer/campFormats';
 import type { Outcome } from './api';
 import type { Tag } from './protocol';
 import {
-  CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
+  CAMP_BODY, CAMP_CURB, CAMP_INPUT_HZ, CAMP_TICK_HZ, decodeSnap, isMatchId, newMatchId, newRequestId, parseCampServer, parseTerms, stepBody, wrapAngle,
   type CampAction, type CampBody, type CampClientMessage, type CampEvent, type CampListing, type CampLobbyView, type CampMoneyStep, type CampPlayer,
   type CampResult, type CampRosterEntry, type CampServerMessage, type CampSnapshot, type CampTerms,
 } from '../multiplayer/campProtocol';
+import { JOG_GRAND, RUN_EASY, SPRINT, attrFor, attrOf, isArchetype } from '../multiplayer/campEngine';
+
+/** A body's attributes as the server has them (src/multiplayer/campEngine.ts attrOf): its slot is its place among its team's outfield players in the roster's order (the match's cast). */
+export function rosterAttr(R: readonly CampRosterEntry[], sid: number) {
+  const me = R.find(r => r.sid === sid); if (!me || me.keeper) return undefined;
+  if (isArchetype(me.role)) return attrFor(me.role, sid);                                  // (version 6: the server says what kind of footballer)
+  const team = R.filter(r => r.team === me.team && !r.keeper);
+  return attrOf(team.length, team.indexOf(me), sid);
+}
 
 /**
  * 1.0.1 Grand Camp: this device's side of a player-organized match (docs/release/GRAND-CAMP-RULES-1.0.1.md). What work package D2 (the phone's screens,
@@ -56,6 +66,8 @@ export interface CampClientState {
   lobby: CampLobbyView | null;
   /** At kick-off: pitch numbers to players; mine. */
   roster: CampRosterEntry[] | null; sid: number | null;
+  /** The match's format (src/multiplayer/campFormats.ts; null: the street's). */
+  format?: string | null;
   /** The newest snapshot (decoded), the events so far in the server's order. */
   snap: CampSnapshot | null; events: CampEvent[];
   /** The end, once the ledger has written it (never before). */
@@ -66,13 +78,16 @@ export interface CampClientState {
   /** The server has no such match for me: its welcome came without a lobby (gone, or private and not mine), or it answered « unknown ». */
   missing: boolean;
 }
-export interface CampViewPlayer { sid: number; team: 0 | 1 | null; x: number; z: number; vx: number; vz: number; f: number }
+/** A body to draw: where it is, and what it is doing (its state, how far into it, its kind and direction: src/multiplayer/campProtocol.ts CampSnapPlayer). */
+export interface CampViewPlayer { sid: number; team: 0 | 1 | null; x: number; z: number; vx: number; vz: number; f: number; st: number; t: number; d: number; k: number; side: 1 | -1; hit: boolean; lx: number; lz: number }
 export interface CampView {
   k: number; phase: CampSnapshot['phase']; clock: number; half: 1 | 2; score: [number, number];
   ball: CampSnapshot['ball']; players: CampViewPlayer[];
   /** My body, predicted (null: not on the pitch). */
   me: CampBody | null;
   own: number; ownTeam: -1 | 0 | 1; taker: number;
+  /** Whose body is whose now: [a person's pitch number, the body they steer]. */
+  ctl: [number, number][];
 }
 
 /** The sentence a refusal shows (French, short). */
@@ -81,7 +96,7 @@ export function campRefusalText(reason: string): string {
     invalid: 'Le serveur a refusé cette demande.', exists: 'Ce match existe déjà.', unknown: 'Ce match n’existe plus.', full: 'Le match est complet.',
     private: 'Match privé : il faut l’invitation de l’organisateur.', removed: 'L’organisateur t’a retiré de ce match.', closed: 'Ce match est terminé ou annulé.',
     started: 'Le match a déjà commencé.', 'not-member': 'Tu ne fais pas partie de ce match.', 'team-full': 'Cette équipe est complète.',
-    ready: 'Tu es prêt : passe « Pas prêt » d’abord.', 'no-team': 'Choisis une équipe d’abord.', 'not-org': 'Seul l’organisateur peut le faire.',
+    ready: 'Tu es prêt : passe « Pas prêt » d’abord.', 'no-team': 'Choisis une équipe d’abord.', 'not-org': 'Seul l’organisateur peut le faire.', 'not-ready': 'Passe « Prêt » d’abord : le match part quand chacun est prêt.',
     busy: 'Ton droit d’entrée est déjà pris pour un autre match.', insufficient: 'Solde insuffisant : Teranga Money ne couvre pas le droit d’entrée.',
     'limit-fund': 'Limite de recharge du jour atteinte.', 'limit-op': 'Droit d’entrée trop élevé pour une seule opération.', amount: 'Montant invalide.',
     'org-busy': 'Tu organises déjà un Grand Camp ouvert : annule-le d’abord.', offline: 'Hors ligne : ce sera confirmé ou annulé tout seul, jamais compté deux fois.', 'rate-limited': 'Trop rapide : attends un instant.',
@@ -104,8 +119,8 @@ export class CampClient {
   private pending = new Map<string, { msg: Req; resolve: (o: Outcome<{ match?: string }>) => void; timer: ReturnType<typeof setTimeout> | null }>();
   private snaps: (CampSnapshot & { at: number })[] = [];
   private offset = Infinity;
-  private seq = 0; private sent: { s: number; mx: number; mz: number; f: number }[] = [];
-  private stick = { mx: 0, mz: 0, f: 0 }; private lastSend = 0; private act: { a: CampAction; p: number } | null = null;
+  private seq = 0; private sent: { s: number; mx: number; mz: number; f: number; h: number }[] = [];
+  private stick = { mx: 0, mz: 0, f: 0, h: 0 }; private lastSend = 0; private act: { a: CampAction; p: number; t?: number } | null = null;
   private listeners = new Set<() => void>(); private eventListeners = new Set<(e: CampEvent) => void>();
   private seenN = new Set<number>();
   private hz = CAMP_TICK_HZ;
@@ -145,10 +160,14 @@ export class CampClient {
       setTimeout(() => { off(); resolve(); }, 10_000);
     });
   }
-  join(team?: 0 | 1) { return this.request('join', team === undefined ? {} : { team }); }
+  join(team?: 0 | 1, arch?: string) { return this.request('join', { ...(team === undefined ? {} : { team }), ...(arch ? { arch } : {}) }); }
+  /** The kind of footballer I will be (before kick-off). */
+  setArch(arch: string) { return this.request('arch', { arch }); }
   team(team: 0 | 1) { return this.request('team', { team }); }
   rename(team: 0 | 1, name: string) { return this.request('rename', { team, name }); }
   cancel() { return this.request('cancel', {}); }
+  /** The organizer: kick off now with the players present and ready (the AI takes the other places). */
+  go() { return this.request('go', {}); }
   remove(tag: Tag) { return this.request('remove', { tag }); }
   invite(tags: Tag[]) { return this.request('invite', { tags }); }
   /** Leaves: before kick-off the place and the fee (returned); after it, the pitch (the team's result still counts). */
@@ -186,19 +205,25 @@ export class CampClient {
 
   // ================================================================== playing
   /** The stick now (pitch space, length ≤ 1), the facing; an action is sent at once and never dropped. Sent at CAMP_INPUT_HZ at most. */
-  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6) {
-    const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1;
-    this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f) };
-    if (a) this.act = { a, p: Math.max(0, Math.min(1, p)) };
+  input(mx: number, mz: number, f: number, a?: CampAction, p = 0.6, hold = 0, to = -1) {
+    const m = Math.hypot(mx, mz), k = m > 1 ? 1 / m : 1, o = this.stick;
+    const changed = hold !== o.h;
+    // a sharp turn of the stick (or let go, or pushed from rest) is sent at once — up to twice the steady rate (the server takes CAMP_RATE.inputs a
+    // second): my body, predicted from what is sent, answers the thumb in the same frame instead of up to a tick later
+    const om = Math.hypot(o.mx, o.mz), sharp = Math.abs(m * k - om) > 0.4 || (m > 0.3 && om > 0.3 && (mx * o.mx + mz * o.mz) / (m * om) < 0.87);
+    this.stick = { mx: mx * k, mz: mz * k, f: wrapAngle(f), h: hold };
+    if (a) this.act = { a, p: Math.max(0, Math.min(1, p)), ...(to >= 0 && (a === 'pass' || a === 'lob') ? { t: to } : {}) };
     const now = this.now();
-    if (this.act || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1) this.flushInput(now);
+    if (this.act || changed || now - this.lastSend >= 1000 / CAMP_INPUT_HZ - 1 || (sharp && now - this.lastSend >= 500 / CAMP_INPUT_HZ - 1)) this.flushInput(now);
   }
   private flushInput(now: number) {
     if (!this.ws || this.state.status !== 'open' || this.state.sid === null || this.state.lobby?.state !== 'play') return;
     const s = ++this.seq, st = this.stick, a = this.act;
-    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p) } : {}) };
-    if (this.send(msg)) { this.act = null; this.lastSend = now; this.sent.push({ s, mx: msg.mx, mz: msg.mz, f: msg.f }); if (this.sent.length > 120) this.sent.splice(0, this.sent.length - 120); }
+    const msg: Extract<CampClientMessage, { type: 'in' }> = { type: 'in', s, mx: round4(st.mx), mz: round4(st.mz), f: round4(st.f), ...(a ? { a: a.a, p: round4(a.p), ...(a.t !== undefined ? { t: a.t } : {}) } : {}), ...(st.h ? { h: st.h } : {}) };
+    if (this.send(msg)) { this.act = null; this.lastSend = now; this.sent.push({ s, mx: msg.mx, mz: msg.mz, f: msg.f, h: st.h }); if (this.sent.length > 120) this.sent.splice(0, this.sent.length - 120); }
   }
+  /** The body I steer now (the newest snapshot's word; my own pitch number until it says). */
+  body(): number | null { const sid = this.state.sid, c = this.state.snap?.ctl.find(x => x[0] === sid); return c ? c[1] : sid; }
   /** The match to draw at `now`: interpolated INTERP_TICKS behind the newest server tick that time allows; my own body predicted. */
   view(now = this.now()): CampView | null {
     const S = this.snaps;
@@ -213,22 +238,37 @@ export class CampClient {
     const teamOf = (sid: number) => this.state.roster?.find(r => r.sid === sid)?.team ?? null;
     const players: CampViewPlayer[] = b.players.map(q => {
       const p = a.players.find(o => o.sid === q.sid) ?? q;
-      return { sid: q.sid, team: teamOf(q.sid), x: L(p.x, q.x), z: L(p.z, q.z), vx: L(p.vx, q.vx), vz: L(p.vz, q.vz), f: wrapAngle(p.f + wrapAngle(q.f - p.f) * u) };
+      return { sid: q.sid, team: teamOf(q.sid), x: L(p.x, q.x), z: L(p.z, q.z), vx: L(p.vx, q.vx), vz: L(p.vz, q.vz), f: wrapAngle(p.f + wrapAngle(q.f - p.f) * u),
+        st: q.st, t: p.st === q.st && q.t >= p.t ? L(p.t, q.t) : q.t, d: q.d, k: q.k, side: q.side, hit: q.hit, lx: q.lx, lz: q.lz };
     });
     const B = a.ball, C = b.ball;
     return {
       k: L(a.k, b.k), phase: b.phase, clock: L(a.clock, b.clock), half: b.half, score: b.score,
       ball: { x: L(B.x, C.x), z: L(B.z, C.z), h: L(B.h, C.h), vx: C.vx, vz: C.vz, vh: C.vh }, players,
-      me: this.predict(), own: b.own, ownTeam: b.ownTeam, taker: b.taker,
+      me: this.predict(), own: b.own, ownTeam: b.ownTeam, taker: b.taker, ctl: (this.state.snap ?? b).ctl,   // (as `body()` and `me`: the newest word, not the drawn tick's)
     };
   }
   /** My body now: the server's newest position of it, then my sticks it has not applied yet, stepped as the server steps them. */
+  /** How far a body may go: the curb of the match's pitch (src/multiplayer/campFormats.ts). */
+  private curb() { const f = this.state.format; if (!isCampFormat(f)) return CAMP_CURB; const P = pitchFor(f, this.state.lobby?.terms.hub); return { x: P.ex - 0.3, z: P.ez - 0.3 }; }
+  private attrs(sid: number) { return this.state.roster ? rosterAttr(this.state.roster, sid) : undefined; }
   predict(): CampBody | null {
-    const s = this.state.snap, sid = this.state.sid;
+    const s = this.state.snap, sid = this.body();
     const me = s && sid !== null ? s.players.find(p => p.sid === sid) : null;
     if (!me) return null;
     const b: CampBody = { x: me.x, z: me.z, vx: me.vx, vz: me.vz, f: me.f };
-    for (const i of this.sent) if (i.s > me.seq) stepBody(b, i.mx, i.mz, i.f, 1 / this.hz);
+    // a body in a move of its own (a tackle's lunge, a slide, on the ground, celebrating) goes where the server takes it
+    if (me.st !== 0 && me.st !== 1 && me.st !== 2 && me.st !== 7) return b;
+    // (penalties: the stick aims, it does not run — the server places everyone)
+    if (s!.phase === 'shootout') return b;
+    // the run, as the engine steps it (1/60 s steps; slower with the ball at the foot)
+    const sub = Math.max(1, Math.round(60 / this.hz)), ball = s!.own === sid;
+    // (SPRINT held without the ball in defence is the server's pressing help: not predicted, the server's body is followed)
+    const mine = this.state.roster?.find(r => r.sid === this.state.sid)?.team ?? -1;
+    if (this.stick.h & 4 && !ball && s!.ownTeam !== mine) return b;
+    // (the body's own pace, acceleration and agility, as the server has them: its place in the line-up the roster gives, its number)
+    const at = this.attrs(sid!), grand = typeof this.state.format === 'string' && this.state.format.startsWith('grand');
+    for (const i of this.sent) if (i.s > me.seq) { const top = (ball ? 6.5 : CAMP_BODY.run) * (i.h & 1 ? (grand ? SPRINT : 1) : grand ? JOG_GRAND : RUN_EASY); for (let k = 0; k < sub; k++) stepBody(b, i.mx, i.mz, i.f, 1 / 60, top, at, this.curb()); }
     return b;
   }
 
@@ -343,7 +383,7 @@ export class CampClient {
       }
       case 'start': {
         const me = this.state.me, mine = m.roster.find(r => r.tag === me);
-        return this.set({ roster: m.roster, sid: mine ? mine.sid : null });
+        return this.set({ roster: m.roster, sid: mine ? mine.sid : null, format: m.format ?? null });
       }
       case 's': {
         const s = { ...decodeSnap(m), at: this.now() };
@@ -352,7 +392,9 @@ export class CampClient {
         S.push(s); if (S.length > SNAPS_KEPT) S.splice(0, S.length - SNAPS_KEPT);
         // the server's tick ↔ this device's clock: the quickest arrival of the frames kept (the interpolation delay absorbs the rest)
         this.offset = Infinity; for (const x of S) this.offset = Math.min(this.offset, x.at - (x.k * 1000) / this.hz);
-        const me = this.state.sid !== null ? s.players.find(p => p.sid === this.state.sid) : null;
+        // my sticks the server has applied are forgotten: the counter is on the body I STEER now (the row of my own pitch number carries the counter
+        // of whoever steers that body — a teammate's, or 0 for the AI — once I have changed body)
+        const body = s.ctl.find(c => c[0] === this.state.sid)?.[1] ?? this.state.sid, me = body !== null ? s.players.find(p => p.sid === body) : null;
         if (me) { const i = this.sent.findIndex(x => x.s > me.seq); this.sent.splice(0, i < 0 ? this.sent.length : i); }
         return this.set({ snap: s });
       }
